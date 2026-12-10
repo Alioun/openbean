@@ -122,7 +122,16 @@
         }
       }
     },
-    "%lld deleted from the recorder": {},
+    "%lld deleted from the recorder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从录音豆删了 %lld 条"
+          }
+        }
+      }
+    },
     "%lld downloaded": {
       "localizations": {
         "zh-Hans": {
@@ -303,7 +312,16 @@
         }
       }
     },
-    "%lld stayed on the recorder because they couldn't be checked against the copy on this Mac.": {},
+    "%lld stayed on the recorder because they couldn't be checked against the copy on this Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 条没法和这台 Mac 上的副本核对，所以留在了录音豆上。"
+          }
+        }
+      }
+    },
     "%lld to-dos": {
       "localizations": {
         "zh-Hans": {
@@ -364,7 +382,16 @@
         }
       }
     },
-    "A recording couldn't be downloaded. Try Sync again.": {},
+    "A recording couldn't be downloaded. Try Sync again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有一条录音没下载下来。请再同步一次。"
+          }
+        }
+      }
+    },
     "A soft tick when the bar turns into a microphone": {
       "localizations": {
         "zh-Hans": {
@@ -495,7 +522,16 @@
         }
       }
     },
-    "Agents aren't allowed to write summaries. Allow it in Settings → AI & agents.": {},
+    "Agents aren't allowed to write summaries. Allow it in Settings → AI & agents.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现在不允许 agent 写摘要。请在「设置 → AI 和 agent」里打开。"
+          }
+        }
+      }
+    },
     "All transcribed recordings have notes": {
       "localizations": {
         "zh-Hans": {
@@ -586,7 +622,16 @@
         }
       }
     },
-    "Audio on this Mac": {},
+    "Audio on this Mac": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台 Mac 上的音频"
+          }
+        }
+      }
+    },
     "Audio on this Mac is kept for 7 days.": {
       "localizations": {
         "zh-Hans": {
@@ -617,7 +662,16 @@
         }
       }
     },
-    "Automatic sync and deleting from the recorder": {},
+    "Automatic sync and deleting from the recorder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动同步，以及从录音豆删除"
+          }
+        }
+      }
+    },
     "Automatically check for updates": {
       "localizations": {
         "zh-Hans": {
@@ -828,7 +882,16 @@
         }
       }
     },
-    "Choose a notes folder in Settings → General.": {},
+    "Choose a notes folder in Settings → General.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先在「设置 → 通用」里选择笔记文件夹。"
+          }
+        }
+      }
+    },
     "Choose…": {
       "localizations": {
         "zh-Hans": {
@@ -879,7 +942,16 @@
         }
       }
     },
-    "Clean up recorder": {},
+    "Clean up recorder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理录音豆"
+          }
+        }
+      }
+    },
     "Clean-up": {
       "localizations": {
         "zh-Hans": {
@@ -940,7 +1012,16 @@
         }
       }
     },
-    "Clears synced recordings off the recorder so it has room for tomorrow.": {},
+    "Clears synced recordings off the recorder so it has room for tomorrow.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把同步好的录音从录音豆上删掉，给明天腾出空间。"
+          }
+        }
+      }
+    },
     "Click a sentence to play from there": {
       "localizations": {
         "zh-Hans": {
@@ -961,7 +1042,16 @@
         }
       }
     },
-    "Click in the box, press the recorder's button, wait for the red microphone, then speak. Press the button again to finish. The keyboard shortcut %@ does the same.": {},
+    "Click in the box, press the recorder's button, wait for the red microphone, then speak. Press the button again to finish. The keyboard shortcut %@ does the same.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点一下下面的输入框，按录音豆的按键，等红色麦克风出现后开始说话，说完再按一下结束。快捷键 %@ 也可以。"
+          }
+        }
+      }
+    },
     "Click, then press the keys. Use ⌘, ⌥ or ⌃ with a key, or an F key on its own. Esc cancels.": {
       "localizations": {
         "zh-Hans": {
@@ -1162,19 +1252,36 @@
         }
       }
     },
-    "Couldn't delete from the recorder. Try again in a moment.": {},
-    "Couldn't download the voice model: %@": {
+    "Couldn't delete from the recorder. Try again in a moment.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "声纹模型没下载成功：%@"
+            "value": "没能从录音豆上删除，请稍后再试。"
           }
         }
       }
     },
-    "Couldn't load the speech models. Download them again in Settings → General.": {},
-    "Couldn't read the list of recordings on the recorder. Try Sync again.": {},
+    "Couldn't load the speech models. Download them again in Settings → General.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音模型加载不了。请在「设置 → 通用」里重新下载。"
+          }
+        }
+      }
+    },
+    "Couldn't read the list of recordings on the recorder. Try Sync again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没能读到录音豆上的录音列表。请再同步一次。"
+          }
+        }
+      }
+    },
     "Couldn't reconnect to the recorder. Try again in a moment.": {
       "localizations": {
         "zh-Hans": {
@@ -1185,9 +1292,36 @@
         }
       }
     },
-    "Couldn't start listening to the recorder. Try again in a moment.": {},
-    "Couldn't start voice typing. Try again in a moment.": {},
-    "Couldn't stop voice typing. Try again in a moment.": {},
+    "Couldn't start listening to the recorder. Try again in a moment.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没能开始接收录音豆的声音，请稍后再试。"
+          }
+        }
+      }
+    },
+    "Couldn't start voice typing. Try again in a moment.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没能开始语音输入，请稍后再试。"
+          }
+        }
+      }
+    },
+    "Couldn't stop voice typing. Try again in a moment.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没能停止语音输入，请稍后再试。"
+          }
+        }
+      }
+    },
     "Custom shortcut": {
       "localizations": {
         "zh-Hans": {
@@ -1238,7 +1372,16 @@
         }
       }
     },
-    "Delete %@ from this Mac?": {},
+    "Delete %@ from this Mac?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要从这台 Mac 上删除 %@ 吗？"
+          }
+        }
+      }
+    },
     "Delete %lld voice-typing files (%@ in total) from the recorder?": {
       "localizations": {
         "zh-Hans": {
@@ -1259,8 +1402,26 @@
         }
       }
     },
-    "Delete entry": {},
-    "Delete from Mac": {},
+    "Delete entry": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除这条"
+          }
+        }
+      }
+    },
+    "Delete from Mac": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从 Mac 上删除"
+          }
+        }
+      }
+    },
     "Delete from recorder": {
       "localizations": {
         "zh-Hans": {
@@ -1291,9 +1452,36 @@
         }
       }
     },
-    "Delete local copy…": {},
-    "Delete recordings from the recorder once they're synced and transcribed": {},
-    "Delete the recording from the recorder after it's synced and transcribed": {},
+    "Delete local copy…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除本机副本…"
+          }
+        }
+      }
+    },
+    "Delete recordings from the recorder once they're synced and transcribed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音同步并转写好后，从录音豆上删除"
+          }
+        }
+      }
+    },
+    "Delete the recording from the recorder after it's synced and transcribed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音同步并转写好后，从录音豆上删除"
+          }
+        }
+      }
+    },
     "Delete this recording from the recorder?": {
       "localizations": {
         "zh-Hans": {
@@ -1314,8 +1502,26 @@
         }
       }
     },
-    "Delete voice-typing files…": {},
-    "Deleted %lld recordings from the recorder.": {},
+    "Delete voice-typing files…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除语音输入文件…"
+          }
+        }
+      }
+    },
+    "Deleted %lld recordings from the recorder.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从录音豆删除 %lld 条录音。"
+          }
+        }
+      }
+    },
     "Deleted %lld, failed %lld.": {
       "localizations": {
         "zh-Hans": {
@@ -1326,8 +1532,26 @@
         }
       }
     },
-    "Deleted recordings can't be recovered. A recording is only deleted when the copy on this Mac is complete and checked against the recorder.": {},
-    "Deletes the audio, transcript and summary. It's no longer on the recorder, so this can't be undone.": {},
+    "Deleted recordings can't be recovered. A recording is only deleted when the copy on this Mac is complete and checked against the recorder.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删掉的录音找不回来。只有这台 Mac 上的副本完整、并且和录音豆核对过，才会删除。"
+          }
+        }
+      }
+    },
+    "Deletes the audio, transcript and summary. It's no longer on the recorder, so this can't be undone.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频、转写和摘要都会删掉。录音豆上已经没有这条录音，删了就找不回来。"
+          }
+        }
+      }
+    },
     "Deletes the voiceprint and the marks on every sentence, and turns this off. It can learn your voice again later.": {
       "localizations": {
         "zh-Hans": {
@@ -1518,7 +1742,16 @@
         }
       }
     },
-    "Downloading %lld of %lld, about %@ left": {},
+    "Downloading %lld of %lld, about %@ left": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载第 %1$lld/%2$lld 条，约剩 %3$@"
+          }
+        }
+      }
+    },
     "Downloading %lld of %lld…": {
       "localizations": {
         "zh-Hans": {
@@ -1749,7 +1982,16 @@
         }
       }
     },
-    "Go": {},
+    "Go": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往"
+          }
+        }
+      }
+    },
     "Go to today (⌘T)": {
       "localizations": {
         "zh-Hans": {
@@ -1860,7 +2102,16 @@
         }
       }
     },
-    "Hide list (⌥⌘L)": {},
+    "Hide list (⌥⌘L)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏列表（⌥⌘L）"
+          }
+        }
+      }
+    },
     "Hides filler words, stutters and repeats when you read, copy or export a transcript. The original text is kept; switch between Clean and Original above a transcript.": {
       "localizations": {
         "zh-Hans": {
@@ -1911,8 +2162,26 @@
         }
       }
     },
-    "It needs long Heart mode recordings from two different days, with the recorder clipped on.": {},
-    "Its recordings show up here after you sync them.": {},
+    "It needs long Heart mode recordings from two different days, with the recorder clipped on.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要两天里各有一段较长的心力模式录音，而且录音豆别在身上。"
+          }
+        }
+      }
+    },
+    "Its recordings show up here after you sync them.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步之后，录音会出现在这里。"
+          }
+        }
+      }
+    },
     "Joining the recorder's Wi‑Fi (your Mac is offline for a moment)…": {
       "localizations": {
         "zh-Hans": {
@@ -1943,7 +2212,16 @@
         }
       }
     },
-    "Keep for 7 days": {},
+    "Keep for 7 days": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留 7 天"
+          }
+        }
+      }
+    },
     "Keep the recorder near this Mac. OpenBean reconnects by itself.": {
       "localizations": {
         "zh-Hans": {
@@ -2004,7 +2282,16 @@
         }
       }
     },
-    "LLM server not reachable": {},
+    "LLM server not reachable": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大模型服务连不上"
+          }
+        }
+      }
+    },
     "LLM server settings…": {
       "localizations": {
         "zh-Hans": {
@@ -2555,7 +2842,16 @@
         }
       }
     },
-    "One Markdown file per recording with the summary and the transcript, for example in an Obsidian vault. Audio stays in OpenBean.": {},
+    "One Markdown file per recording with the summary and the transcript, for example in an Obsidian vault. Audio stays in OpenBean.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每条录音一个 Markdown 文件，包含摘要和转写，例如放进 Obsidian 知识库。音频仍留在 OpenBean 里。"
+          }
+        }
+      }
+    },
     "One term per line: names, product names, jargon. OpenBean fixes same-sounding names and spelling to these without an LLM, in voice typing and in library transcripts (where only terms of three or more characters are fixed by sound); clean-up prefers them too. For a word it keeps mishearing, add what it hears after an equals sign: Claude Code = cloud code, 克劳德 code": {
       "localizations": {
         "zh-Hans": {
@@ -2696,7 +2992,16 @@
         }
       }
     },
-    "OpenBean never pairs, unbinds, resets or updates the recorder.": {},
+    "OpenBean never pairs, unbinds, resets or updates the recorder.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBean 不会对录音豆做配对、解绑、恢复出厂或固件升级。"
+          }
+        }
+      }
+    },
     "Original": {
       "localizations": {
         "zh-Hans": {
@@ -2717,7 +3022,16 @@
         }
       }
     },
-    "Other recordings also went missing from the recorder. Sync to see what's still on it.": {},
+    "Other recordings also went missing from the recorder. Sync to see what's still on it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音豆上还有别的录音也不见了。同步一次，看看上面还剩哪些。"
+          }
+        }
+      }
+    },
     "Output": {
       "localizations": {
         "zh-Hans": {
@@ -2868,7 +3182,16 @@
         }
       }
     },
-    "Press the recorder's button or %@ and speak. What you say is kept here, on this Mac.": {},
+    "Press the recorder's button or %@ and speak. What you say is kept here, on this Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按录音豆的按键或 %@，然后说话。说过的话都留在这里，留在这台 Mac 上。"
+          }
+        }
+      }
+    },
     "Press the shortcut…": {
       "localizations": {
         "zh-Hans": {
@@ -3069,7 +3392,16 @@
         }
       }
     },
-    "Recordings are deleted from the recorder after they're synced": {},
+    "Recordings are deleted from the recorder after they're synced": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音同步后会从录音豆删除"
+          }
+        }
+      }
+    },
     "Recordings are still synced and transcribed; the diary and conversation summaries are written once the server is back.": {
       "localizations": {
         "zh-Hans": {
@@ -3090,7 +3422,16 @@
         }
       }
     },
-    "Recordings folder": {},
+    "Recordings folder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音文件夹"
+          }
+        }
+      }
+    },
     "Recordings from the recorder show up here by day after you sync them.": {
       "localizations": {
         "zh-Hans": {
@@ -3101,8 +3442,26 @@
         }
       }
     },
-    "Recordings stay on the recorder": {},
-    "Recordings stay on the recorder after they're synced": {},
+    "Recordings stay on the recorder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音留在录音豆上"
+          }
+        }
+      }
+    },
+    "Recordings stay on the recorder after they're synced": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音同步后仍留在录音豆上"
+          }
+        }
+      }
+    },
     "Recordings you make on the recorder show up here after you sync them to this Mac with Sync in the toolbar.": {
       "localizations": {
         "zh-Hans": {
@@ -3113,7 +3472,16 @@
         }
       }
     },
-    "Records on the recorder without voice typing, for meetings and notes. Sync it to Recordings afterwards.": {},
+    "Records on the recorder without voice typing, for meetings and notes. Sync it to Recordings afterwards.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只在录音豆上录音、不做语音输入，适合会议和随手记，之后同步到「录音」里。"
+          }
+        }
+      }
+    },
     "Relative to the notes folder, for example Diary or ../Journal": {
       "localizations": {
         "zh-Hans": {
@@ -3374,7 +3742,16 @@
         }
       }
     },
-    "Show in Recordings": {},
+    "Show in Recordings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在「录音」里显示"
+          }
+        }
+      }
+    },
     "Show list": {
       "localizations": {
         "zh-Hans": {
@@ -3385,7 +3762,16 @@
         }
       }
     },
-    "Show list (⌥⌘L)": {},
+    "Show list (⌥⌘L)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示列表（⌥⌘L）"
+          }
+        }
+      }
+    },
     "Show recorder details": {
       "localizations": {
         "zh-Hans": {
@@ -3396,7 +3782,16 @@
         }
       }
     },
-    "Show recordings": {},
+    "Show recordings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示录音"
+          }
+        }
+      }
+    },
     "Shown on the Voice typing page and in Today": {
       "localizations": {
         "zh-Hans": {
@@ -3407,7 +3802,16 @@
         }
       }
     },
-    "Skipped: LLM server not reachable": {},
+    "Skipped: LLM server not reachable": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳过：大模型服务连不上"
+          }
+        }
+      }
+    },
     "So far: %lld recordings from %lld days.": {
       "localizations": {
         "zh-Hans": {
@@ -3458,7 +3862,16 @@
         }
       }
     },
-    "Speech recognition isn't available right now. Try again in a moment.": {},
+    "Speech recognition isn't available right now. Try again in a moment.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音识别现在用不了，请稍后再试。"
+          }
+        }
+      }
+    },
     "Start recording": {
       "localizations": {
         "zh-Hans": {
@@ -3559,7 +3972,16 @@
         }
       }
     },
-    "Summaries with to-dos show up here.": {},
+    "Summaries with to-dos show up here.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "摘要里有待办的录音会出现在这里。"
+          }
+        }
+      }
+    },
     "Summarise": {
       "localizations": {
         "zh-Hans": {
@@ -3660,7 +4082,16 @@
         }
       }
     },
-    "Sync paused for voice typing": {},
+    "Sync paused for voice typing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音输入时暂停同步"
+          }
+        }
+      }
+    },
     "Sync progress": {
       "localizations": {
         "zh-Hans": {
@@ -3701,7 +4132,16 @@
         }
       }
     },
-    "Synced recordings are deleted from the recorder": {},
+    "Synced recordings are deleted from the recorder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步好的录音从录音豆上删除"
+          }
+        }
+      }
+    },
     "Syncing": {
       "localizations": {
         "zh-Hans": {
@@ -3752,9 +4192,36 @@
         }
       }
     },
-    "Syncs over Bluetooth when the recorder goes back in its case near this Mac.": {},
-    "Take the recorder out of its case, or press the button on the case, to connect.": {},
-    "Take the recorder out of its case, or press the button on the case. OpenBean finds it over Bluetooth without pairing in System Settings. If macOS asks for Bluetooth access, allow it.": {},
+    "Syncs over Bluetooth when the recorder goes back in its case near this Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音豆在这台 Mac 附近放回充电盒时，通过蓝牙同步。"
+          }
+        }
+      }
+    },
+    "Take the recorder out of its case, or press the button on the case, to connect.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把录音豆从充电盒里拿出来，或按一下充电盒上的按键，就能连上。"
+          }
+        }
+      }
+    },
+    "Take the recorder out of its case, or press the button on the case. OpenBean finds it over Bluetooth without pairing in System Settings. If macOS asks for Bluetooth access, allow it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把录音豆从充电盒里拿出来，或按一下充电盒上的按键。OpenBean 通过蓝牙找到它，不用在系统设置里配对。如果 macOS 请求蓝牙权限，请允许。"
+          }
+        }
+      }
+    },
     "Text is sent to %@: each sentence for clean-up, and transcripts when it writes summaries and the diary. Audio and speech recognition stay on this Mac.": {
       "localizations": {
         "zh-Hans": {
@@ -3765,8 +4232,26 @@
         }
       }
     },
-    "The LLM server address isn't valid. Check it in Settings → AI & agents.": {},
-    "The LLM server didn't answer. Check that it's running, then try again.": {},
+    "The LLM server address isn't valid. Check it in Settings → AI & agents.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大模型服务的地址不对。请在「设置 → AI 和 agent」里检查。"
+          }
+        }
+      }
+    },
+    "The LLM server didn't answer. Check that it's running, then try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大模型服务没有响应。请确认它在运行，然后再试。"
+          }
+        }
+      }
+    },
     "The LLM server is not reachable": {
       "localizations": {
         "zh-Hans": {
@@ -3797,7 +4282,16 @@
         }
       }
     },
-    "The LLM server isn't reachable. The diary is written once it's back.": {},
+    "The LLM server isn't reachable. The diary is written once it's back.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大模型服务连不上。服务恢复后会补写日记。"
+          }
+        }
+      }
+    },
     "The LLM server rejected the API key": {
       "localizations": {
         "zh-Hans": {
@@ -3808,8 +4302,26 @@
         }
       }
     },
-    "The LLM server rejected the API key. Check it in Settings → AI & agents.": {},
-    "The Wi‑Fi connection dropped. What was received is kept, and Bluetooth continues from there.": {},
+    "The LLM server rejected the API key. Check it in Settings → AI & agents.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大模型服务拒绝了 API Key。请在「设置 → AI 和 agent」里检查。"
+          }
+        }
+      }
+    },
+    "The Wi‑Fi connection dropped. What was received is kept, and Bluetooth continues from there.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi‑Fi 连接断了。已收到的部分留着，蓝牙会从那里接着传。"
+          }
+        }
+      }
+    },
     "The connection dropped": {
       "localizations": {
         "zh-Hans": {
@@ -3830,8 +4342,16 @@
         }
       }
     },
-    "The connection dropped. Try again when the recorder reconnects.": {},
-    "The copy on this Mac doesn't match the recorder, so the recording stays on the recorder.": {},
+    "The connection dropped. Try again when the recorder reconnects.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接断了。等录音豆重新连上再试。"
+          }
+        }
+      }
+    },
     "The day start is used to group recordings and voice typing by day.": {
       "localizations": {
         "zh-Hans": {
@@ -3862,8 +4382,36 @@
         }
       }
     },
-    "The diary couldn't be written. OpenBean tries again later.": {},
-    "The download stopped. Check the internet connection and try again.": {},
+    "The diary couldn't be written. OpenBean tries again later.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日记没写成。OpenBean 稍后会再试。"
+          }
+        }
+      }
+    },
+    "The download stopped. Check the internet connection and try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载中断了。请检查网络连接，然后再试。"
+          }
+        }
+      }
+    },
+    "The downloaded copy doesn't match the recorder, so the recording stays on the recorder.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载的副本和录音豆上的对不上，所以这条录音留在录音豆上。"
+          }
+        }
+      }
+    },
     "The model's reply could not be used. Try again or use a larger model.": {
       "localizations": {
         "zh-Hans": {
@@ -3874,7 +4422,16 @@
         }
       }
     },
-    "The recorder didn't delete the recording. Try again in a moment.": {},
+    "The recorder didn't delete the recording. Try again in a moment.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音豆没有删掉这条录音，请稍后再试。"
+          }
+        }
+      }
+    },
     "The recorder didn't start its Wi‑Fi. Try again, or keep syncing over Bluetooth.": {
       "localizations": {
         "zh-Hans": {
@@ -3885,8 +4442,26 @@
         }
       }
     },
-    "The recorder is busy with a sync or voice typing. Try again when it's done.": {},
-    "The recorder is recording. Try again after it stops.": {},
+    "The recorder is busy with a sync or voice typing. Try again when it's done.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音豆正在同步或语音输入。等它忙完再试。"
+          }
+        }
+      }
+    },
+    "The recorder is recording. Try again after it stops.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音豆正在录音。等它停下再试。"
+          }
+        }
+      }
+    },
     "The recorder isn't connected": {
       "localizations": {
         "zh-Hans": {
@@ -3897,7 +4472,16 @@
         }
       }
     },
-    "These files were never downloaded to this Mac. Later voice typing may have added to some of them. This can't be undone.": {},
+    "These files were never downloaded to this Mac. Later voice typing may have added to some of them. This can't be undone.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些文件从没下载到这台 Mac 上。之后的语音输入可能往其中一些里写了内容。删了就找不回来。"
+          }
+        }
+      }
+    },
     "Things": {
       "localizations": {
         "zh-Hans": {
@@ -3938,7 +4522,16 @@
         }
       }
     },
-    "This recording is no longer on the recorder.": {},
+    "This recording is no longer on the recorder.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音豆上已经没有这条录音了。"
+          }
+        }
+      }
+    },
     "This recording is still on your recorder.": {
       "localizations": {
         "zh-Hans": {
@@ -3959,7 +4552,16 @@
         }
       }
     },
-    "This recording isn't fully on this Mac yet. Sync it first.": {},
+    "This recording isn't fully downloaded yet. Sync it first.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这条录音还没下载完整。请先同步。"
+          }
+        }
+      }
+    },
     "This removes the text kept on this Mac. It does not change anything you already typed.": {
       "localizations": {
         "zh-Hans": {
@@ -4010,7 +4612,16 @@
         }
       }
     },
-    "Title, summary, key points and to-dos. Skipped while the LLM server or agent chosen below isn't available.": {},
+    "Title, summary, key points and to-dos. Skipped while the LLM server or agent chosen below isn't available.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成标题、摘要、要点和待办。下面选的大模型服务或 agent 用不了时跳过。"
+          }
+        }
+      }
+    },
     "To put text where your cursor is, macOS needs to let OpenBean send keystrokes. Turn on OpenBean under Privacy & Security → Accessibility (on some versions: Device Control and Data Access).": {
       "localizations": {
         "zh-Hans": {
@@ -4311,7 +4922,16 @@
         }
       }
     },
-    "Use your soundcore Work recorder on this Mac, with no vendor app and no cloud.": {},
+    "Use your soundcore Work recorder on this Mac, with no vendor app and no cloud.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Mac 上直接使用你的 soundcore Work 录音豆，不需要官方 App，也不经过云端。"
+          }
+        }
+      }
+    },
     "Version": {
       "localizations": {
         "zh-Hans": {
@@ -4342,7 +4962,16 @@
         }
       }
     },
-    "Voice typing clip": {},
+    "Voice typing clip": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音输入片段"
+          }
+        }
+      }
+    },
     "Voice typing is using the recorder": {
       "localizations": {
         "zh-Hans": {
@@ -4403,7 +5032,16 @@
         }
       }
     },
-    "Waiting until the recorder is free": {},
+    "Waiting until the recorder is free": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等录音豆空出来"
+          }
+        }
+      }
+    },
     "Wear it all day, put it back in its case, and it's sorted into today's record automatically. Recording and voice typing work as usual.": {
       "localizations": {
         "zh-Hans": {
@@ -4414,8 +5052,26 @@
         }
       }
     },
-    "Wear your recorder all day. When it goes back in its case, OpenBean syncs the day, splits it into conversations and writes today's diary and to-dos.": {},
-    "Wear your recorder all day. When it goes back in its case, OpenBean takes care of the rest.": {},
+    "Wear your recorder all day. When it goes back in its case, OpenBean syncs the day, splits it into conversations and writes today's diary and to-dos.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整天戴着录音豆。放回充电盒后，OpenBean 自动同步、把这一天切成一段段对话，写好今天的日记和待办。"
+          }
+        }
+      }
+    },
+    "Wear your recorder all day. When it goes back in its case, OpenBean takes care of the rest.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整天戴着录音豆。放回充电盒后，剩下的交给 OpenBean。"
+          }
+        }
+      }
+    },
     "Welcome to OpenBean": {
       "localizations": {
         "zh-Hans": {
@@ -4446,7 +5102,16 @@
         }
       }
     },
-    "Wi‑Fi sync needs Local Network access. Turn on OpenBean in System Settings → Privacy & Security → Local Network.": {},
+    "Wi‑Fi sync needs Local Network access. Turn on OpenBean in System Settings → Privacy & Security → Local Network.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi‑Fi 同步需要「本地网络」权限。请在「系统设置 → 隐私与安全性 → 本地网络」里打开 OpenBean。"
+          }
+        }
+      }
+    },
     "Wi‑Fi sync was cancelled. Bluetooth sync picks up from where it stopped.": {
       "localizations": {
         "zh-Hans": {
@@ -4557,8 +5222,26 @@
         }
       }
     },
-    "You can skip this. OpenBean then copies the text to the clipboard for you to paste.": {},
-    "You can turn on Heart mode before the server is reachable. The diary is written once it is.": {},
+    "You can skip this. OpenBean then copies the text to the clipboard for you to paste.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以跳过。跳过后，OpenBean 会把文字拷到剪贴板，由你自己粘贴。"
+          }
+        }
+      }
+    },
+    "You can turn on Heart mode before the server is reachable. The diary is written once it is.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务还连不上时也能打开心力模式。连上之后再写日记。"
+          }
+        }
+      }
+    },
     "You used the daily diary. It's part of Heart mode now and stays off until you turn Heart mode on.": {
       "localizations": {
         "zh-Hans": {
