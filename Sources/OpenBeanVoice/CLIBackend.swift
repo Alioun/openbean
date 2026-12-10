@@ -317,7 +317,7 @@ public struct CLIBackend: LLMBackend {
             do {
                 return try await backend.call(r, timeout: timeout).reply
             } catch let f as CLIFailure {
-                // 命令行不能用了：不算回复不能用，日记和摘要等它好了再写；状态马上更新，下次 check() 不用再问
+                // 命令行不能用了：不算回复不能用（RetryLedger 不记），日记和摘要等它好了再写
                 throw LLMBackendError.unavailable(f.description)
             }
         }

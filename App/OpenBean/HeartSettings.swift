@@ -232,9 +232,9 @@ struct LLMServiceStatusRow: View {
             return
         }
         #endif
-        if let cli = (settings.llmBackend as? CLIBackend) {
+        if let backend = settings.llmBackend as? CLIBackend {
             checking = true
-            cliStatus = await cli.status(force: force)
+            cliStatus = await backend.status(force: force)
             checking = false
             return
         }
