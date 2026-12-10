@@ -10,7 +10,7 @@ import SwiftUI
 enum MainSection: String, CaseIterable, Identifiable, Hashable {
     case heart, library, dictation, recorder, settings
     var id: String { rawValue }
-    /// 侧栏上面的模块（⌘1–⌘4）。「设置」在侧栏底部（⌘,）
+    /// 侧栏上面的模块（「前往」菜单里的 ⌘1–⌘4）。「设置」单独一组（⌘,）
     static let pages: [MainSection] = [.heart, .library, .dictation, .recorder]
     /// 链接里的名字：0.4 以前的「概览」、0.5 以前的「今天」现在都是心力模式页
     init?(link: String) {
@@ -56,6 +56,13 @@ final class Navigator {
         day = nil
     }
 
+    /// 心力模式页往前、往后翻 n 天（「前往」菜单、工具栏的箭头）。不翻到今天以后，到今天就跟着时间走
+    func showDay(offsetBy n: Int, boundary b: DayBoundary) {
+        let today = b.day(of: Date())
+        let target = b.day(day.map { min($0, today) } ?? today, offsetBy: n)
+        day = target >= today ? nil : target
+    }
+
     /// 打开设置页的某一类、某一组（openbean://settings/<名字>、模块页的齿轮、页面里的「…设置」按钮）
     func open(_ route: SettingsRoute) {
         section = .settings
@@ -80,12 +87,11 @@ final class Navigator {
 
 struct MainView: View {
     let model: AppModel
-    @State private var columns = NavigationSplitViewVisibility.all
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         @Bindable var nav = model.nav
-        NavigationSplitView(columnVisibility: $columns) {
+        NavigationSplitView {
             NavSidebar(model: model, section: $nav.section)
                 .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
         } detail: {
@@ -102,10 +108,14 @@ struct MainView: View {
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: nav.section)
         .frame(minWidth: 960, minHeight: 600)
-        .background { shortcuts }
         // 打开窗口时顺手看一眼设备上有没有新录音：不在工具栏上转圈
         .task { await model.library.refreshDeviceList(quiet: true) }
-        .onAppear { NSApp.activate() }
+        // 主窗口开着时是普通 App（程序坞图标、菜单栏和快捷键菜单），关了回到只有菜单栏图标
+        .onAppear {
+            NSApp.setActivationPolicy(.regular)
+            NSApp.activate()
+        }
+        .onDisappear { NSApp.setActivationPolicy(.accessory) }
     }
 
     @ViewBuilder private func page(_ s: MainSection) -> some View {
@@ -118,25 +128,6 @@ struct MainView: View {
                 .navigationTitle("Recorder")
         case .settings: SettingsPage(model: model)
         }
-    }
-
-    /// ⌘1–⌘4 切页面，⌘, 去设置页（停在上次看的那一类），⌃⌘S 收起/展开侧栏（菜单栏 App 没有菜单，用隐藏按钮接快捷键）
-    private var shortcuts: some View {
-        ZStack {
-            ForEach(Array(MainSection.pages.enumerated()), id: \.offset) { i, s in
-                Button("") { model.nav.section = s }
-                    .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
-            }
-            Button("") { model.nav.section = .settings }
-                .keyboardShortcut(",", modifiers: .command)
-            Button("") {
-                withAnimation { columns = columns == .detailOnly ? .all : .detailOnly }
-            }
-            .keyboardShortcut("s", modifiers: [.command, .control])
-        }
-        .opacity(0)
-        .frame(width: 0, height: 0)
-        .accessibilityHidden(true)
     }
 }
 
@@ -185,40 +176,18 @@ struct NavSidebar: View {
                     .tag(SidebarTag.page(s))
                 }
             }
+            // 设置和模块不是一类：单独一组
+            Section {
+                Label(MainSection.settings.title, systemImage: MainSection.settings.icon)
+                    .tag(SidebarTag.page(.settings))
+            }
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                SettingsSidebarRow(selected: section == .settings) { section = .settings }
-                DeviceFooter(device: model.device, library: model.library) { section = .recorder }
-            }
+            DeviceFooter(device: model.device, library: model.library) { section = .recorder }
         }
         // 「有待办」要看每条的摘要：在后台读进缓存，不在主线程上逐条读盘
         .task(id: library.recordings.count) { library.notes.preload(library.recordings.filter { $0.transcribed && !$0.isDictation }.map(\.id)) }
-    }
-}
-
-/// 侧栏底部的「设置」：所有设置都在这一页。
-/// 不放进上面的列表：它和模块不是一类，固定在底部、设备状态的上面，样子仿照侧栏的一行
-struct SettingsSidebarRow: View {
-    let selected: Bool
-    let action: () -> Void
-    @State private var hover = false
-
-    var body: some View {
-        Button(action: action) {
-            Label("Settings", systemImage: "gearshape")
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 8).padding(.vertical, 5)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(selected ? Color.primary.opacity(0.1) : hover ? Color.primary.opacity(0.05) : .clear))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
-        .padding(.horizontal, 10)
-        .help("Settings (⌘,)")
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -401,7 +370,8 @@ struct SyncToolbarButton: View {
 struct LibraryPage: View {
     let model: AppModel
     @State private var query = ""
-    @SceneStorage("libraryListHidden") private var listHidden = false
+    /// 「显示」菜单里的 ⌥⌘L 也改它（MainCommands）
+    @AppStorage(MainCommands.listHiddenKey) private var listHidden = false
 
     var body: some View {
         let library = model.library
@@ -470,8 +440,7 @@ struct LibraryPage: View {
                 Button { withAnimation { listHidden.toggle() } } label: {
                     Label(listHidden ? "Show list" : "Hide list", systemImage: "list.bullet.rectangle")
                 }
-                .help(listHidden ? "Show list" : "Hide list")
-                .keyboardShortcut("l", modifiers: [.command, .option])
+                .help(listHidden ? "Show list (⌥⌘L)" : "Hide list (⌥⌘L)")
             }
         }
     }

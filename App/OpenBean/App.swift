@@ -191,6 +191,7 @@ struct OpenBeanApp: App {
         }
         .defaultSize(width: 1180, height: 760)
         .defaultLaunchBehavior(.suppressed)
+        .commands { MainCommands(model: model) }
 
         Window("Welcome to OpenBean", id: "onboarding") {
             OnboardingView(model: model)

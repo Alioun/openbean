@@ -137,22 +137,19 @@ struct TodayView: View {
 
     @ToolbarContentBuilder private func toolbar(day: Date, today: Date) -> some ToolbarContent {
         ToolbarItemGroup(placement: .navigation) {
-            Button { go(boundary.day(day, offsetBy: -1), today: today) } label: {
+            Button { model.nav.showDay(offsetBy: -1, boundary: boundary) } label: {
                 Label("Previous day", systemImage: "chevron.left")
             }
             .help("Previous day (⌘←)")
-            .keyboardShortcut(.leftArrow, modifiers: .command)
-            Button { go(boundary.day(day, offsetBy: 1), today: today) } label: {
+            Button { model.nav.showDay(offsetBy: 1, boundary: boundary) } label: {
                 Label("Next day", systemImage: "chevron.right")
             }
             .help("Next day (⌘→)")
-            .keyboardShortcut(.rightArrow, modifiers: .command)
             .disabled(day >= today)
         }
         ToolbarItemGroup(placement: .navigation) {
             Button("Today") { model.nav.day = nil }
                 .disabled(day == today)
-                .keyboardShortcut("t", modifiers: .command)
                 .help("Go to today (⌘T)")
             Button { showPicker = true } label: {
                 Label("Choose a day", systemImage: "calendar")
