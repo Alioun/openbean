@@ -117,7 +117,7 @@ struct HeartIntroView: View {
             LLMServiceStatusRow(settings: model.settings) { model.openSettings(SettingsRoute(.ai)) }
                 .padding(12)
                 .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.5)))
-            Text("You can turn on Heart mode even if it isn't reachable yet; the diary is written once it is.")
+            Text("You can turn on Heart mode before the server is reachable. The diary is written once it is.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -130,17 +130,17 @@ struct HeartIntroView: View {
                 Toggle(isOn: $deleteFromRecorder) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Delete recordings from the recorder once they're synced and transcribed")
-                        Text("Deleted recordings can't be recovered. A recording is only deleted when the copy on this Mac is complete and checked against the recorder. The Heart mode page shows how many were deleted after each sync.")
+                        Text("Deleted recordings can't be recovered. A recording is only deleted when the copy on this Mac is complete and checked against the recorder.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Picker(selection: $retention) {
                     Text("Delete after transcription").tag(AudioRetention.afterTranscription)
-                    Text("7 days").tag(AudioRetention.sevenDays)
+                    Text("Keep for 7 days").tag(AudioRetention.sevenDays)
                     Text("Keep").tag(AudioRetention.forever)
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Keep audio on this Mac")
+                        Text("Audio on this Mac")
                         Text("Transcripts, summaries and the diary are kept.")
                             .font(.caption).foregroundStyle(.secondary)
                     }

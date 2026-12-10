@@ -82,10 +82,10 @@ struct HeartSettings: View {
                 Section {
                     Picker(selection: $settings.heartAudioRetention) {
                         Text("Delete after transcription").tag(AudioRetention.afterTranscription)
-                        Text("7 days").tag(AudioRetention.sevenDays)
+                        Text("Keep for 7 days").tag(AudioRetention.sevenDays)
                         Text("Keep").tag(AudioRetention.forever)
                     } label: {
-                        Text("Keep audio on this Mac")
+                        Text("Audio on this Mac")
                         Text("Transcripts, summaries and the diary are kept. Applies to recordings synced in Heart mode.")
                     }
                     .onChange(of: settings.heartAudioRetention) { _, r in
