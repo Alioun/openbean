@@ -19,7 +19,7 @@ struct ToolError: Error {
 }
 
 /// 五个只读工具：列出、取一条、取转写、搜索、某天概览；
-/// 加上两个要用户在 App 里打开才能用的：写摘要、让 App 同步（AgentActions.swift）
+/// 加上要用户在 App 里打开才能用的：写摘要、让 App 同步（AgentActions.swift），当 App 的大模型、请 App 写日记（AgentLLM.swift）
 public final class LibraryTools: @unchecked Sendable {
     public let location: LibraryLocation
     let library: RecordingLibrary
@@ -34,13 +34,17 @@ public final class LibraryTools: @unchecked Sendable {
     let agentActionsAllowed: () -> Bool
     /// 把链接交给正在运行的 App（不启动它）
     let deliver: (URL) -> AppDelivery
+    /// next_llm_request 长轮询时多久看一次队列（秒）
+    let pollInterval: TimeInterval
     /// initialize 里客户端报的名字（Claude Code、Codex…），写进 agent 摘要的 model
     public var clientName: String?
 
     public init(location: LibraryLocation, timeZone: TimeZone = .current, dayStartHour: Int = 4,
                 now: @escaping () -> Date = Date.init, heartTranscriptsAllowed: @escaping () -> Bool = { false },
-                agentActionsAllowed: @escaping () -> Bool = { false }, deliver: @escaping (URL) -> AppDelivery = { _ in .notRunning }) {
+                agentActionsAllowed: @escaping () -> Bool = { false }, deliver: @escaping (URL) -> AppDelivery = { _ in .notRunning },
+                pollInterval: TimeInterval = 0.5) {
         self.location = location
+        self.pollInterval = pollInterval
         self.heartTranscriptsAllowed = heartTranscriptsAllowed
         self.agentActionsAllowed = agentActionsAllowed
         self.deliver = deliver
@@ -55,7 +59,8 @@ public final class LibraryTools: @unchecked Sendable {
     }
 
     public static let names = ["list_recordings", "get_recording", "get_transcript", "search_recordings", "day_overview",
-                               "save_summary", "sync_recorder"]
+                               "save_summary", "sync_recorder",
+                               "next_llm_request", "answer_llm_request", "write_diary"]
 
     /// 不认识的工具返回 nil（由协议层回 -32602）
     public func call(_ name: String, arguments: [String: JSON]) -> ToolResult? {
@@ -68,6 +73,9 @@ public final class LibraryTools: @unchecked Sendable {
         case "day_overview": run = dayOverview
         case "save_summary": run = saveSummary
         case "sync_recorder": run = syncRecorder
+        case "next_llm_request": run = nextLLMRequest
+        case "answer_llm_request": run = answerLLMRequest
+        case "write_diary": run = writeDiary
         default: return nil
         }
         do {
@@ -153,7 +161,7 @@ public final class LibraryTools: @unchecked Sendable {
                  + "the day's diary comes first: an overview, highlights, what was decided, to-dos and people mentioned, each pointing to the "
                  + "conversation it comes from (recording id and conversation index).",
                  ["date": ["type": "string", "description": .string("The day. " + dateHelp + " Default: today.")]]),
-        ] + actionDefinitions(tool)
+        ] + actionDefinitions(tool) + bridgeDefinitions(tool)
     }
 
     // MARK: - list_recordings

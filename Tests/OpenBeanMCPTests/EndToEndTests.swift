@@ -109,6 +109,59 @@ final class EndToEndTests: XCTestCase {
         }
     }
 
+    /// agent 当大模型：真进程从临时库的队列取请求、写回复；提示词能列出、能取
+    func testAgentLLMRequestsOverStdio() throws {
+        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: binary.path), "没有编出 openbean-mcp：\(binary.path)")
+        let fx = try Fixture()
+        defer { fx.remove() }
+        let queue = AgentLLMQueue(library: fx.folder)
+        let request = AgentLLMQueue.Request(createdAt: Date(), expiresAt: Date().addingTimeInterval(600), purpose: "diary 2026-11-12",
+                                            messages: [.init(role: "system", content: "Reply with ONE JSON object."),
+                                                       .init(role: "user", content: "S1 周会")],
+                                            responseSchema: #"{"type":"object"}"#, maxTokens: 1000, temperature: 0.2)
+        try queue.submit(request)
+
+        let p = Process()
+        p.executableURL = binary
+        p.arguments = ["--library", fx.root.path]
+        var env = ProcessInfo.processInfo.environment
+        env["OPENBEAN_AGENT_ACTIONS"] = "1"
+        env.removeValue(forKey: "OPENBEAN_LIBRARY")
+        p.environment = env
+        let stdin = Pipe(), stdout = Pipe()
+        p.standardInput = stdin
+        p.standardOutput = stdout
+        p.standardError = Pipe()
+        try p.run()
+        let lines = [
+            #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"e2e","version":"1"}}}"#,
+            #"{"jsonrpc":"2.0","id":2,"method":"prompts/list"}"#,
+            #"{"jsonrpc":"2.0","id":3,"method":"prompts/get","params":{"name":"write_heart_diary","arguments":{"date":"2026-11-12"}}}"#,
+            #"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"next_llm_request","arguments":{"wait_seconds":0}}}"#,
+            #"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"answer_llm_request","arguments":{"id":"\#(request.id)","text":"{\"overview\":\"开了周会。\"}"}}}"#,
+            #"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"next_llm_request","arguments":{"wait_seconds":1}}}"#,
+            // --library 指向的库不属于哪个 App：write_diary 找不到 App，什么都不做
+            #"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"write_diary","arguments":{"date":"2026-11-12"}}}"#,
+        ]
+        stdin.fileHandleForWriting.write(Data((lines.joined(separator: "\n") + "\n").utf8))
+        try stdin.fileHandleForWriting.close()
+        let output = stdout.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        XCTAssertEqual(p.terminationStatus, 0)
+        let msgs = try String(decoding: output, as: UTF8.self).split(separator: "\n").map { try XCTUnwrap(JSON.parse(String($0))) }
+        XCTAssertEqual(msgs.count, 7)
+        XCTAssertNotNil(msgs[0]["result"]?["capabilities"]?["prompts"])
+        XCTAssertEqual(msgs[1]["result"]?["prompts"]?.array?.first?["name"], "write_heart_diary")
+        XCTAssertTrue(msgs[2]["result"]?["messages"]?.array?.first?["content"]?["text"]?.string?.contains("write_diary with date 2026-11-12") ?? false)
+        XCTAssertEqual(msgs[3]["result"]?["structuredContent"]?["id"], .string(request.id), msgs[3].serialized)
+        XCTAssertEqual(msgs[4]["result"]?["isError"], false, msgs[4].serialized)
+        XCTAssertEqual(msgs[5]["result"]?["structuredContent"]?["pending"], false)
+        XCTAssertEqual(msgs[6]["result"]?["isError"], true)
+        XCTAssertEqual(queue.reply(request.id)?.text, #"{"overview":"开了周会。"}"#)
+        XCTAssertEqual(queue.reply(request.id)?.model, "agent: e2e")
+        XCTAssertTrue(queue.agentAttached())
+    }
+
     func testHelpAndBadOption() throws {
         try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: binary.path))
         func run(_ args: [String]) throws -> Int32 {

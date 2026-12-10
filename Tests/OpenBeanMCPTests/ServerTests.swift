@@ -44,7 +44,7 @@ final class ServerTests: XCTestCase {
         XCTAssertEqual(r["id"], 1)
         let result = try XCTUnwrap(r["result"])
         XCTAssertEqual(result["protocolVersion"], "2025-06-18")
-        XCTAssertEqual(result["capabilities"], ["tools": ["listChanged": false]])
+        XCTAssertEqual(result["capabilities"], ["tools": ["listChanged": false], "prompts": ["listChanged": false]])
         XCTAssertEqual(result["serverInfo"]?["name"], "openbean")
         XCTAssertEqual(result["serverInfo"]?["version"], "0.0-test")
         XCTAssertNotNil(result["instructions"]?.string)
@@ -101,8 +101,9 @@ final class ServerTests: XCTestCase {
         for t in tools {
             XCTAssertEqual(t["inputSchema"]?["type"], "object")
             XCTAssertFalse(t["description"]?.string?.isEmpty ?? true)
-            // 写摘要、同步两个工具不是只读的
-            let writes = ["save_summary", "sync_recorder"].contains(t["name"]?.string ?? "")
+            // 写摘要、同步、当大模型的工具不是只读的（next_llm_request 也写心跳）
+            let writes = ["save_summary", "sync_recorder", "next_llm_request", "answer_llm_request", "write_diary"]
+                .contains(t["name"]?.string ?? "")
             XCTAssertEqual(t["annotations"]?["readOnlyHint"], .bool(!writes))
             XCTAssertEqual(t["annotations"]?["openWorldHint"], false)
         }

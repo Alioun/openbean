@@ -2,7 +2,7 @@
 
 import Foundation
 
-/// MCP 服务的协议层：一行一条 JSON-RPC 2.0 消息进，一行回复出（通知不回复）。只有工具，没有资源和提示词。
+/// MCP 服务的协议层：一行一条 JSON-RPC 2.0 消息进，一行回复出（通知不回复）。有工具和一个提示词（写心力模式日记的流程），没有资源。
 ///
 /// 两代协议都支持（规范的「dual-era」）：
 /// - 现行版本 2026-07-28 是无状态的：每个请求在 params._meta 里带协议版本和客户端能力，没有 initialize 握手，
@@ -42,7 +42,10 @@ public final class MCPServer {
         so a recording made after midnight belongs to the day before. Every result says the time zone, today's date and when a day starts. \
         If the user allows it in OpenBean's settings, you can also act as OpenBean's LLM: find recordings without a summary \
         with list_recordings and needs_summary, read them, and save your summary with save_summary. sync_recorder asks OpenBean \
-        to sync new recordings. Nothing here can delete or record anything.
+        to sync new recordings. With "Your agent (MCP)" chosen in OpenBean, you also write its conversation summaries and \
+        Heart mode diary: write_diary asks OpenBean for a day's diary, and you serve its requests with next_llm_request and \
+        answer_llm_request until none are pending (the write_heart_diary prompt has the whole procedure). \
+        Nothing here can delete or record anything.
         """
 
     var serverInfo: JSON {
@@ -50,7 +53,7 @@ public final class MCPServer {
          "websiteUrl": "https://github.com/imraywang/openbean"]
     }
 
-    var capabilities: JSON { ["tools": ["listChanged": false]] }
+    var capabilities: JSON { ["tools": ["listChanged": false], "prompts": ["listChanged": false]] }
 
     // MARK: - 收发
 
@@ -122,6 +125,11 @@ public final class MCPServer {
             if modern { r["ttlMs"] = .int(Self.cacheTTL); r["cacheScope"] = "public" }
             result = .success(r)
         case "tools/call": result = callTool(params)
+        case "prompts/list":
+            var r: [String: JSON] = ["prompts": .array(tools.promptDefinitions)]
+            if modern { r["ttlMs"] = .int(Self.cacheTTL); r["cacheScope"] = "public" }
+            result = .success(r)
+        case "prompts/get": result = getPrompt(params)
         default: result = .failure(RPCError(code: -32601, message: "Method not found: \(method)"))
         }
 
@@ -177,6 +185,26 @@ public final class MCPServer {
         var out: [String: JSON] = ["content": [["type": "text", "text": .string(r.text)]], "isError": .bool(r.isError)]
         if let s = r.structured { out["structuredContent"] = s }
         return .success(out)
+    }
+
+    /// 不认识的提示词、参数不对都是协议错误（-32602）
+    func getPrompt(_ params: [String: JSON]) -> Result<[String: JSON], RPCError> {
+        guard let name = params["name"]?.string else {
+            return .failure(RPCError(code: -32602, message: "Invalid params: name is required"))
+        }
+        let args: [String: JSON]
+        switch params["arguments"] {
+        case nil, .null?: args = [:]
+        case let .object(a)?: args = a
+        default: return .failure(RPCError(code: -32602, message: "Invalid params: arguments must be an object"))
+        }
+        do {
+            return .success(try tools.prompt(name, arguments: args).object ?? [:])
+        } catch let e as ToolError {
+            return .failure(RPCError(code: -32602, message: "Invalid params: \(e.message)"))
+        } catch {
+            return .failure(RPCError(code: -32603, message: "Internal error: \(error)"))
+        }
     }
 
     // MARK: - 工具函数

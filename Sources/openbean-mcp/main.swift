@@ -3,7 +3,8 @@
 // openbean-mcp：MCP 服务（stdio），让你自己的 agent 读本机的 OpenBean 录音库。
 // 由 agent 启动、经 stdin/stdout 按行收发 JSON-RPC，stdin 关闭就退出；日志只写 stderr。
 // 不碰蓝牙、不联网、不提供音频，也不读语音输入记录（dictation.json）。
-// 用户在 App 里允许后，可以写摘要（summary.json）、请正在运行的 App 同步；从不启动 App。
+// 用户在 App 里允许后，可以写摘要（summary.json）、请正在运行的 App 同步、写日记，
+// 还可以当 App 的大模型（回 Library/agent-llm 队列里的请求）；从不启动 App。
 
 import AppKit
 import Foundation
