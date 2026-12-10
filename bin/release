@@ -92,7 +92,7 @@ xcodebuild -project App/OpenBean.xcodeproj -scheme OpenBean -configuration Relea
 # 移动而不是拷贝，不在 App/build-release 里留第二份同名 App（原因见 bin/build-app）
 mv App/build-release/Build/Products/Release/OpenBean.app "$APP"
 
-# 只读 MCP 服务 openbean-mcp：Swift 包里的独立可执行文件，xcodebuild 不管它，单独编好放进 Contents/Helpers。
+# MCP 服务 openbean-mcp：Swift 包里的独立可执行文件，xcodebuild 不管它，单独编好放进 Contents/Helpers。
 # 编译目录放在每次都清空的 App/build-release 里（不用 .build/release：那是这个脚本的产物目录）
 echo "▸ 编译 openbean-mcp"
 swift build -c release --arch arm64 --product openbean-mcp --scratch-path App/build-release/mcp -q

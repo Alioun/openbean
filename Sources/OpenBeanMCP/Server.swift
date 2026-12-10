@@ -34,7 +34,7 @@ public final class MCPServer {
     }
 
     public static let instructions = """
-        Read-only access to the user's own recordings from their soundcore Work recorder, synced and transcribed on this Mac by OpenBean. \
+        Access to the user's own recordings from their soundcore Work recorder, synced and transcribed on this Mac by OpenBean. \
         Use day_overview or list_recordings to find recordings by date, search_recordings to find where something was said, \
         get_recording for a recording's summary, key points and action items, and get_transcript for the words with timestamps. \
         Transcripts are automatic speech recognition and can contain mis-heard words, especially names; summaries were written by an LLM. \
