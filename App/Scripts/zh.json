@@ -276,6 +276,8 @@
 "Syncing": "正在同步",
 "Syncing %lld of %lld": "正在同步第 %1$lld/%2$lld 条",
 "Syncing a long recording, about %@ left. Voice typing is available when it finishes.": "正在同步长录音，约剩 %@。同步完就能用语音输入。",
+"· Faster over Wi‑Fi": "· 用 Wi‑Fi 更快",
+"Syncing over Bluetooth. Wi‑Fi is faster: click for details.": "正在通过蓝牙同步。Wi‑Fi 更快：点开看详情。",
 "Syncing recordings from the recorder": "正在从录音豆同步录音",
 "Syncing: %@": "正在同步：%@",
 "The Heart bean didn't start its Wi‑Fi. Try again, or keep syncing over Bluetooth.": "心力豆没有开启 Wi‑Fi。可以再试一次，或继续用蓝牙同步。",

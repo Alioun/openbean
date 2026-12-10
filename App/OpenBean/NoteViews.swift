@@ -78,7 +78,7 @@ struct TodoRow: View {
                     .strikethrough(done)
                     .foregroundStyle(done ? .secondary : .primary)
                     .fixedSize(horizontal: false, vertical: true)
-                if let source { Text(verbatim: source).foregroundStyle(.secondary).lineLimit(1) }
+                if let source { Text(verbatim: "· \(source)").foregroundStyle(.secondary).lineLimit(1) }
             }
         }
         .toggleStyle(.checkbox)

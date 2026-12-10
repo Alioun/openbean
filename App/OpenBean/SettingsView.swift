@@ -265,12 +265,10 @@ private struct SummariesSection: View {
                           systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.orange)
                 }
-            } else {
-                if settings.llmChoice == .agent {
-                    Text("Your agent writes them while it serves OpenBean's requests through the openbean MCP server, for example with its write_heart_diary prompt. Transcripts go to the agent and the model behind it. Without an agent, recordings are still synced and transcribed, and the rest is written once an agent is back.")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-                // 连上的是云端服务时，这一行也说明对话文字会发到哪里
+            } else if settings.llmChoice == .agent {
+                Text("Your agent writes them while it serves OpenBean's requests through the openbean MCP server, for example with its write_heart_diary prompt. Transcripts go to the agent and the model behind it. Without an agent, recordings are still synced and transcribed, and the rest is written once an agent is back.")
+                    .font(.callout).foregroundStyle(.secondary)
+                // 选了 agent：这一行看有没有 agent 接着。选了服务器时，状态在下面「大模型服务」那组里，这里不重复
                 LLMServiceStatusRow(settings: settings)
             }
         } header: {

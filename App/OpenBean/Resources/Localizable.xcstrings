@@ -4172,6 +4172,16 @@
         }
       }
     },
+    "Syncing over Bluetooth. Wi‑Fi is faster: click for details.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在通过蓝牙同步。Wi‑Fi 更快：点开看详情。"
+          }
+        }
+      }
+    },
     "Syncing recordings from the recorder": {
       "localizations": {
         "zh-Hans": {
@@ -5398,6 +5408,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "到次日 %@"
+          }
+        }
+      }
+    },
+    "· Faster over Wi‑Fi": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· 用 Wi‑Fi 更快"
           }
         }
       }

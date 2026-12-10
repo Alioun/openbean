@@ -205,7 +205,7 @@ struct DeviceFooter: View {
                     Circle().fill(device.isReady ? Color.green : Color.secondary.opacity(0.5)).frame(width: 7, height: 7)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(device.deviceName).font(.callout.weight(.medium)).lineLimit(1)
-                        Text(RecorderStatus.line(device, library)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(RecorderStatus.line(device, library)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     }
                     Spacer(minLength: 0)
                 }
@@ -299,6 +299,10 @@ struct SyncToolbarButton: View {
     @State private var showDetail = false
 
     private var pending: Int { library.recordings.filter { $0.onDevice && !$0.downloaded && !$0.isDictation }.count }
+    /// 和 WifiSuggestion 同一个条件
+    private var wifiFaster: Bool {
+        device.isReady && device.activity != .dictating && SyncPolicy.suggestWifi(bluetoothSeconds: library.syncSecondsLeft)
+    }
 
     var body: some View {
         switch library.sync {
@@ -307,9 +311,12 @@ struct SyncToolbarButton: View {
                 HStack(spacing: 6) {
                     ProgressView(value: f).progressViewStyle(.circular).controlSize(.small)
                     Text(progressLine(done: done, total: total)).monospacedDigit()
+                    // 蓝牙还要很久：用字说明详情里可以改用 Wi‑Fi（只放图标会被看成已经在用 Wi‑Fi）
+                    if wifiFaster { Text("· Faster over Wi‑Fi").foregroundStyle(.secondary) }
                 }
             }
-            .help("Syncing recordings from the recorder")
+            .help(wifiFaster ? "Syncing over Bluetooth. Wi‑Fi is faster: click for details."
+                             : "Syncing recordings from the recorder")
             .accessibilityLabel(Text("Syncing: \(progressLine(done: done, total: total))"))
             .popover(isPresented: $showDetail, arrowEdge: .bottom) {
                 SyncStatus(device: device, library: library)
