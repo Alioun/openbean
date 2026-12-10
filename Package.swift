@@ -64,7 +64,8 @@ let package = Package(
         .testTarget(name: "OpenBeanMCPTests", dependencies: ["OpenBeanMCP", "OpenBeanLibrary", "openbean-mcp"]),
         .testTarget(
             name: "OpenBeanVoiceTests",
-            dependencies: ["OpenBeanVoice"],
+            // openbean-mcp：AgentBridge 的端到端测试起真进程当 agent 那一边
+            dependencies: ["OpenBeanVoice", "openbean-mcp"],
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@loader_path/../../../../Vendor/sherpa-onnx/lib",
                                            "-Xlinker", "-rpath", "-Xlinker", "\(Context.packageDirectory)/Vendor/sherpa-onnx/lib"])]
         ),
