@@ -76,12 +76,12 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: dev.openbean.app
             CFBundleURLSchemes: [openbean]
-        # 自动更新（Sparkle）：订阅源是仓库 master 上的 appcast.xml，由 bin/release 写入
-        SUFeedURL: https://raw.githubusercontent.com/imraywang/openbean/master/appcast.xml
+        # 自动更新（Sparkle）：这个分支版读自己仓库的 appcast.xml，不读上游的：上游的更新包会把分支版换回上游版
+        SUFeedURL: https://raw.githubusercontent.com/Alioun/openbean/master/appcast.xml
         # EdDSA 公钥；私钥在发布者登录钥匙串里（generate_keys 生成），见 bin/release 开头
         SUPublicEDKey: BjLS2mK2S8UTBjerLJvUbUGQdToKi3/ffYsX/LQp0Kc=
-        # 默认就在后台每天检查一次，不再弹「要不要自动检查」的询问
-        SUEnableAutomaticChecks: true
+        # 分支版不自动检查更新（没有发布者私钥，也没有自己的发布）；用户手动检查时才读上面的订阅源
+        SUEnableAutomaticChecks: false
         SUScheduledCheckInterval: 86400
 
   # iOS 版（OpenBean for iPhone）：录音库、心力模式、录音豆连接和同步、摘要。没有语音输入、MCP、自动更新、菜单栏。
