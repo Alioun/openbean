@@ -74,7 +74,7 @@ final class SyncProgress {
 
 // MARK: - 文案（四步条、通知共用）
 
-// 心力模式的四步条和结束时的说明。iOS 上把设备叫「心力豆」（App/Mobile/DeviceWord.swift），Mac 一律叫录音豆
+// 心力模式的四步条和结束时的说明。iOS 的心力豆说法在 App/Mobile（HeartBeanText），Mac 一律叫录音豆
 enum SyncRunText {
     static func title(_ s: SyncRun.Step) -> String {
         switch s {
@@ -82,7 +82,7 @@ enum SyncRunText {
         case .transcribe: return String(localized: "Transcribe")
         case .diary: return String(localized: "Write diary")
         #if os(iOS)
-        case .cleanUp: return String(localized: "Clean up Heart bean")
+        case .cleanUp: return HeartBeanText.cleanUp
         #else
         case .cleanUp: return String(localized: "Clean up recorder")
         #endif
@@ -98,7 +98,7 @@ enum SyncRunText {
             switch p.note {
             case .pausedForVoiceTyping: return String(localized: "Paused for voice typing")
             #if os(iOS)
-            case .deviceBusy: return String(localized: "Waiting until the Heart bean is free")
+            case .deviceBusy: return HeartBeanText.deviceBusy
             #else
             case .deviceBusy: return String(localized: "Waiting until the recorder is free")
             #endif
@@ -141,8 +141,8 @@ enum SyncRunText {
         var parts: [String] = []
         let d = r.deletedFromRecorder, k = r.keptOnRecorder
         #if os(iOS)
-        if d > 0 { parts.append(String(localized: "Deleted \(d) recordings from the Heart bean.")) }
-        if k > 0 { parts.append(String(localized: "\(k) stayed on the Heart bean because they couldn't be checked against the copy on this iPhone.")) }
+        if d > 0 { parts.append(HeartBeanText.deleted(d)) }
+        if k > 0 { parts.append(HeartBeanText.kept(k)) }
         #else
         if d > 0 { parts.append(String(localized: "Deleted \(d) recordings from the recorder.")) }
         if k > 0 { parts.append(String(localized: "\(k) stayed on the recorder because they couldn't be checked against the copy on this Mac.")) }
@@ -188,7 +188,7 @@ enum SyncRunText {
         default: break
         }
         #if os(iOS)
-        if r.deletedFromRecorder > 0 { parts.append(String(localized: "\(r.deletedFromRecorder) deleted from the Heart bean")) }
+        if r.deletedFromRecorder > 0 { parts.append(HeartBeanText.deletedCount(r.deletedFromRecorder)) }
         #else
         if r.deletedFromRecorder > 0 { parts.append(String(localized: "\(r.deletedFromRecorder) deleted from the recorder")) }
         #endif

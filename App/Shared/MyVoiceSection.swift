@@ -62,7 +62,7 @@ struct MyVoiceSection: View {
             case let .learning(candidates, days):
                 Text("Learning your voice")
                 #if os(iOS)
-                Text("It needs long Heart mode recordings from two different days, with the Heart bean clipped on.")
+                Text(HeartBeanText.learningVoice)
                     .font(.caption).foregroundStyle(.secondary)
                 #else
                 Text("It needs long Heart mode recordings from two different days, with the recorder clipped on.")

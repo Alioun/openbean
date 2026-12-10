@@ -514,9 +514,7 @@ final class LibraryStore {
                     // 连接没了（断开、Mac 睡过）：后面的也下不了，等重连
                     if result.stop == .disconnected || result.stop == .clockJump || result.stop == .cancelled {
                         #if os(iOS)
-                        sync = .failed(settings.mode.callsDeviceHeartBean
-                                       ? String(localized: "The connection dropped. Sync continues when the Heart bean reconnects.")
-                                       : String(localized: "The connection dropped. Sync continues when the recorder reconnects."))
+                        sync = .failed(HeartBeanText.connectionDropped(heart: settings.mode.callsDeviceHeartBean))
                         #else
                         sync = .failed(String(localized: "The connection dropped. Sync continues when the recorder reconnects."))
                         #endif
@@ -587,9 +585,7 @@ final class LibraryStore {
     private func streamBusy(_ r: Recording) {
         lastFailure = .interrupted
         lastFailureLong = estimate(durationMs: r.durationMs, rate: bluetoothRate) > SyncPolicy.longFile
-        sync = .failed(settings.mode.callsDeviceHeartBean
-                       ? String(localized: "The Heart bean is still busy sending. Sync continues shortly from where it stopped.")
-                       : String(localized: "The recorder is still busy sending. Sync continues shortly from where it stopped."))
+        sync = .failed(HeartBeanText.stillSending(heart: settings.mode.callsDeviceHeartBean))
     }
     #endif
 

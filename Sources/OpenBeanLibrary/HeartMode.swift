@@ -128,7 +128,7 @@ public struct ModeDefaults: Sendable, Equatable {
     /// 心力模式来源的录音本机音频留多久。总开关关着时一律不删（删除不可恢复，只在用户开着心力模式时做）
     public var audioRetention: AudioRetention { heartMode ? heartAudioRetention : .forever }
 
-    /// 界面上把设备叫「心力豆」（Heart bean）而不是「录音豆」：只在心力模式相关的界面里
+    /// iOS 在心力模式下把设备叫「心力豆」，Mac 一律叫「录音豆」
     public var callsDeviceHeartBean: Bool { heartMode }
 
     /// 从偏好设置读（App 和 MCP 服务共用）。autoSync / notesEnabled 是 App 原有的键
