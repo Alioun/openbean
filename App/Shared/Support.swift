@@ -163,7 +163,7 @@ final class Settings {
     var heartMode: Bool { didSet { d.set(heartMode, forKey: ModeKeys.heartMode) } }
     /// 心力模式介绍走完或点过「以后再说」：之后不再自动出现（心力模式页关着时还可以再打开）
     var heartIntroSeen: Bool { didSet { d.set(heartIntroSeen, forKey: ModeKeys.heartIntroSeen) } }
-    /// 启动时算出的：这次要不要自动出现心力模式介绍、什么时候（启动时 / 首次使用向导之后）
+    /// 启动时算出的：这次启动要不要自动出现心力模式介绍
     @ObservationIgnored private(set) var heartIntroAtLaunch: HeartIntro.Decision = .seen
     /// 介绍里几项选择的初始值：现在存着的选择（没改过就是出厂值）
     var heartIntroPrefill: HeartIntro.Prefill {
@@ -218,7 +218,7 @@ final class Settings {
         let intro = HeartIntro.run(d)
         switch intro {
         case .alreadyOn: Log.write("心力模式已经开着：保持开，不再介绍")
-        case let .show(when, p): Log.write("心力模式介绍：\(when == .atLaunch ? "启动时" : "首次使用向导之后")出现\(p.hadDailyDiary ? "（以前开着每日日记）" : "")")
+        case let .show(p): Log.write("心力模式介绍：启动时出现\(p.hadDailyDiary ? "（以前开着每日日记）" : "")")
         case .seen: break
         }
         d.register(defaults: ModeDefaults.registeredDefaults)

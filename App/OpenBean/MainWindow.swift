@@ -50,7 +50,7 @@ final class Navigator {
     /// 刚从别处跳过来的录音：那一行亮一下，提示「你在这」
     var flash: UInt32?
 
-    /// 回到首页：两种模式都落在心力模式页（开着是今天，关着是介绍心力模式的空状态；ModeDefaults.landing）
+    /// 回到首页：心力模式开着是今天，关着是录音（ModeDefaults.landing）
     func goHome(_ mode: ModeDefaults) {
         section = mode.landing == .today ? .heart : .library
         day = nil

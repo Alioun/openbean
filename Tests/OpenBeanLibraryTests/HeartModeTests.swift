@@ -6,25 +6,30 @@ import XCTest
 final class HeartModeTests: XCTestCase {
     // MARK: 心力模式介绍（替代静默迁移）
 
-    func testFreshInstallSeesIntroAfterOnboardingWithDefaults() {
-        XCTAssertEqual(HeartIntro.decide(storedHeartMode: nil, introSeen: false, onboardingDone: false, legacyDailyDiary: false),
-                       .show(.afterOnboarding, HeartIntro.Prefill(deleteFromRecorder: true, audioRetention: .sevenDays, hadDailyDiary: false)))
+    func testFreshInstallIsNotShownTheIntro() throws {
+        XCTAssertEqual(HeartIntro.decide(storedHeartMode: nil, introSeen: false, onboardingDone: false, legacyDailyDiary: false), .seen)
+        let name = "openbean-test-\(UUID().uuidString)"
+        let d = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { d.removePersistentDomain(forName: name) }
+        XCTAssertEqual(HeartIntro.run(d), .seen)
+        d.set(true, forKey: "onboardingDone")
+        XCTAssertEqual(HeartIntro.run(d), .seen, "走完向导以后的启动也不自动弹介绍")
     }
 
     func testExistingUserSeesIntroAtLaunch() {
         XCTAssertEqual(HeartIntro.decide(storedHeartMode: nil, introSeen: false, onboardingDone: true, legacyDailyDiary: false),
-                       .show(.atLaunch, HeartIntro.Prefill()))
+                       .show(HeartIntro.Prefill()))
     }
 
     func testDiaryUserSeesIntroPrefilledButNothingTurnsOn() throws {
         XCTAssertEqual(HeartIntro.decide(storedHeartMode: nil, introSeen: false, onboardingDone: true, legacyDailyDiary: true),
-                       .show(.atLaunch, HeartIntro.Prefill(deleteFromRecorder: true, audioRetention: .sevenDays, hadDailyDiary: true)))
+                       .show(HeartIntro.Prefill(deleteFromRecorder: true, audioRetention: .sevenDays, hadDailyDiary: true)))
         let name = "openbean-test-\(UUID().uuidString)"
         let d = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { d.removePersistentDomain(forName: name) }
         d.set(true, forKey: ModeKeys.legacyDailyDiary)
         d.set(true, forKey: "onboardingDone")
-        guard case .show(.atLaunch, let p) = HeartIntro.run(d) else { return XCTFail("应该看到介绍") }
+        guard case .show(let p) = HeartIntro.run(d) else { return XCTFail("应该看到介绍") }
         XCTAssertTrue(p.hadDailyDiary)
         XCTAssertNil(d.object(forKey: ModeKeys.heartMode), "介绍之前不写心力模式开关")
         XCTAssertFalse(ModeDefaults(defaults: d).heartMode, "旧的日记开关不再自动打开心力模式")
@@ -34,7 +39,7 @@ final class HeartModeTests: XCTestCase {
     func testPrefillKeepsStoredChoices() {
         XCTAssertEqual(HeartIntro.decide(storedHeartMode: false, introSeen: false, onboardingDone: true, legacyDailyDiary: false,
                                          storedDelete: false, storedRetention: .forever),
-                       .show(.atLaunch, HeartIntro.Prefill(deleteFromRecorder: false, audioRetention: .forever)))
+                       .show(HeartIntro.Prefill(deleteFromRecorder: false, audioRetention: .forever)))
     }
 
     func testAlreadyOnStaysOnAndIsNotAsked() throws {
@@ -71,7 +76,7 @@ final class HeartModeTests: XCTestCase {
 
     func testNormalModeKeepsExistingSettings() {
         let m = ModeDefaults(heartMode: false, autoSyncSetting: false, notesSetting: true, heartRecordingNotes: false)
-        XCTAssertEqual(m.landing, .today, "关着时也落在心力模式页")
+        XCTAssertEqual(m.landing, .library, "关着时落在录音")
         XCTAssertFalse(m.autoSync)
         XCTAssertFalse(m.autoSyncLocked)
         XCTAssertFalse(m.writesDiary)

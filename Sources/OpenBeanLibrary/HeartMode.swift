@@ -105,8 +105,8 @@ public struct ModeDefaults: Sendable, Equatable {
         self.heartAgentTranscripts = heartAgentTranscripts
     }
 
-    /// 打开主窗口落在哪：两种模式都落在心力模式页（开着是今天，关着是介绍心力模式的空状态）
-    public var landing: MainLanding { .today }
+    /// 打开主窗口落在哪：心力模式开着是今天，关着是录音
+    public var landing: MainLanding { heartMode ? .today : .library }
 
     /// 放回充电盒 / 连上时自动同步。心力模式下固定开（设置里显示为说明，不是开关）
     public var autoSync: Bool { heartMode || autoSyncSetting }
@@ -166,20 +166,13 @@ public enum HeartIntro {
         }
     }
 
-    /// 什么时候自动出现
-    public enum When: Equatable, Sendable {
-        /// 启动时（已经用过 OpenBean 的人：升级后第一次启动）
-        case atLaunch
-        /// 首次使用向导走完之后（新装的人：不同时弹两个窗口）
-        case afterOnboarding
-    }
-
     public enum Decision: Equatable, Sendable {
         /// 心力模式已经开着（这个分支的开发版里打开过）：保持开，不再介绍
         case alreadyOn
-        /// 看过了（走完或点了「以后再说」）：不自动出现；心力模式页关着时可以再打开
+        /// 看过了（走完或点了「以后再说」），或者是新装的：不自动出现；心力模式页关着时可以再打开
         case seen
-        case show(When, Prefill)
+        /// 已经用过 OpenBean 的人：升级后第一次启动时出现
+        case show(Prefill)
     }
 
     /// - Parameters:
@@ -191,11 +184,12 @@ public enum HeartIntro {
     public static func decide(storedHeartMode: Bool?, introSeen: Bool, onboardingDone: Bool, legacyDailyDiary: Bool,
                               storedDelete: Bool? = nil, storedRetention: AudioRetention? = nil) -> Decision {
         if storedHeartMode == true { return .alreadyOn }
-        if introSeen { return .seen }
+        // 新装的人走完首次使用向导就能用，心力模式从心力模式页自己打开
+        if introSeen || !onboardingDone { return .seen }
         let prefill = Prefill(deleteFromRecorder: storedDelete ?? ModeDefaults.heartDeleteFromRecorderDefault,
                               audioRetention: storedRetention ?? .default,
                               hadDailyDiary: legacyDailyDiary)
-        return .show(onboardingDone ? .atLaunch : .afterOnboarding, prefill)
+        return .show(prefill)
     }
 
     /// 从偏好设置算（要在 register(defaults:) 之前：注册过默认值后就分不清 heartMode「没设置过」）。
@@ -209,7 +203,7 @@ public enum HeartIntro {
                               storedDelete: d.object(forKey: ModeKeys.heartDeleteFromRecorder) == nil
                                   ? nil : d.bool(forKey: ModeKeys.heartDeleteFromRecorder),
                               storedRetention: d.string(forKey: ModeKeys.heartAudioRetention).flatMap(AudioRetention.init(rawValue:)))
-        if decision == .alreadyOn { d.set(true, forKey: ModeKeys.heartIntroSeen) }
+        if case .show = decision {} else { d.set(true, forKey: ModeKeys.heartIntroSeen) }
         return decision
     }
 }

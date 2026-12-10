@@ -130,7 +130,7 @@ final class AppModel {
         case "sync":
             Task { await library.syncAll() }
         case "open":
-            // 「打开 OpenBean」回到首页（心力模式是今天，普通模式是录音库）；⌘1–4 和 open/<id> 这类链接才去指定的页面
+            // 「打开 OpenBean」回到首页（心力模式开着是今天，关着是录音）；⌘1–4 和 open/<id> 这类链接才去指定的页面
             nav.goHome(settings.mode)
             openMain?()
         case "settings":
@@ -198,13 +198,12 @@ struct OpenBeanApp: App {
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(model.settings.onboardingDone ? .suppressed : .presented)
 
-        // 心力模式介绍：已经用过 OpenBean 的人升级后第一次启动时出现；新装的人在首次使用向导之后出现（OnboardingView）；
-        // 心力模式页关着时也可以从那里打开
+        // 心力模式介绍：已经用过 OpenBean 的人升级后第一次启动时出现；心力模式页关着时也可以从那里打开
         Window("Heart mode", id: "heart-intro") {
             HeartIntroView(model: model)
         }
         .windowResizability(.contentSize)
-        .defaultLaunchBehavior(model.settings.onboardingDone && model.settings.heartIntroPending ? .presented : .suppressed)
+        .defaultLaunchBehavior(model.settings.heartIntroPending ? .presented : .suppressed)
 
         #if DEMO
         // 演示版：启动时开一个小窗口拿到 openWindow（菜单栏菜单没人点开就拿不到），也用来把菜单内容画成普通窗口
