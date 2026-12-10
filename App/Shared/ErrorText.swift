@@ -13,14 +13,12 @@ enum ErrorText {
         }
     }
 
-    /// 读录音豆上的文件列表失败
     static func listing(_ error: Error) -> String {
         dropped(error)
             ? String(localized: "The connection dropped. Sync continues when the recorder reconnects.")
             : String(localized: "Couldn't read the list of recordings on the recorder. Try Sync again.")
     }
 
-    /// 下载一条录音失败
     static func download(_ error: Error) -> String {
         dropped(error)
             ? String(localized: "The connection dropped. Sync continues when the recorder reconnects.")
@@ -49,7 +47,6 @@ enum ErrorText {
         }
     }
 
-    /// 语音模型下载失败
     static var modelDownload: String {
         String(localized: "The download stopped. Check the internet connection and try again.")
     }
