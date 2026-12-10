@@ -13,7 +13,7 @@ recorder over Bluetooth LE and Wi‑Fi, decrypts its recordings and transcribes 
 
 | | |
 |---|---|
-| **Heart mode** | Wear the recorder all day. Put it back in its case and OpenBean syncs the day, transcribes it, splits it into conversations and writes that day's diary and to-dos |
+| **Heart mode** | Wear the recorder all day. Put it back in its case near your Mac and OpenBean syncs the day, transcribes it, splits it into conversations and writes that day's diary and to-dos |
 | **Voice typing** | Press the recorder's button (or a keyboard shortcut) and speak; the text is typed at your cursor in any app. Works while the recorder is recording, too |
 | **Recordings** | Automatic sync over Bluetooth (resumable) or Wi‑Fi, offline transcripts with click-to-seek, search, highlight marks, summaries, Markdown notes into a folder such as an Obsidian vault |
 | **For agents** | An MCP server lets your own agent (Claude Code, Codex, Claude Desktop, Cursor…) list, read and search your recordings, and, if you allow it, write their summaries and start a sync |
@@ -34,18 +34,24 @@ and **Accessibility** to type into other apps. OpenBean updates itself and asks 
 
 ## Use
 
-OpenBean lives in the menu bar. Click the bean to open the main window; right-click it for the menu.
+OpenBean lives in the menu bar. Click the bean to open the main window, or right-click it for the menu. While the
+window is open, OpenBean also shows in the Dock and has its own menus. The window opens on Recordings, or on today's
+Heart mode page once Heart mode is on. The sidebar has these pages:
 
-- **Heart mode** — off until you finish a short introduction. When on, the page shows today: sync progress, the
+- **Heart mode.** Off until you finish a short introduction. When on, the page shows today: sync progress, the
   diary, to-dos and the day's conversations. Synced recordings are removed from the recorder and local audio is kept
-  for 7 days by default; both are your choice, and transcripts are always kept.
-- **Recordings** — the list and the selected recording side by side: play, click a sentence to jump there, search,
-  summarise, export.
-- **Voice typing** — everything you dictated. Its gear opens its settings: shortcut (default ⌥ Space), pauses,
+  for 7 days by default. Both are your choice, and transcripts are always kept.
+- **Recordings.** The list and the selected recording side by side: play, click a sentence to jump there, search,
+  summarise, export. Deleting the local copy of a recording that is no longer on the recorder asks first, because
+  that copy is the only one left.
+- **Voice typing.** Everything you dictated. Its gear opens its settings: shortcut (default ⌥ Space), pauses,
   clean-up and the personal word list.
-- **Recorder** — battery, storage, firmware, and *Start recording* for meetings and notes.
-- **Settings** — every setting, in five groups: General (library, notes, speech models, updates), Recorder (sync and
-  deleting from the device), Heart mode, Voice typing, and AI & agents (summaries, the LLM server, MCP).
+- **Recorder.** Battery, storage and firmware, *Start recording* for meetings and notes, and a button that deletes
+  voice-typing files left on the recorder that were never downloaded.
+- **Settings** (⌘,). Every setting, in five groups: General (library, notes, speech models, updates), Recorder (sync
+  and deleting from the recorder), Heart mode, Voice typing, and AI & agents (summaries, the LLM server, MCP).
+
+Keyboard shortcuts are in the [user guide](docs/GUIDE.md#the-main-window).
 
 Speech recognition always runs on your Mac (Apple on-device dictation for the live preview, SenseVoice-Small for the
 final text). Summaries, the diary and voice-typing clean-up are optional and use an OpenAI-compatible LLM service you

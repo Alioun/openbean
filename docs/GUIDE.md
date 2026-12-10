@@ -2,6 +2,31 @@
 
 Reference for the parts of OpenBean that the [README](../README.md) only mentions.
 
+## The main window
+
+The window opens on Recordings. Once Heart mode is on, it opens on today's Heart mode page instead. While the window
+is open, OpenBean shows in the Dock and in the app switcher and has its own menus. When you close it, OpenBean goes back
+to being only the bean in the menu bar.
+
+| Shortcut | Does |
+|---|---|
+| ⌘1 to ⌘4 | Go to Heart mode, Recordings, Voice typing or Recorder |
+| ⌘, | Go to Settings |
+| ⌘← and ⌘→ | Previous and next day on the Heart mode page |
+| ⌘T | Back to today on the Heart mode page |
+| ⌥⌘L | Show or hide the list on the Recordings page |
+| ⌃⌘S | Show or hide the sidebar |
+
+The day shortcuts are in the Go menu, and the list and sidebar shortcuts in the View menu.
+
+**Deleting.** *Delete local copy* on a recording that is still on the recorder deletes at once, because the next sync
+downloads it again. When the recording is no longer on the recorder, the copy on your Mac is the only one, so OpenBean
+asks first and the dialog's default button is Cancel.
+
+The Recorder page shows the recorder's status, battery, storage and firmware. *Start recording* records on the
+recorder without voice typing. Voice-typing files left on the recorder that were never downloaded show up under
+Storage as *Delete voice-typing files…*, which lists how many there are before it deletes them.
+
 ## Voice typing
 
 1. Wait until the bean icon in the menu bar has no slash — the recorder is connected. (The bean turns solid while
@@ -152,7 +177,7 @@ a 28 MB voice model (3D-Speaker CAM++, Apache-2.0), and everything after that ru
 (15 minutes or more) OpenBean takes the loudest fifth of the speech, groups it by voice and keeps the biggest group as a
 guess. When guesses from **two different days** agree, that becomes your voiceprint — settings show *Learning your
 voice* until then, and *Ready since …* after. Later recordings whose loudest voice is clearly you nudge it slightly (at most 5%
-per recording). A recording whose loudest voice is someone else — the Heart bean was probably on a table — gets no
+per recording). A recording whose loudest voice is someone else, because the recorder was probably on a table, gets no
 marks and doesn't touch the voiceprint.
 
 **How a sentence is decided:** every sentence is cut into 1.5-second windows; a window counts as you when it is
