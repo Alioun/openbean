@@ -25,7 +25,7 @@ extension LibraryTools {
             tool("next_llm_request", "Get OpenBean's next LLM request",
                  "Act as OpenBean's LLM: wait up to wait_seconds for the oldest request OpenBean is waiting on (a recording summary, "
                  + "a conversation summary or a Heart mode diary) and return it: its id, purpose, system and user messages, "
-                 + "and the JSON Schema of the reply. Do what the messages say and send the result with answer_llm_request. "
+                 + "and the JSON Schema of the reply. The request is yours until you answer it; other agents get the next one. Do what the messages say and send the result with answer_llm_request. "
                  + "Keep calling next_llm_request until it says no requests are pending after a full wait; one diary takes several requests. "
                  + "Works when the user chose \"Your agent (MCP)\" for summaries and the diary in OpenBean's settings "
                  + "and allows agent actions; OpenBean sends requests only while an agent has called this in the last 2 minutes.",
@@ -67,8 +67,12 @@ extension LibraryTools {
         while true {
             // 长轮询时也一直更新心跳（App 只在心跳新鲜时发请求）
             if Date().timeIntervalSince(beat) >= 10 { heartbeat(); beat = Date() }
-            let pending = q.pending(now: now())
-            if let r = pending.first { return describe(r, more: pending.count - 1) }
+            // 认领后才交出去：两个 agent 同时接着时一个请求只给一个
+            let next: (request: AgentLLMQueue.Request, more: Int)?
+            do { next = try q.claimNext(by: claimant, now: now()) } catch {
+                throw ToolError("Couldn't claim OpenBean's request: \(error.localizedDescription)")
+            }
+            if let n = next { return describe(n.request, more: n.more) }
             guard Date() < deadline else { break }
             Thread.sleep(forTimeInterval: min(pollInterval, max(deadline.timeIntervalSinceNow, 0)))
         }
@@ -124,7 +128,7 @@ extension LibraryTools {
         } catch let e as AgentLLMQueue.AnswerError {
             throw ToolError(e.description)
         }
-        let more = q.pending(now: now()).count
+        let more = q.available(to: claimant, now: now()).count
         let text2 = "Answered \(r.purpose). "
             + (more > 0 ? "\(more) more request\(more == 1 ? "" : "s") waiting: call next_llm_request."
                         : "Call next_llm_request again: OpenBean often sends the next request after reading this answer.")

@@ -71,6 +71,73 @@ final class AgentLLMQueueTests: XCTestCase {
         XCTAssertThrowsError(try queue.answer(reply, now: t0)) { XCTAssertEqual($0 as? AgentLLMQueue.AnswerError, .unknown(r.id)) }
     }
 
+    func testClaimHandsEachRequestToOneAgent() throws {
+        let a = request("a"), b = request("b", at: 1)
+        for r in [a, b] { try queue.submit(r) }
+        let me = AgentLLMQueue.Claimant(), other = AgentLLMQueue.Claimant()
+        let first = try XCTUnwrap(try queue.claimNext(by: me, now: t0))
+        XCTAssertEqual(first.request.id, a.id)
+        XCTAssertEqual(first.more, 1)
+        XCTAssertEqual(try queue.claimNext(by: me, now: t0)?.request.id, a.id, "自己认领的再取还给自己")
+        let second = try XCTUnwrap(try queue.claimNext(by: other, now: t0))
+        XCTAssertEqual(second.request.id, b.id, "别人认领的不再交出去")
+        XCTAssertEqual(second.more, 0)
+        XCTAssertNil(try queue.claimNext(by: AgentLLMQueue.Claimant(), now: t0))
+
+        // 认领的进程不在了、认领超时：别人可以接手
+        let c = request("c", at: 2)
+        try queue.submit(c)
+        XCTAssertEqual(try queue.claimNext(by: AgentLLMQueue.Claimant(pid: Int32.max), now: t0)?.request.id, c.id)
+        XCTAssertEqual(try queue.claimNext(by: AgentLLMQueue.Claimant(), now: t0)?.request.id, c.id)
+        XCTAssertEqual(try queue.claimNext(by: AgentLLMQueue.Claimant(), now: t0.addingTimeInterval(AgentLLMQueue.claimLease))?.request.id,
+                       a.id)
+
+        // 用完删认领；prune 删没请求的认领
+        queue.remove(b.id)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: queue.claimURL(b.id).path))
+        try FileManager.default.removeItem(at: queue.requestURL(a.id))
+        queue.prune(now: t0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: queue.claimURL(a.id).path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: queue.claimURL(c.id).path))
+    }
+
+    func testClaimsFromManyThreadsNeverOverlap() throws {
+        let rs = (0..<20).map { request("r\($0)", at: TimeInterval($0)) }
+        for r in rs { try queue.submit(r) }
+        let lock = NSLock()
+        var got: [String] = []
+        DispatchQueue.concurrentPerform(iterations: 20) { _ in
+            let me = AgentLLMQueue.Claimant()
+            if let n = try? queue.claimNext(by: me, now: t0) {
+                lock.lock(); got.append(n.request.id); lock.unlock()
+            }
+        }
+        XCTAssertEqual(got.count, 20)
+        XCTAssertEqual(Set(got).count, 20, "每个请求只交给一个")
+    }
+
+    func testAnswerWaitsForTheLockAndSeesTheRemoval() throws {
+        let r = request("a")
+        try queue.submit(r)
+        let reply = AgentLLMQueue.Reply(id: r.id, text: "{}", model: "m", answeredAt: t0)
+        let q = queue!, done = expectation(description: "answer")
+        var result: Result<Void, Error>?
+        try queue.withClaimLock {
+            DispatchQueue.global().async {
+                result = Result { try q.answer(reply, now: self.t0) }
+                done.fulfill()
+            }
+            Thread.sleep(forTimeInterval: 0.2)
+            XCTAssertNil(result, "answer 等着锁")
+            // App 在锁里删请求（remove 自己拿锁，这里直接删文件）
+            try FileManager.default.removeItem(at: q.requestURL(r.id))
+        }
+        wait(for: [done], timeout: 5)
+        XCTAssertThrowsError(try result?.get()) { XCTAssertEqual($0 as? AgentLLMQueue.AnswerError, .unknown(r.id)) }
+        XCTAssertNil(queue.reply(r.id))
+        XCTAssertEqual((try? FileManager.default.contentsOfDirectory(atPath: queue.repliesFolder.path)) ?? [], [], "回复和临时文件都不留")
+    }
+
     func testHeartbeat() throws {
         XCTAssertFalse(queue.agentAttached(now: t0))
         try queue.touchHeartbeat(now: t0)

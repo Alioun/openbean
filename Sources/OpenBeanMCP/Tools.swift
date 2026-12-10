@@ -36,6 +36,8 @@ public final class LibraryTools: @unchecked Sendable {
     let deliver: (URL) -> AppDelivery
     /// next_llm_request 长轮询时多久看一次队列（秒）
     let pollInterval: TimeInterval
+    /// next_llm_request 认领请求时用的身份：同一个服务再取还拿到自己的，别的 agent 拿不到
+    let claimant = AgentLLMQueue.Claimant()
     /// initialize 里客户端报的名字（Claude Code、Codex…），写进 agent 摘要的 model
     public var clientName: String?
 

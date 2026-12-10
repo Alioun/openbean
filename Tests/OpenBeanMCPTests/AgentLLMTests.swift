@@ -78,6 +78,30 @@ final class AgentLLMTests: XCTestCase {
         XCTAssertTrue(none.text.contains("No requests pending"), none.text)
     }
 
+    func testTwoAgentsGetDifferentRequests() throws {
+        let first = try submit("conversation summary 1001#0")
+        let second = try submit("diary 2026-11-12", at: 5)
+        let tools = LibraryTools(location: LibraryLocation(folder: fx.folder, flavor: .dev), timeZone: Fixture.tz, now: { Fixture.now },
+                                 agentActionsAllowed: { true }, pollInterval: 0.02)
+        let otherServer = MCPServer(tools: tools, version: "0.0-test")
+        func otherNext() throws -> JSON {
+            let r = try XCTUnwrap(otherServer.handle(message: ["jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                                               "params": ["name": "next_llm_request", "arguments": ["wait_seconds": 0]]]))
+            return r["result"]?["structuredContent"] ?? .null
+        }
+
+        XCTAssertEqual(try call("next_llm_request", ["wait_seconds": 0]).structured["id"], .string(first.id))
+        XCTAssertEqual(try call("next_llm_request", ["wait_seconds": 0]).structured["id"], .string(first.id), "同一个 agent 再取还是它")
+        let other = try otherNext()
+        XCTAssertEqual(other["id"], .string(second.id))
+        XCTAssertEqual(other["more_pending"], 0)
+        XCTAssertEqual(try otherNext()["id"], .string(second.id))
+
+        let ans = try call("answer_llm_request", ["id": .string(first.id), "text": "{}"])
+        XCTAssertEqual(ans.structured["more_pending"], 0, "别人在处理的不算")
+        XCTAssertEqual(try call("next_llm_request", ["wait_seconds": 0]).structured["pending"], false)
+    }
+
     func testAnswerRefusesUnknownIdsAndNonJSON() throws {
         let r = try submit("diary 2026-11-12")
         let unknown = try call("answer_llm_request", ["id": "0000-nope", "text": "{}"])

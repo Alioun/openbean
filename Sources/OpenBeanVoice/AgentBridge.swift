@@ -21,8 +21,9 @@ public struct AgentBridge: LLMBackend {
     /// 等回复时多久看一次文件
     public var pollInterval: TimeInterval
     let now: @Sendable () -> Date
-    /// 最近一次回复报的模型名（同一个后端实例里的请求共用）
-    private let lastModel = ModelBox()
+    /// 最近一次回复报的模型名。App 每次取后端都新建一个 AgentBridge（心力模式的录音摘要就用了好几个），
+    /// 所以按录音库共用一份：哪个实例收到的回复，摘要记下的都是 agent 报的模型
+    private let lastModel: ModelBox
 
     /// 没有回复报模型名时用的名字
     public static let fallbackName = "agent"
@@ -31,6 +32,7 @@ public struct AgentBridge: LLMBackend {
 
     public init(library: URL, pollInterval: TimeInterval = 0.5, now: @escaping @Sendable () -> Date = Date.init) {
         queue = AgentLLMQueue(library: library)
+        lastModel = ModelBox.shared(for: queue.folder)
         self.pollInterval = pollInterval
         self.now = now
     }
@@ -82,6 +84,18 @@ public struct AgentBridge: LLMBackend {
     }
 
     final class ModelBox: @unchecked Sendable {
+        private static let registryLock = NSLock()
+        nonisolated(unsafe) private static var registry: [String: ModelBox] = [:]
+        static func shared(for folder: URL) -> ModelBox {
+            registryLock.withLock {
+                let key = folder.standardizedFileURL.path
+                if let b = registry[key] { return b }
+                let b = ModelBox()
+                registry[key] = b
+                return b
+            }
+        }
+
         private let lock = NSLock()
         private var stored: String?
         var value: String? {

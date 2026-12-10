@@ -51,6 +51,7 @@ final class AgentBridgeTests: XCTestCase {
         XCTAssertEqual(r.summary?.title, "报价")
         XCTAssertEqual(r.summary?.people, ["张伟"])
         XCTAssertEqual(bridge.modelName, "test-agent")
+        XCTAssertEqual(AgentBridge(library: library).modelName, "test-agent", "同一个录音库的另一个实例也记得 agent 的模型")
         XCTAssertEqual(seen.count, 1)
         XCTAssertEqual(seen.first?.purpose, "conversation summary 1234#0")
         XCTAssertEqual(seen.first?.messages.map(\.role), ["system", "user"])
