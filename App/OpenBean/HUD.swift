@@ -26,7 +26,7 @@ final class HUDController {
     private let state = State()
     private var panel: NSPanel?
     private var hideTask: Task<Void, Never>?
-    private static let size = NSSize(width: 520, height: 72)
+    private static let size = NSSize(width: 520, height: 96)
 
     init(dictation: Dictation) { self.dictation = dictation }
 
@@ -105,7 +105,9 @@ final class HUDController {
             p.setFrameOrigin(NSPoint(x: s.visibleFrame.midX - Self.size.width / 2, y: s.visibleFrame.minY + 24))
             p.orderFrontRegardless()
         }
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+        // 「减少动态效果」打开时只淡入淡出（HUDView 那边也不缩放、不位移）
+        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        withAnimation(reduce ? .easeOut(duration: 0.2) : .spring(response: 0.32, dampingFraction: 0.82)) {
             state.mode = mode
             state.visible = true
         }
@@ -147,14 +149,15 @@ struct HUDView: View {
     let dictation: Dictation
     let state: HUDController.State
     let stop: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack {
             Spacer(minLength: 0)
             capsule
-                .scaleEffect(state.visible ? 1 : 0.92)
+                .scaleEffect(state.visible || reduceMotion ? 1 : 0.92)
                 .opacity(state.visible ? 1 : 0)
-                .offset(y: state.visible ? 0 : 8)
+                .offset(y: state.visible || reduceMotion ? 0 : 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .environment(\.colorScheme, .dark)
@@ -168,14 +171,14 @@ struct HUDView: View {
         }
         .padding(.leading, 14)
         .padding(.trailing, showsStop ? 6 : 16)
-        .frame(height: 44)
+        .frame(minHeight: 44)
         // 正在听时固定宽度；其他状态按内容收缩
         .modifier(CapsuleWidth(fixed: state.mode == .listening ? 236 : nil))
         .background(Capsule().fill(.ultraThinMaterial))
         .background(Capsule().fill(Color.black.opacity(0.72)))
         .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
         .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
-        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: state.mode)
+        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.85), value: state.mode)
     }
 
     private var showsStop: Bool { state.mode == .listening || state.mode == .starting || state.mode == .reconnecting }
@@ -192,7 +195,7 @@ struct HUDView: View {
             ProgressView().controlSize(.small).tint(.white)
         case .done:
             Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).foregroundStyle(.green)
-                .transition(.scale.combined(with: .opacity))
+                .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
         case .error:
             Image(systemName: "exclamationmark.circle.fill").font(.system(size: 18)).foregroundStyle(.orange)
         case .hidden:
@@ -221,7 +224,11 @@ struct HUDView: View {
                 label("Typed \(count) characters", secondary: false)
             }
         case let .error(e):
-            Text(e).font(.system(size: 13)).foregroundStyle(.white.opacity(0.85)).lineLimit(1).frame(maxWidth: 360)
+            // 一句出了什么事、一句怎么办：最多两行
+            Text(e).font(.system(size: 13)).foregroundStyle(.white.opacity(0.85)).lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 360, alignment: .leading)
+                .padding(.vertical, 6)
         case .hidden:
             EmptyView()
         }
@@ -244,7 +251,8 @@ struct HUDView: View {
                 .frame(width: 32, height: 32)
             }
             .buttonStyle(.plain)
-            .help("Stop")
+            .help("Stop voice typing")
+            .accessibilityLabel(Text("Stop voice typing"))
         }
     }
 
@@ -293,15 +301,17 @@ struct Waveform: View {
 /// 正在收音：麦克风，外圈随音量扩散
 struct MicPulse: View {
     let level: Float
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         ZStack {
-            Circle().fill(Color.red.opacity(0.35))
-                .scaleEffect(1 + CGFloat(level) * 0.55)
+            // 「减少动态效果」时外圈不扩散，只随音量变浓淡
+            Circle().fill(Color.red.opacity(reduceMotion ? 0.2 + 0.5 * Double(level) : 0.35))
+                .scaleEffect(reduceMotion ? 1 : 1 + CGFloat(level) * 0.55)
             Circle().fill(Color.red)
             Image(systemName: "mic.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
         }
         .frame(width: 24, height: 24)
-        .animation(.spring(response: 0.18, dampingFraction: 0.6), value: level)
+        .animation(reduceMotion ? .linear(duration: 0.08) : .spring(response: 0.18, dampingFraction: 0.6), value: level)
     }
 }
 
