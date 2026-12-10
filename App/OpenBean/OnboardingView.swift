@@ -39,6 +39,8 @@ struct OnboardingView: View {
                         Circle().fill(i == step ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width: 7, height: 7)
                     }
                 }
+                .accessibilityElement()
+                .accessibilityLabel(Text("Step \(step + 1) of \(steps)"))
                 Spacer()
                 if step > 0 { Button("Back") { step -= 1 } }
                 if step < steps - 1 {
@@ -120,7 +122,7 @@ struct OnboardingView: View {
                     Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 } else {
                     Button("Open System Settings") { Typist.requestTrust(); Typist.openAccessibilitySettings() }
-                    Text("You can skip this; text then only appears in OpenBean.").font(.caption).foregroundStyle(.secondary)
+                    Text("You can skip this. OpenBean then copies the text to the clipboard for you to paste.").font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
@@ -129,7 +131,7 @@ struct OnboardingView: View {
     private var tryIt: some View {
         VStack(alignment: .leading, spacing: 14) {
             header("hand.tap", "Try it",
-                   "Click in the box, press the recorder's button, wait for “Listening”, then speak. Press the button again to finish. The keyboard shortcut \(model.settings.hotkeyLabel) does the same.")
+                   "Click in the box, press the recorder's button, wait for the red microphone, then speak. Press the button again to finish. The keyboard shortcut \(model.settings.hotkeyLabel) does the same.")
             TextEditor(text: $tryText)
                 .font(.body)
                 .frame(height: 110)

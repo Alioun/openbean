@@ -25,7 +25,7 @@ up after syncing, or for the file a voice-typing session created itself.
 
 ## Install
 
-Requirements: macOS 26 or later, Apple silicon. About 250 MB for the speech models.
+Requirements: macOS 26 or later, Apple silicon. About 240 MB for the speech models.
 
 Download the signed and notarized `OpenBean-<version>.dmg` from
 [Releases](https://github.com/imraywang/openbean/releases/latest), open it and drag OpenBean to Applications. A setup
