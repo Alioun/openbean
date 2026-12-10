@@ -94,23 +94,15 @@ func agentActionsAllowed() -> Bool {
     return d.bool(forKey: ModeKeys.agentActions)
 }
 
-/// 把链接交给已经在运行的 App。没在运行就什么都不做：从这里启动的 App 会继承 agent 的环境变量（里面可能有 API Key）
+/// 把链接交给正在运行的 App：发分布式通知，只有在听的 App 收得到，绝不会启动 App
+/// （从这里启动的 App 会继承 agent 的环境变量，里面可能有 API Key）。通知名带 bundle id，正式版和开发版互不干扰。
+/// 只用来回答「App 收到没有」：没在运行时通知照发，没人收；要紧的东西先记进 AgentInbox，App 启动时接手
 func deliverToApp(_ url: URL) -> AppDelivery {
-    guard let id = appBundleID,
-          let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first(where: { !$0.isTerminated }),
-          let bundle = app.bundleURL else { return .notRunning }
-    let config = NSWorkspace.OpenConfiguration()
-    config.activates = false
-    config.addsToRecentItems = false
-    let done = DispatchSemaphore(value: 0)
-    var failure: String?
-    // 指定那个正在运行的 App：正式版和开发版都认 openbean://，按链接前缀交给系统可能落到另一个
-    NSWorkspace.shared.open([url], withApplicationAt: bundle, configuration: config) { _, error in
-        failure = error?.localizedDescription
-        done.signal()
-    }
-    guard done.wait(timeout: .now() + 5) == .success else { return .failed("no answer within 5 seconds") }
-    return failure.map(AppDelivery.failed) ?? .delivered
+    guard let id = appBundleID else { return .notRunning }
+    let running = NSRunningApplication.runningApplications(withBundleIdentifier: id).contains { !$0.isTerminated }
+    DistributedNotificationCenter.default().postNotificationName(.init(AgentInbox.notificationName(bundleID: id)),
+                                                                 object: url.absoluteString, userInfo: nil, deliverImmediately: true)
+    return running ? .delivered : .notRunning
 }
 
 let tools = LibraryTools(location: location, dayStartHour: dayStartHour(), heartTranscriptsAllowed: heartTranscriptsAllowed,

@@ -4,7 +4,7 @@ import Foundation
 
 /// 录音库唯一的写操作：agent（经 MCP）替一条录音写 summary.json。
 /// 格式和 App 的 StoredSummary（App/Shared/Notes.swift）一模一样，App 读进来就当自己写的摘要用；
-/// 标题、笔记由 App 收到 summary/reload/<id> 后按自动摘要的规则处理。
+/// 标题、笔记由 App 从 AgentInbox 接手后按自动摘要的规则处理。
 extension RecordingLibrary {
     public enum SummaryWriteError: Error, Equatable, CustomStringConvertible {
         case unknownRecording(UInt32)

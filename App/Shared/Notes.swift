@@ -335,18 +335,29 @@ final class NoteService {
         if let url = summaryURL(r.id), let d = try? JSONEncoder().encode(stored) { try? d.write(to: url, options: .atomic) }
     }
 
-    /// openbean://summary/reload/<id>：agent（MCP 的 save_summary）写好了 summary.json。
-    /// 丢掉缓存重新读盘，再按自动摘要的规则填标题、写笔记（和「重新摘要」一样：开着自动笔记或写过笔记时）
-    func reloadSummary(_ id: UInt32) {
-        guard let r = library?.recordings.first(where: { $0.id == id }), !r.isDictation else { return }
+    /// 接手 agent（MCP 的 save_summary）写好的摘要：AgentInbox 里记着的每一条。App 启动时、收到 openbean://agent/inbox 时做。
+    /// 处理完（笔记也写过了，或录音已经不在了）才从收件箱删掉：排着队的笔记没写就退出，下次启动再来一遍（填标题按规则不会重复改）
+    func importAgentSummaries() {
+        let inbox = AgentInbox(library: AppPaths.library)
+        for id in inbox.pendingSummaries() {
+            guard let r = library?.recordings.first(where: { $0.id == id }), !r.isDictation else { inbox.clearSummary(id); continue }
+            reloadSummary(r) { inbox.clearSummary(id) }
+        }
+    }
+
+    /// 丢掉缓存重新读盘，再按自动摘要的规则填标题、写笔记（和「重新摘要」一样：开着自动笔记或写过笔记时）。全做完调 done
+    private func reloadSummary(_ r: Recording, done: @escaping @MainActor () -> Void) {
+        let id = r.id
         summaries[id] = nil
         noSummary.remove(id)
-        guard let s = stored(id) else { revision += 1; return }
+        guard let s = stored(id) else { revision += 1; done(); return }
         keep(s, for: r)
         errors[id] = nil
         Log.write("agent 写了摘要 \(id)（\(s.model)）")
-        if settings.mode.writesRecordingNotes || noteRecord(id) != nil {
-            enqueue { [weak self] in _ = self?.writeNote(id, mode: .auto) }
+        guard settings.mode.writesRecordingNotes || noteRecord(id) != nil else { done(); return }
+        enqueue { [weak self] in
+            _ = self?.writeNote(id, mode: .auto)
+            done()
         }
     }
 

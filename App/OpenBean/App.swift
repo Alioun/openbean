@@ -75,6 +75,16 @@ final class AppModel {
         library.conversations.backfill()
         // 开着每日日记：今天和昨天的日记补一遍（等补算完；没变就不调用大模型）
         library.notes.diary.catchUp()
+        // agent 经 MCP 发来的链接：分布式通知，只有正在运行的 App 收得到（MCP 从不启动 App）。
+        // 先开始听再接手收件箱：接手期间新写的摘要，通知也收得到。App 没在运行时 agent 写的摘要记在收件箱里
+        if let bundleID = Bundle.main.bundleIdentifier {
+            DistributedNotificationCenter.default().addObserver(forName: .init(AgentInbox.notificationName(bundleID: bundleID)),
+                                                                object: nil, queue: .main) { [weak self] n in
+                guard let s = n.object as? String, let url = URL(string: s) else { return }
+                MainActor.assumeIsolated { self?.handleAgentLink(url) }
+            }
+        }
+        library.notes.importAgentSummaries()
         // 心力模式录音的本机音频保留期：启动时和之后每小时看一遍（同步、转写完也会看）
         Task { [weak self] in
             while !Task.isCancelled {
@@ -94,6 +104,16 @@ final class AppModel {
     func openSettings(_ route: SettingsRoute = .general(.top)) {
         nav.open(route)
         openMain?()
+    }
+
+    /// agent 发来的链接只认这几种：谁都能发分布式通知，别的链接（语音输入、设置、打字测试…）不让它碰
+    func handleAgentLink(_ url: URL) {
+        let path = ([url.host ?? ""] + url.pathComponents.filter { $0 != "/" }).joined(separator: "/")
+        guard path == "sync" || path == "agent/inbox" || path.hasPrefix("diary/") else {
+            Log.write("忽略 agent 发来的链接 \(url.absoluteString)")
+            return
+        }
+        handle(url)
     }
 
     func handle(_ url: URL) {
@@ -132,9 +152,9 @@ final class AppModel {
                 Log.write("打字测试：焦点 \(f.kind)（\(f.role)）")
                 if f.kind != .notEditable { Typist.type("OpenBean 打字测试 OK。") }
             }
-        case let p where p.hasPrefix("summary/reload/"):
-            // openbean://summary/reload/<录音 id>：agent 经 MCP 写好了摘要，重新读进来（填标题、写笔记）
-            if let id = UInt32(p.dropFirst(15)) { library.notes.reloadSummary(id) }
+        case "agent/inbox":
+            // openbean://agent/inbox：agent 经 MCP 写好了摘要，接手收件箱里的（填标题、写笔记）
+            library.notes.importAgentSummaries()
         case let p where p.hasPrefix("diary/"):
             // openbean://diary/<yyyy-MM-dd>：重写这一天的日记（和当天页面上的按钮一样）
             if let day = DayFile.day(String(p.dropFirst(6)), calendar: library.notes.diary.boundary.calendar) {

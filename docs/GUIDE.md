@@ -194,7 +194,7 @@ summarised by an older version of this feature).
 ## Automation, history and logs
 
 **Automation:** `openbean://dictate/toggle` (also `dictate/start`, `dictate/stop`), `openbean://sync` and
-`openbean://open` (or `openbean://open/<recording id>`), `openbean://summarize/<recording id>`, `openbean://summary/reload/<recording id>` (reread a summary that an agent saved: sets the title and writes the note as after the app's own summary), `openbean://notes/backfill`, `openbean://settings` (or `openbean://settings/<heart|voice|polish|recorder|library|agent|about>`) — for Shortcuts, Raycast or scripts (`open "openbean://dictate/toggle"`).
+`openbean://open` (or `openbean://open/<recording id>`), `openbean://summarize/<recording id>`, `openbean://agent/inbox` (take in the summaries an agent saved: sets the title and writes the note as after the app's own summary; OpenBean also does this when it starts), `openbean://notes/backfill`, `openbean://settings` (or `openbean://settings/<heart|voice|polish|recorder|library|agent|about>`) — for Shortcuts, Raycast or scripts (`open "openbean://dictate/toggle"`).
 
 **Voice typing history:** what you dictate is kept only on this Mac, in
 `~/Library/Application Support/openbean/dictation.json`, for the *Voice typing* page and the voice typing line on the Heart mode page.

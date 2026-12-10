@@ -51,12 +51,21 @@ final class AgentActionTests: XCTestCase {
         XCTAssertEqual(try call("list_recordings", ["needs_summary": true]).structured["total"], 0)
     }
 
+    func testNeedsSummarySkipsEmptyOrBrokenTranscripts() throws {
+        // 列出来的都要能写：空转写、坏掉的转写 save_summary 会拒，这里也不列
+        try fx.writeJSON("transcript.json", [Any](), id: 1002)
+        XCTAssertEqual(try call("list_recordings", ["needs_summary": true]).structured["total"], 0)
+        try fx.write("transcript.json", "{not json", id: 1002)
+        XCTAssertEqual(try call("list_recordings", ["needs_summary": true]).structured["total"], 0)
+    }
+
     func testSaveSummaryWritesAndNotifiesTheApp() throws {
         let r = try call("save_summary", milk)
         XCTAssertFalse(r.isError, r.text)
         XCTAssertTrue(r.text.contains("OpenBean picked it up"), r.text)
         XCTAssertEqual(r.structured["app_notified"], true)
-        XCTAssertEqual(delivered, [URL(string: "openbean-dev://summary/reload/1002")!])
+        XCTAssertEqual(delivered, [URL(string: "openbean-dev://agent/inbox")!])
+        XCTAssertEqual(AgentInbox(library: fx.folder).pendingSummaries(), [1002])
 
         let s = try XCTUnwrap(RecordingLibrary(folder: fx.folder).summary(1002).value)
         XCTAssertEqual(s.title, "买牛奶")
@@ -91,6 +100,7 @@ final class AgentActionTests: XCTestCase {
         bad["id"] = 1004  // 语音输入片段
         XCTAssertTrue(try call("save_summary", bad).text.contains("No recording with id 1004"))
         XCTAssertTrue(delivered.isEmpty)
+        XCTAssertTrue(AgentInbox(library: fx.folder).pendingSummaries().isEmpty)
     }
 
     func testAppNotRunning() throws {
@@ -99,6 +109,8 @@ final class AgentActionTests: XCTestCase {
         XCTAssertFalse(r.isError)
         XCTAssertTrue(r.text.contains("next time it starts"), r.text)
         XCTAssertNotNil(RecordingLibrary(folder: fx.folder).summary(1002).value)
+        // App 下次启动从收件箱接手（填标题、写笔记）
+        XCTAssertEqual(AgentInbox(library: fx.folder).pendingSummaries(), [1002])
 
         let sync = try call("sync_recorder")
         XCTAssertTrue(sync.isError)

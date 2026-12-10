@@ -47,9 +47,10 @@ extension LibraryTools {
         ]
     }
 
-    /// list_recordings 的 needs_summary：有能读的转写、还没有摘要（语音输入片段本来就不在列表里）
+    /// list_recordings 的 needs_summary：转写读得出来且不是空的、还没有摘要（语音输入片段本来就不在列表里）。
+    /// 和 save_summary 的条件一致：列出来的都能写
     func needsSummaryFilter(_ r: LibraryRecording) -> Bool {
-        library.hasTranscript(r.id) && !library.hasSummary(r.id) && transcriptVisible(r)
+        transcriptVisible(r) && !library.hasSummary(r.id) && !(library.transcript(r.id).value ?? []).isEmpty
     }
 
     // MARK: - save_summary
@@ -63,7 +64,9 @@ extension LibraryTools {
         let s = try library.saveSummary(id, title: title, summary: summary, keyPoints: try strings(a, "key_points"),
                                         actionItems: try strings(a, "action_items"), model: model, replace: try bool(a, "replace"),
                                         now: now())
-        let delivery = deliver(appURL("summary/reload/\(id)"))
+        // 先记进收件箱再通知：App 没在运行时，下次启动从收件箱接手（填标题、写笔记）
+        try AgentInbox(library: location.folder).markSummary(id)
+        let delivery = deliver(appURL("agent/inbox"))
         var lines = ["Saved the summary of recording \(id) (\"\(s.title)\")."]
         lines.append(Self.deliveryLine(delivery, done: "OpenBean picked it up.",
                                        later: "OpenBean isn't running; it shows the summary the next time it starts."))
