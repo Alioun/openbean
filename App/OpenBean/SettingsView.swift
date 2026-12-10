@@ -239,24 +239,36 @@ struct AISettings: View {
     }
 }
 
-/// 摘要、段摘要和日记用哪个大模型：大模型服务，或者用户自己的 agent（经 openbean-mcp 回请求）。润色总是用大模型服务
+/// 摘要、段摘要和日记用哪个大模型：大模型服务、用户装的 Claude Code 或 Codex，或者进阶的经 MCP 的 agent。润色总是用大模型服务
 private struct SummariesSection: View {
     @Bindable var settings: Settings
+    /// 用户的 shell 里装了哪些命令行（没查完时不标「未安装」）
+    @State private var installed: Set<AgentCLI>?
 
     var body: some View {
         Section {
             Toggle(isOn: $settings.summarizeRecordings) {
                 Text("Summarise recordings after transcription")
-                Text("Title, summary, key points and to-dos. Skipped while the LLM server or agent chosen below isn't available.")
+                Text("Title, summary, key points and to-dos. Skipped while the model chosen below isn't available.")
             }
             Picker(selection: $settings.llmChoiceStored) {
                 Text("LLM server").tag(LLMChoice.service.rawValue)
-                Text("Your agent (MCP)").tag(LLMChoice.agent.rawValue)
+                cliOption(.claudeCode).tag(LLMChoice.claudeCode.rawValue)
+                cliOption(.codex).tag(LLMChoice.codex.rawValue)
+                Text("Agent over MCP (advanced)").tag(LLMChoice.agent.rawValue)
             } label: {
                 Text("Write summaries and the diary with")
                 Text("Clean-up always uses the LLM server.")
             }
-            if settings.llmChoice == .agent && !settings.agentActions {
+            if settings.llmChoice.cli != nil {
+                Label {
+                    Text(settings.llmDisclosure.sentence)
+                } icon: {
+                    Image(systemName: "icloud").foregroundStyle(.orange)
+                }
+                .font(.callout)
+                LLMServiceStatusRow(settings: settings)
+            } else if settings.llmChoice == .agent && !settings.agentActions {
                 // 选了 agent 却没允许它写摘要：就地打开，不让人去别处找那个开关
                 LabeledContent {
                     Button("Allow agents") { settings.agentActions = true }
@@ -274,6 +286,16 @@ private struct SummariesSection: View {
         } header: {
             Text("Summaries and diary")
         }
+        .task {
+            #if DEMO || DEBUG
+            if Flavor.isFake { installed = Set(AgentCLI.allCases); return } // 演示版、预览不跑命令行
+            #endif
+            installed = await CLIBackend.installed()
+        }
+    }
+
+    private func cliOption(_ cli: AgentCLI) -> Text {
+        installed.map { !$0.contains(cli) } == true ? Text("\(cli.name) (not installed)") : Text(verbatim: cli.name)
     }
 }
 

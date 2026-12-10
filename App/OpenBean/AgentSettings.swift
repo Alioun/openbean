@@ -25,22 +25,27 @@ enum MCPHelper {
         "claude mcp add --transport stdio --scope user \(serverName) -- \(shellQuoted(url.path))"
     }
 
+    /// Codex 的一行命令（codex mcp add <名字> -- <命令>）
+    static var codexCommand: String {
+        "codex mcp add \(serverName) -- \(shellQuoted(url.path))"
+    }
+
     static func shellQuoted(_ s: String) -> String {
         "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 }
 
-/// 设置页「AI 和 agent」里的「给 agent 用（MCP）」：说明、服务路径、拷贝配置和 Claude Code 命令
+/// 设置页「AI 和 agent」里的「给 agent 用（MCP）」：说明、服务路径、拷贝配置和 Claude Code、Codex 的命令
 struct AgentSettingsSection: View {
     @Bindable var settings: Settings
     @State private var copied: String?
 
     var body: some View {
         Section {
-            Text("Let your own AI agent (Claude Code, Claude Desktop, Cursor…) read your recordings: list them by date, read summaries and transcripts, and search what was said.")
+            Text("Let your own AI agent (Claude Code, Codex, Claude Desktop, Cursor…) read your recordings: list them by date, read summaries and transcripts, and search what was said.")
             Toggle(isOn: $settings.agentActions) {
                 Text("Let agents save summaries and start a sync")
-                Text("Needed when Summaries and diary above use your agent. It can then save summaries like the built-in ones, and ask OpenBean to sync the recorder.")
+                Text("Needed when Summaries and diary above use Agent over MCP. It can then save summaries like the built-in ones, and ask OpenBean to sync the recorder.")
             }
             if MCPHelper.isInstalled {
                 LabeledContent("Server") {
@@ -55,12 +60,13 @@ struct AgentSettingsSection: View {
                 }
                 HStack(spacing: 12) {
                     Button("Copy configuration") { copy(MCPHelper.configJSON, as: "config") }
-                    Button("Copy Claude Code command") { copy(MCPHelper.claudeCommand, as: "command") }
+                    Button("Copy Claude Code command") { copy(MCPHelper.claudeCommand, as: "claude") }
+                    Button("Copy Codex command") { copy(MCPHelper.codexCommand, as: "codex") }
                     if copied != nil {
                         Text("Copied").foregroundStyle(.secondary).transition(.opacity)
                     }
                 }
-                Text(MCPHelper.claudeCommand)
+                Text(MCPHelper.claudeCommand + "\n" + MCPHelper.codexCommand)
                     .font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
             } else {
                 Label("This build doesn't include openbean-mcp. Build the app with bin/build-app.", systemImage: "questionmark.circle")
@@ -69,7 +75,7 @@ struct AgentSettingsSection: View {
         } header: {
             Text("For agents (MCP)")
         } footer: {
-            Text("Paste the configuration into your agent's mcpServers settings (Claude Desktop: Settings → Developer → Edit Config), or run the command in Terminal for Claude Code. It reads only, unless you allow summaries and sync above. It can't delete or record anything, and can't reach audio or voice typing. It runs only while an agent starts it. The transcripts and summaries it reads go to the agent you connect and the model behind it.")
+            Text("Paste the configuration into your agent's mcpServers settings (Claude Desktop: Settings → Developer → Edit Config), or run the command for Claude Code or Codex in Terminal. It reads only, unless you allow summaries and sync above. It can't delete or record anything, and can't reach audio or voice typing. It runs only while an agent starts it. The transcripts and summaries it reads go to the agent you connect and the model behind it.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

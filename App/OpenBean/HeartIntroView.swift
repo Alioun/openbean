@@ -95,7 +95,7 @@ struct HeartIntroView: View {
             VStack(alignment: .leading, spacing: 9) {
                 Label("Syncs over Bluetooth when the recorder goes back in its case near this Mac.", systemImage: "arrow.triangle.2.circlepath")
                 Label("Transcribes on this Mac and splits the day into conversations.", systemImage: "text.bubble")
-                Label("Writes today's diary and to-dos with your LLM server or your agent.", systemImage: "book.closed")
+                Label("Writes today's diary and to-dos with your LLM server, Claude Code or Codex.", systemImage: "book.closed")
                 Label("Clears synced recordings off the recorder so it has room for tomorrow.", systemImage: "trash")
             }
             .labelStyle(IntroIconLabel())

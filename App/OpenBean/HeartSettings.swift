@@ -128,12 +128,13 @@ struct DayStartPicker: View {
     }
 }
 
-/// 写摘要和日记的大模型通不通（大模型服务，或者选了 agent 时有没有 agent 接着）：出现时探测一次。
-/// 不通时日记和段摘要等它恢复后补上。openSettings 有值时多一个按钮，打开设置页的「AI 和 agent」
+/// 写摘要和日记的大模型通不通（大模型服务；选了 Claude Code、Codex 时它找不找得到、登没登录；选了经 MCP 的 agent 时有没有 agent 接着）：
+/// 出现时探测一次。不通时日记和段摘要等它恢复后补上。openSettings 有值时多一个按钮，打开设置页的「AI 和 agent」
 struct LLMServiceStatusRow: View {
     @Bindable var settings: Settings
     var openSettings: (() -> Void)?
     @State private var status: Polisher.Status?
+    @State private var cliStatus: CLIStatus?
     @State private var checking = false
 
     private var url: URL? { URL(string: settings.polishEndpoint) }
@@ -142,9 +143,34 @@ struct LLMServiceStatusRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if checking {
                 ProgressView().controlSize(.small)
-                Text("Checking the LLM server…").foregroundStyle(.secondary)
+                if let cli = settings.llmChoice.cli {
+                    Text("Checking \(cli.name)…").foregroundStyle(.secondary)
+                } else {
+                    Text("Checking the LLM server…").foregroundStyle(.secondary)
+                }
+            } else if let cli = settings.llmChoice.cli, let cliStatus {
+                Circle().fill(cliStatus.isReady ? Color.green : .orange).frame(width: 8, height: 8)
+                VStack(alignment: .leading, spacing: 2) {
+                    switch cliStatus {
+                    case let .ready(model):
+                        Text("\(cli.name) is ready")
+                        if let model {
+                            Text(verbatim: model).font(.caption).foregroundStyle(.secondary)
+                        }
+                    case .notInstalled:
+                        Text("\(cli.name) isn't installed")
+                        Text(CLIText.problem(cli, cliStatus)).font(.caption).foregroundStyle(.secondary)
+                    case .notLoggedIn:
+                        Text("\(cli.name) isn't signed in")
+                        Text("Run \(cli.command) once in Terminal to sign in. Recordings are still synced and transcribed; the diary and conversation summaries are written once it works.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    case let .failed(why):
+                        Text("\(cli.name) didn't answer")
+                        Text(verbatim: why).font(.caption).foregroundStyle(.secondary).lineLimit(3).textSelection(.enabled)
+                    }
+                }
             } else if settings.llmChoice == .agent, let status {
-                // 选了「你的 agent」：看有没有 agent 接着（openbean-mcp 的心跳）
+                // 选了经 MCP 的 agent：看有没有 agent 接着（openbean-mcp 的心跳）
                 Circle().fill(status == .ok ? Color.green : .orange).frame(width: 8, height: 8)
                 VStack(alignment: .leading, spacing: 2) {
                     if status == .ok {
@@ -161,7 +187,7 @@ struct LLMServiceStatusRow: View {
                         .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-            } else if let status {
+            } else if settings.llmChoice.cli == nil, let status {
                 Circle().fill(status == .ok ? Color.green : .orange).frame(width: 8, height: 8)
                 VStack(alignment: .leading, spacing: 2) {
                     switch status {
@@ -183,20 +209,35 @@ struct LLMServiceStatusRow: View {
                 }
             }
             Spacer()
-            if status != nil && status != .ok {
-                Button("Check again") { Task { await check() } }
+            if !checking, needsAttention {
+                Button("Check again") { Task { await check(force: true) } }
             }
             if let openSettings {
                 Button("AI & agents settings…", action: openSettings).buttonStyle(.link)
             }
         }
-        .task(id: settings.polishEndpoint + settings.llmChoiceStored) { await check() }
+        .task(id: settings.polishEndpoint + settings.llmChoiceStored) { await check(force: false) }
     }
 
-    private func check() async {
+    private var needsAttention: Bool {
+        if settings.llmChoice.cli != nil { return cliStatus.map { !$0.isReady } ?? false }
+        return status != nil && status != .ok
+    }
+
+    private func check(force: Bool) async {
         #if DEMO || DEBUG
-        if Flavor.isFake { status = DemoState.llmReachable ? .ok : .unreachable("connection refused"); return } // 演示版、预览不连任何服务
+        if Flavor.isFake { // 演示版、预览不连任何服务、不跑命令行
+            status = DemoState.llmReachable ? .ok : .unreachable("connection refused")
+            cliStatus = DemoState.llmReachable ? .ready(model: nil) : .notLoggedIn
+            return
+        }
         #endif
+        if let cli = (settings.llmBackend as? CLIBackend) {
+            checking = true
+            cliStatus = await cli.status(force: force)
+            checking = false
+            return
+        }
         if settings.llmChoice == .agent {
             status = await settings.llmBackend?.check() ?? .unreachable("agent actions off")
             return
