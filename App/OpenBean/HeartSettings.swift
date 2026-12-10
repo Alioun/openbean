@@ -232,9 +232,13 @@ struct LLMServiceStatusRow: View {
             return
         }
         #endif
+        checking = false
         if let backend = settings.llmBackend as? CLIBackend {
             checking = true
-            cliStatus = await backend.status(force: force)
+            let s = await backend.status(force: force)
+            // 等的时候换了选项：这次的结果不是现在选的那个的，不写
+            guard !Task.isCancelled, settings.llmChoice.cli == backend.cli else { return }
+            cliStatus = s
             checking = false
             return
         }

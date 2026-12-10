@@ -101,7 +101,7 @@ connect and the model behind it. Heart mode transcripts are hidden from agents u
 
 **Let Claude Code or Codex write summaries and the diary.** Choose *Claude Code* or *Codex* under *Settings → AI &
 agents → Summaries and diary*. OpenBean runs `claude -p` or `codex exec` through your login shell for each request,
-without tools, and the transcripts go to that CLI's model provider with your account. This needs no MCP setup.
+without tools that run commands, read files or go online. The transcripts go to that CLI's model provider with your account. This needs no MCP setup.
 
 **Use your agent as the LLM over MCP (advanced).** Turn on *Let agents save summaries and start a sync* in the same section. Your agent can
 then write summaries into OpenBean with `save_summary` and ask OpenBean to sync with `sync_recorder`. Syncing and

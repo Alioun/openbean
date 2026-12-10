@@ -32,7 +32,7 @@ final class CLICommandTests: XCTestCase {
         XCTAssertTrue(c.contains("-C \"$OPENBEAN_CLI_WORK\" -o \"$OPENBEAN_CLI_LAST\""), c)
         XCTAssertTrue(c.contains("-c 'approval_policy=\"never\"'"), c)
         XCTAssertTrue(c.contains("-c 'web_search=\"disabled\"'"), c)
-        for f in ["shell_tool", "unified_exec", "plugins", "apps", "hooks", "browser_use", "computer_use"] {
+        for f in ["shell_tool", "unified_exec", "plugins", "apps", "hooks", "browser_use", "computer_use", "view_image", "multi_agent"] {
             XCTAssertTrue(c.contains("-c features.\(f)=false"), f)
         }
         XCTAssertTrue(c.contains("-c mcp_servers.node_repl.enabled=false"))
@@ -204,9 +204,10 @@ final class CLIBackendProcessTests: XCTestCase {
 
     func testCodexReadsTheLastMessageFile() async throws {
         try fake("codex", #"""
-        case "$1" in
-          mcp) printf '[{"name":"one","enabled":true},{"name":"off","enabled":false}]' ;;
-          exec)
+        case "$*" in
+          *"mcp list"*) printf '[{"name":"one","enabled":true},{"name":"off","enabled":false}]' ;;
+          exec*)
+            case "$*" in *"mcp_servers.one.enabled=false"*) ;; *) exit 3 ;; esac
             cat > /dev/null
             printf '{"type":"turn.completed","usage":{"output_tokens":5}}\n'
             printf '{"ok":true}' > "$OPENBEAN_CLI_LAST"
@@ -221,11 +222,15 @@ final class CLIBackendProcessTests: XCTestCase {
     }
 
     func testMissingCommandIsNotInstalled() async {
-        let b = backend(.claudeCode)
-        let s = await b.status(force: true)
-        XCTAssertEqual(s, .notInstalled)
-        let installed = await CLIBackend.installed(runner: b.runner, environment: b.environment, board: CLIStatusBoard())
-        XCTAssertEqual(installed, [])
+        for cli in AgentCLI.allCases {
+            let b = backend(cli)
+            let before = await CLIBackend.installed(runner: b.runner, environment: b.environment, board: b.board)
+            XCTAssertEqual(before, [], cli.name)
+            let s = await b.status(force: true)
+            XCTAssertEqual(s, .notInstalled, cli.name)
+            let after = await CLIBackend.installed(runner: b.runner, environment: b.environment, board: b.board)
+            XCTAssertEqual(after, [], cli.name)
+        }
     }
 
     func testDetectsInstalledCommands() async throws {
@@ -247,6 +252,38 @@ final class CLIBackendProcessTests: XCTestCase {
         }
         let status = await b.check()
         XCTAssertEqual(status, .unauthorized)
+    }
+
+    func testRateLimitMakesTheCheckFailSoSummariesWait() async throws {
+        try fake("claude", #"cat >/dev/null; printf '{"type":"result","is_error":true,"result":"API Error: 429 rate limit"}'; exit 1"#)
+        let b = backend(.claudeCode)
+        b.board.record(.claudeCode, .ready(model: "claude-test"))
+        do {
+            _ = try await b.open(timeout: 10).complete(LLMRequest(system: "s", user: "u", maxTokens: 10))
+            XCTFail("expected a failure")
+        } catch {
+            XCTAssertEqual(error as? LLMBackendError, .rateLimited)
+        }
+        let status = await b.check()
+        XCTAssertNotEqual(status, .ok, "a rate-limited CLI isn't reported ready from the cache")
+    }
+
+    func testCodexDoesNotRunWhenItsMCPServersCantBeListed() async throws {
+        let ran = bin.appendingPathComponent("exec-ran")
+        try fake("codex", """
+        case "$1" in
+          exec) touch '\(ran.path)' ;;
+          *) exit 2 ;;
+        esac
+        """)
+        let b = backend(.codex)
+        do {
+            _ = try await b.call(LLMRequest(system: "s", user: "u", maxTokens: 10), timeout: 10)
+            XCTFail("expected a failure")
+        } catch {
+            XCTAssertTrue(error is CLIFailure, "\(error)")
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: ran.path), "codex exec never starts")
     }
 
     func testTimeoutKillsTheWholeProcessGroup() async throws {

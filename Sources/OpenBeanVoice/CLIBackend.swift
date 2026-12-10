@@ -119,7 +119,7 @@ public enum CLICommand {
                     "-C", "\"$\(workVar)\"", "-o", "\"$\(lastMessageVar)\"",
                     "-c", "'approval_policy=\"never\"'", "-c", "'web_search=\"disabled\"'"]
         for f in ["shell_tool", "unified_exec", "code_mode_host", "plugins", "apps", "browser_use", "computer_use",
-                  "image_generation", "hooks", "memories"] {
+                  "image_generation", "view_image", "multi_agent", "hooks", "memories"] {
             args += ["-c", "features.\(f)=false"]
         }
         for name in mcpServers where validServerName(name) {
@@ -325,8 +325,12 @@ public struct CLIBackend: LLMBackend {
 
     /// 跑一次命令行，结果记进共用的状态
     func call(_ r: LLMRequest, timeout: TimeInterval) async throws -> CLIReply {
-        let mcpServers = cli == .codex ? await board.codexMCPServers { await listCodexMCPServers() } : []
         do {
+            var mcpServers: [String] = []
+            if cli == .codex {
+                // 列不出 MCP 服务就不跑：不然它们的工具在读转写时都开着
+                mcpServers = try await board.codexMCPServers { await listCodexMCPServers() }.get()
+            }
             let out = try await run(CLICommand.run(cli, mcpServers: mcpServers), input: CLICommand.prompt(r), timeout: timeout) { files, code in
                 let output = (try? Data(contentsOf: files.output)) ?? Data()
                 let errors = (try? String(contentsOf: files.errors, encoding: .utf8)) ?? ""
@@ -343,17 +347,29 @@ public struct CLIBackend: LLMBackend {
         } catch let f as CLIFailure {
             board.record(cli, f.status)
             throw f
+        } catch LLMBackendError.rateLimited {
+            // 限流、超时也记成不能用：check() 不再报好，摘要和日记等它好了再写，不算回复不能用
+            board.record(cli, .failed("rate limited"))
+            throw LLMBackendError.rateLimited
+        } catch let e as URLError where e.code == .timedOut {
+            board.record(cli, .failed("timed out"))
+            throw e
         }
     }
 
-    /// Codex 配置里的 MCP 服务名（列不出来时空着：工具、插件和沙盒的限制照样在）
-    func listCodexMCPServers() async -> [String] {
-        let names = try? await run(CLICommand.codexMCPList, input: "", timeout: 60) { files, code -> [String] in
-            guard code == 0, let list = (try? JSONSerialization.jsonObject(with: Data(contentsOf: files.output))) as? [[String: Any]]
-            else { return [] }
-            return list.filter { $0["enabled"] as? Bool != false }.compactMap { $0["name"] as? String }
+    /// Codex 配置里开着的 MCP 服务名。找不到命令算没装；别的原因列不出来算失败
+    func listCodexMCPServers() async -> Result<[String], CLIFailure> {
+        let cannotList = CLIFailure.failed("Codex couldn't list its MCP servers (codex mcp list --json), so OpenBean doesn't run it with them switched on")
+        let result = try? await run(CLICommand.codexMCPList, input: "", timeout: 60) { files, code -> Result<[String], CLIFailure> in
+            let output = (try? Data(contentsOf: files.output)) ?? Data()
+            if code == 127 && output.isEmpty { return .failure(.notInstalled) }
+            guard code == 0, let list = (try? JSONSerialization.jsonObject(with: output)) as? [[String: Any]]
+            else { return .failure(cannotList) }
+            let names = list.filter { $0["enabled"] as? Bool != false }.compactMap { $0["name"] as? String }
+            // 关不掉的名字（拼不进命令）也算列不出来
+            return names.allSatisfy(CLICommand.validServerName) ? .success(names) : .failure(cannotList)
         }
-        return names ?? []
+        return result ?? .failure(cannotList)
     }
 
     /// 在新的临时目录里跑一条命令，读结果，删掉目录
@@ -421,7 +437,7 @@ public final class CLIStatusBoard: @unchecked Sendable {
     private var probes: [AgentCLI: Task<CLIStatus, Never>] = [:]
     private var models: [AgentCLI: String] = [:]
     private var mcp: (names: [String], at: Date)?
-    private var mcpTask: Task<[String], Never>?
+    private var mcpTask: Task<Result<[String], CLIFailure>, Never>?
     private var found: (clis: Set<AgentCLI>, at: Date)?
     private var findTask: Task<Set<AgentCLI>, Never>?
 
@@ -436,6 +452,23 @@ public final class CLIStatusBoard: @unchecked Sendable {
             statuses[cli] = (status, now())
             if let model { models[cli] = model }
         }
+        noteInstalled(cli, status)
+    }
+
+    /// 「装了哪些」变了（设置页收到后重新读 installed()）
+    public static let installedChanged = Notification.Name("OpenBeanCLIInstalledChanged")
+
+    /// 一次调用或检查的结果也说明装没装：更新缓存的「装了哪些」，变了就发通知
+    private func noteInstalled(_ cli: AgentCLI, _ status: CLIStatus) {
+        let changed: Bool = lock.withLock {
+            guard var f = found else { return false }
+            let has = status != .notInstalled
+            guard f.clis.contains(cli) != has else { return false }
+            if has { f.clis.insert(cli) } else { f.clis.remove(cli) }
+            found = f
+            return true
+        }
+        if changed { NotificationCenter.default.post(name: Self.installedChanged, object: nil) }
     }
 
     func status(_ cli: AgentCLI, force: Bool, probe: @escaping @Sendable () async -> CLIStatus) async -> CLIStatus {
@@ -455,25 +488,27 @@ public final class CLIStatusBoard: @unchecked Sendable {
                 statuses[cli] = (s, now())
             }
         }
+        noteInstalled(cli, s)
         return s
     }
 
-    func codexMCPServers(list: @escaping @Sendable () async -> [String]) async -> [String] {
-        let task: Task<[String], Never> = lock.withLock {
+    /// 列不出来的结果不缓存，下次再列
+    func codexMCPServers(list: @escaping @Sendable () async -> Result<[String], CLIFailure>) async -> Result<[String], CLIFailure> {
+        let task: Task<Result<[String], CLIFailure>, Never> = lock.withLock {
             if let t = mcpTask { return t }
-            if let m = mcp, now().timeIntervalSince(m.at) < readyTTL { return Task { m.names } }
+            if let m = mcp, now().timeIntervalSince(m.at) < readyTTL { return Task { .success(m.names) } }
             let t = Task { await list() }
             mcpTask = t
             return t
         }
-        let names = await task.value
+        let result = await task.value
         lock.withLock {
             if mcpTask == task {
                 mcpTask = nil
-                mcp = (names, now())
+                if case let .success(names) = result { mcp = (names, now()) }
             }
         }
-        return names
+        return result
     }
 
     func installed(force: Bool, find: @escaping @Sendable () async -> Set<AgentCLI>) async -> Set<AgentCLI> {

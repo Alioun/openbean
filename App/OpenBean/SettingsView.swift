@@ -291,6 +291,10 @@ private struct SummariesSection: View {
             if Flavor.isFake { installed = Set(AgentCLI.allCases); return } // 演示版、预览不跑命令行
             #endif
             installed = await CLIBackend.installed()
+            // 「再查一次」或一次调用发现装上了（或卸掉了）：选项旁的「未安装」跟着变
+            for await _ in NotificationCenter.default.notifications(named: CLIStatusBoard.installedChanged) {
+                installed = await CLIBackend.installed()
+            }
         }
     }
 

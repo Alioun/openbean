@@ -79,10 +79,10 @@ signed in. A command that isn't installed is marked *(not installed)*. If it isn
 
 For each request OpenBean runs the command once, headless, through your login shell, so your `PATH`, shell
 functions, aliases and environment apply as in Terminal. The diary is written right after a sync, as with an LLM
-server. The call runs in an empty temporary folder, gets the prompt on standard input and has no tools: Claude Code
+server. The call runs in an empty temporary folder and gets the prompt on standard input. Claude Code
 runs with `--tools ''`, `--strict-mcp-config` and `--safe-mode`, and Codex runs in its `read-only` sandbox with its
-shell, plugins, web search and MCP servers turned off. Transcripts can contain anything that was said, so the model
-only gets text to summarize and nothing it could act on. The transcripts go to the model provider that Claude Code
+shell, image viewer, sub-agents, plugins, web search and MCP servers turned off. Transcripts can contain anything
+that was said, so the model gets no tool that runs a command, reads a file or goes online. The transcripts go to the model provider that Claude Code
 or Codex uses, with your account and its usage limits. Clean-up in voice typing keeps using the LLM server.
 
 ## Personal word list

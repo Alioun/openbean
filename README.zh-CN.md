@@ -79,7 +79,7 @@ claude mcp add --transport stdio --scope user openbean -- /Applications/OpenBean
 心力模式的转写默认不给 agent 读，需要你自己打开。
 
 **让 Claude Code 或 Codex 写摘要和日记。** 在「设置 → AI 和 agent → 摘要和日记」里选 Claude Code 或 Codex。
-OpenBean 每个请求经你的登录 shell 跑一次 `claude -p` 或 `codex exec`，不给它任何工具；转写会用你的账号发给这个命令行背后的模型服务。
+OpenBean 每个请求经你的登录 shell 跑一次 `claude -p` 或 `codex exec`，不给它能跑命令、读文件或上网的工具；转写会用你的账号发给这个命令行背后的模型服务。
 不用配置 MCP。
 
 **经 MCP 让 agent 当大模型（进阶）。** 在同一处打开「允许 agent 写摘要、开始同步」。之后 agent 可以用 `save_summary`
