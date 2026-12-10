@@ -5,7 +5,7 @@ import SwiftUI
 
 // MARK: - 心力模式介绍（单独的小窗口）
 //
-// 是什么 → 写日记用的大模型服务通不通 → 确认同步后从心力豆删除、本机音频留多久 → 打开。
+// 是什么 → 写日记用的大模型服务通不通 → 确认同步后从录音豆删除、本机音频留多久 → 打开。
 // 心力模式默认关，只有在这里点「打开心力模式」（或之后在心力模式设置里打开开关）才会开。
 // 「以后再说」：不开，以后不再自动出现；心力模式页关着时可以从那里再打开这个介绍。
 // 谁在什么时候自动看到、选项预填成什么，见 OpenBeanLibrary 的 HeartIntro。
@@ -91,12 +91,12 @@ struct HeartIntroView: View {
     private var what: some View {
         VStack(alignment: .leading, spacing: 18) {
             header("heart", "Meet Heart mode",
-                   "Wear your recorder all day as a Heart bean. When it goes back in its case, OpenBean takes care of the rest.")
+                   "Wear your recorder all day. When it goes back in its case, OpenBean takes care of the rest.")
             VStack(alignment: .leading, spacing: 9) {
-                Label("Syncs over Bluetooth by itself when the Heart bean is back in its case.", systemImage: "arrow.triangle.2.circlepath")
+                Label("Syncs over Bluetooth by itself when the recorder is back in its case.", systemImage: "arrow.triangle.2.circlepath")
                 Label("Transcribes on this Mac and splits the day into conversations.", systemImage: "text.bubble")
                 Label("Writes today's diary and to-dos with your LLM server or your agent.", systemImage: "book.closed")
-                Label("Clears synced recordings off the Heart bean so it has room for tomorrow.", systemImage: "trash")
+                Label("Clears synced recordings off the recorder so it has room for tomorrow.", systemImage: "trash")
             }
             .labelStyle(IntroIconLabel())
             if hadDailyDiary {
@@ -129,8 +129,8 @@ struct HeartIntroView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Toggle(isOn: $deleteFromRecorder) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Delete recordings from the Heart bean once they're synced and transcribed")
-                        Text("Deleted recordings can't be recovered. A recording is only deleted when the copy on this Mac is complete and checked against the Heart bean. The Heart mode page shows how many were deleted after each sync.")
+                        Text("Delete recordings from the recorder once they're synced and transcribed")
+                        Text("Deleted recordings can't be recovered. A recording is only deleted when the copy on this Mac is complete and checked against the recorder. The Heart mode page shows how many were deleted after each sync.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -154,11 +154,11 @@ struct HeartIntroView: View {
             header("heart.fill", "Ready to turn on Heart mode",
                    "Here's what happens from now on. Recording and voice typing work as before.")
             VStack(alignment: .leading, spacing: 9) {
-                Label("Syncs automatically when the Heart bean goes back in its case", systemImage: "arrow.triangle.2.circlepath")
+                Label("Syncs automatically when the recorder goes back in its case", systemImage: "arrow.triangle.2.circlepath")
                 if deleteFromRecorder {
-                    Label("Synced recordings are deleted from the Heart bean", systemImage: "trash")
+                    Label("Synced recordings are deleted from the recorder", systemImage: "trash")
                 } else {
-                    Label("Recordings stay on the Heart bean", systemImage: "tray.full")
+                    Label("Recordings stay on the recorder", systemImage: "tray.full")
                 }
                 Label { Text(verbatim: SyncRunText.retention(retention)) } icon: { Image(systemName: "waveform") }
                 Label("A notification when today's record is updated (macOS asks once)", systemImage: "bell")

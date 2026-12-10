@@ -80,7 +80,7 @@ enum SyncRunText {
         case .download: return String(localized: "Download")
         case .transcribe: return String(localized: "Transcribe")
         case .diary: return String(localized: "Write diary")
-        case .cleanUp: return String(localized: "Clean up Heart bean")
+        case .cleanUp: return String(localized: "Clean up recorder")
         }
     }
 
@@ -92,7 +92,7 @@ enum SyncRunText {
         case .running:
             switch p.note {
             case .pausedForVoiceTyping: return String(localized: "Paused for voice typing")
-            case .deviceBusy: return String(localized: "Waiting until the Heart bean is free")
+            case .deviceBusy: return String(localized: "Waiting until the recorder is free")
             case .llmUnreachable: return String(localized: "LLM service not reachable")
             default:
                 if let t = p.total, t > 0 { return String(localized: "\(p.done) of \(t)") }
@@ -131,11 +131,11 @@ enum SyncRunText {
         guard r.options.deletesFromRecorder, r.progress(.cleanUp).state == .done else { return nil }
         var parts: [String] = []
         let d = r.deletedFromRecorder, k = r.keptOnRecorder
-        if d > 0 { parts.append(String(localized: "Deleted \(d) recordings from the Heart bean.")) }
+        if d > 0 { parts.append(String(localized: "Deleted \(d) recordings from the recorder.")) }
         #if os(iOS)
-        if k > 0 { parts.append(String(localized: "\(k) stayed on the Heart bean because they couldn't be checked against the copy on this iPhone.")) }
+        if k > 0 { parts.append(String(localized: "\(k) stayed on the recorder because they couldn't be checked against the copy on this iPhone.")) }
         #else
-        if k > 0 { parts.append(String(localized: "\(k) stayed on the Heart bean because they couldn't be checked against the copy on this Mac.")) }
+        if k > 0 { parts.append(String(localized: "\(k) stayed on the recorder because they couldn't be checked against the copy on this Mac.")) }
         #endif
         if d > 0 { parts.append(retention(r.options.audioRetention)) }
         return parts.isEmpty ? nil : joinSentences(parts)
@@ -177,7 +177,7 @@ enum SyncRunText {
         case (.failed, _): parts.append(String(localized: "Diary not written"))
         default: break
         }
-        if r.deletedFromRecorder > 0 { parts.append(String(localized: "\(r.deletedFromRecorder) deleted from the Heart bean")) }
+        if r.deletedFromRecorder > 0 { parts.append(String(localized: "\(r.deletedFromRecorder) deleted from the recorder")) }
         return parts.joined(separator: " · ")
     }
 

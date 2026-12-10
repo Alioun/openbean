@@ -31,7 +31,7 @@ struct SettingsPage: View {
             ToolbarItem(placement: .principal) {
                 Picker("Settings category", selection: $nav.settingsCategory) {
                     ForEach(SettingsCategory.allCases, id: \.self) { c in
-                        Text(c.title(heart: settings.mode.callsDeviceHeartBean)).tag(c)
+                        Text(c.title).tag(c)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -43,11 +43,11 @@ struct SettingsPage: View {
 }
 
 extension SettingsCategory {
-    /// 工具栏上的名字。录音豆那一类随模式改叫法，和侧栏一样
-    func title(heart: Bool) -> LocalizedStringKey {
+    /// 工具栏上的名字
+    var title: LocalizedStringKey {
         switch self {
         case .general: return "General"
-        case .recorder: return DeviceWord.title(heart: heart)
+        case .recorder: return "Recorder"
         case .heart: return "Heart mode"
         case .voiceTyping: return "Voice typing"
         case .ai: return "AI & agents"
@@ -120,7 +120,7 @@ private struct VoiceSettingsSections: View {
     var body: some View {
         Section("Trigger") {
             // 分段按钮按文字宽度靠右；直接给 Picker 加 fixedSize 会让整行收缩、按钮浮在中间
-            LabeledContent(DeviceWord.pick(settings.mode.callsDeviceHeartBean, "Heart bean button", "Recorder button")) {
+            LabeledContent("Recorder button") {
                 Picker("Recorder button", selection: $settings.buttonDictates) {
                     Text("Voice typing").tag(true)
                     Text("Record only").tag(false)
@@ -348,7 +348,6 @@ struct RecorderSettingsSections: View {
     let nav: Navigator
 
     var body: some View {
-        let heart = settings.mode.callsDeviceHeartBean
         Section {
             // 心力模式下固定自动同步：开关锁住、显示为开（关掉心力模式后回到用户自己的选择）
             Toggle(isOn: settings.mode.autoSyncLocked ? .constant(true) : $settings.autoSync) {
@@ -370,20 +369,16 @@ struct RecorderSettingsSections: View {
 
         Section("Deleting from the device") {
             Toggle(isOn: $settings.deleteDictationAudio) {
-                if heart {
-                    Text("Delete voice-typing audio from the Heart bean")
-                } else {
-                    Text("Delete voice-typing audio from the recorder")
-                }
+                Text("Delete voice-typing audio from the recorder")
                 Text("Only files OpenBean created for voice typing are deleted. Deleted audio can't be recovered.")
             }
-            if heart {
-                // 心力模式的「同步后从心力豆删除」在心力模式那一类里
+            if settings.heartMode {
+                // 心力模式的「同步后从录音豆删除」在心力模式那一类里
                 LabeledContent {
                     Button("Heart mode settings…") { nav.open(SettingsRoute(.heart)) }
                 } label: {
-                    Text(settings.heartDeleteFromRecorder ? "Recordings are deleted from the Heart bean after they're synced"
-                                                          : "Recordings stay on the Heart bean after they're synced")
+                    Text(settings.heartDeleteFromRecorder ? "Recordings are deleted from the recorder after they're synced"
+                                                          : "Recordings stay on the recorder after they're synced")
                     Text("Set in Heart mode.")
                 }
             }

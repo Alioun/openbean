@@ -105,14 +105,14 @@ final class StatusItemController: NSObject {
     }
 
     static func deviceLine(_ model: AppModel) -> String {
-        let d = model.device, heart = model.settings.mode.callsDeviceHeartBean
+        let d = model.device
         switch d.state {
         case .idle, .searching:
-            return heart ? String(localized: "Looking for your Heart bean…") : String(localized: "Looking for your recorder…")
+            return String(localized: "Looking for your recorder…")
         case .connecting: return String(localized: "Connecting…")
         case .ready:
             let b = d.battery.map { String(localized: " · battery \($0)%") } ?? ""
-            return (heart ? String(localized: "Heart bean connected") : String(localized: "Recorder connected")) + b
+            return String(localized: "Recorder connected") + b
         case let .failed(m): return String(localized: "Not connected: \(d.problem?.title ?? m)")
         }
     }

@@ -84,11 +84,10 @@ final class LibraryStore {
         var id: String { rawValue }
         /// 侧栏里的二级项（不含「全部」：点「录音」本身就是全部）
         static let actionable: [Filter] = [.onRecorder, .untranscribed, .todos]
-        /// heart：心力模式开着时把设备叫「心力豆」
-        func label(heart: Bool) -> LocalizedStringKey {
+        var label: LocalizedStringKey {
             switch self {
             case .all: return "Recordings"
-            case .onRecorder: return DeviceWord.pick(heart, "On Heart bean", "On recorder")
+            case .onRecorder: return "On recorder"
             case .untranscribed: return "Not transcribed"
             case .todos: return "Has to-dos"
             }
@@ -514,9 +513,7 @@ final class LibraryStore {
                     lastFailureLong = estimate(durationMs: r.durationMs, rate: known) > SyncPolicy.longFile
                     // 连接没了（断开、Mac 睡过）：后面的也下不了，等重连
                     if result.stop == .disconnected || result.stop == .clockJump || result.stop == .cancelled {
-                        sync = .failed(settings.mode.callsDeviceHeartBean
-                                       ? String(localized: "The connection dropped. Sync continues when the Heart bean reconnects.")
-                                       : String(localized: "The connection dropped. Sync continues when the recorder reconnects."))
+                        sync = .failed(String(localized: "The connection dropped. Sync continues when the recorder reconnects."))
                         return
                     }
                 }
@@ -584,9 +581,7 @@ final class LibraryStore {
     private func streamBusy(_ r: Recording) {
         lastFailure = .interrupted
         lastFailureLong = estimate(durationMs: r.durationMs, rate: bluetoothRate) > SyncPolicy.longFile
-        sync = .failed(settings.mode.callsDeviceHeartBean
-                       ? String(localized: "The Heart bean is still busy sending. Sync continues shortly from where it stopped.")
-                       : String(localized: "The recorder is still busy sending. Sync continues shortly from where it stopped."))
+        sync = .failed(String(localized: "The recorder is still busy sending. Sync continues shortly from where it stopped."))
     }
     #endif
 

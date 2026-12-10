@@ -8,7 +8,7 @@ import SwiftUI
 // MARK: - 设置页 →「心力模式」一类（心力模式页右上角的齿轮也打开这里）
 //
 // 总开关 + 心力模式下各项的选择。心力模式关着时最上面是「设置心力模式…」（走介绍，最后一步才打开），下面各项灰掉；
-// 开着时是开关，关掉后心力模式页回到「已关闭」的空状态。心力模式开着时整个界面把设备叫「心力豆」（Heart bean）。
+// 开着时是开关，关掉后心力模式页回到「已关闭」的空状态。
 // 「一天从几点开始」和「通用」里的是同一个设置（settings.dayStartHour）。
 
 struct HeartSettings: View {
@@ -64,7 +64,7 @@ struct HeartSettings: View {
                 Section {
                     Label {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Syncs automatically when the Heart bean goes back in its case")
+                            Text("Syncs automatically when the recorder goes back in its case")
                             Text("Always on in Heart mode, over Bluetooth.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
@@ -72,8 +72,8 @@ struct HeartSettings: View {
                         Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.secondary)
                     }
                     Toggle(isOn: $settings.heartDeleteFromRecorder) {
-                        Text("Delete the recording from the Heart bean after it's synced and transcribed")
-                        Text("Deleted recordings can't be recovered. A recording is only deleted when the copy on this Mac is complete and checked against the Heart bean.")
+                        Text("Delete the recording from the recorder after it's synced and transcribed")
+                        Text("Deleted recordings can't be recovered. A recording is only deleted when the copy on this Mac is complete and checked against the recorder.")
                     }
                 } header: {
                     Text("Sync")
@@ -108,7 +108,7 @@ struct HeartSettings: View {
 
     @ViewBuilder private var label: some View {
         Text("Heart mode")
-        Text("Wear your Heart bean all day. When it goes back in its case, OpenBean syncs the day, splits it into conversations and writes today's diary and to-dos.")
+        Text("Wear your recorder all day. When it goes back in its case, OpenBean syncs the day, splits it into conversations and writes today's diary and to-dos.")
     }
 }
 

@@ -10,8 +10,6 @@ struct DeviceView: View {
     let library: LibraryStore
     let settings: Settings
     @State private var confirmForget = false
-    /// 心力模式开着时把设备叫「心力豆」
-    private var heart: Bool { settings.mode.callsDeviceHeartBean }
 
     var body: some View {
         Form {
@@ -54,7 +52,7 @@ struct DeviceView: View {
 
             if let i = device.info {
                 Section("Battery") {
-                    LabeledContent(DeviceWord.title(heart: heart), value: battery(device.battery ?? i.micBattery, charging: i.micCharging))
+                    LabeledContent("Recorder", value: battery(device.battery ?? i.micBattery, charging: i.micCharging))
                     LabeledContent("Charging case", value: battery(i.caseBattery, charging: i.caseCharging))
                 }
                 Section("Storage") {
@@ -78,16 +76,10 @@ struct DeviceView: View {
                         }
                         .disabled(!device.isReady)
                     }
-                    Group {
-                        if heart {
-                            Text("Records on the Heart bean without voice typing — for meetings and notes. Sync it to the library afterwards.")
-                        } else {
-                            Text("Records on the recorder without voice typing — for meetings and notes. Sync it to the library afterwards.")
-                        }
-                    }
-                    .font(.caption).foregroundStyle(.secondary)
+                    Text("Records on the recorder without voice typing — for meetings and notes. Sync it to the library afterwards.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                Section(DeviceWord.pick(heart, "About this Heart bean", "About this recorder")) {
+                Section("About this recorder") {
                     LabeledContent("Firmware", value: i.firmware)
                     LabeledContent("Case firmware", value: i.caseFirmware)
                     LabeledContent("Wi‑Fi firmware", value: i.wifiFirmware)
@@ -98,7 +90,7 @@ struct DeviceView: View {
             // 同步、清理的设置在设置页的这一类里
             Section {
                 LabeledContent("Automatic sync and deleting from the device") {
-                    Button(DeviceWord.pick(heart, "Heart bean settings…", "Recorder settings…")) {
+                    Button("Recorder settings…") {
                         AppModel.shared.nav.open(SettingsRoute(.recorder))
                     }
                 }
@@ -107,19 +99,14 @@ struct DeviceView: View {
             Section {
                 // 没连上时「忘记」不该是页面上最显眼的按钮（它解决不了连接问题），收成说明下面的一个链接
                 if device.isReady {
-                    Button(DeviceWord.pick(heart, "Forget this Heart bean…", "Forget this recorder…"), role: .destructive) { confirmForget = true }
+                    Button("Forget this recorder…", role: .destructive) { confirmForget = true }
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: 8) {
-                    if heart {
-                        Text("OpenBean never pairs, unbinds, resets or updates the Heart bean. It deletes a recording from the Heart bean only when you ask or Heart mode is set to, and that recording is safely on this Mac, or, after voice typing, the file it created for that dictation (see above).")
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        Text("OpenBean never pairs, unbinds, resets or updates the recorder. It deletes a recording from the recorder only when you ask and that recording is safely on this Mac, or, after voice typing, the file it created for that dictation (see above).")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+                    Text("OpenBean never pairs, unbinds, resets or updates the recorder. It deletes a recording from the recorder only when you ask and that recording is safely on this Mac, or, after voice typing, the file it created for that dictation (see above).")
+                        .font(.caption).foregroundStyle(.secondary)
                     if !device.isReady {
-                        Button(DeviceWord.pick(heart, "Forget this Heart bean…", "Forget this recorder…")) { confirmForget = true }
+                        Button("Forget this recorder…") { confirmForget = true }
                             .buttonStyle(.link).font(.caption)
                     }
                 }
@@ -128,14 +115,10 @@ struct DeviceView: View {
         .formStyle(.grouped)
         // 打开这页时读一次设备信息（和「刷新」一样），录音按钮按真实的录音状态显示
         .task { await device.refreshInfo() }
-        .confirmationDialog(DeviceWord.pick(heart, "Forget this Heart bean?", "Forget this recorder?"), isPresented: $confirmForget) {
+        .confirmationDialog("Forget this recorder?", isPresented: $confirmForget) {
             Button("Forget", role: .destructive) { device.forget() }
         } message: {
-            if heart {
-                Text("OpenBean disconnects and searches again. Nothing on the Heart bean changes.")
-            } else {
-                Text("OpenBean disconnects and searches again. Nothing on the recorder changes.")
-            }
+            Text("OpenBean disconnects and searches again. Nothing on the recorder changes.")
         }
     }
 
@@ -149,8 +132,7 @@ struct DeviceView: View {
             }
         case .connecting: return String(localized: "Connecting…")
         case .idle, .searching:
-            return heart ? String(localized: "Searching… Take the Heart bean out of its case.")
-                         : String(localized: "Searching… Take the recorder out of its case.")
+            return String(localized: "Searching… Take the recorder out of its case.")
         case .failed: return String(localized: "Not connected · OpenBean keeps trying")
         }
     }

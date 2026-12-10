@@ -17,13 +17,13 @@ enum MainSection: String, CaseIterable, Identifiable, Hashable {
         if link == "overview" || link == "today" { self = .heart; return }
         self.init(rawValue: link)
     }
-    /// 侧栏里的名字。录音豆那一项随模式改叫法（心力模式下是「心力豆」）
-    func title(heart: Bool) -> LocalizedStringKey {
+    /// 侧栏里的名字
+    var title: LocalizedStringKey {
         switch self {
         case .heart: return "Heart mode"
         case .library: return "Recordings"
         case .dictation: return "Voice typing"
-        case .recorder: return DeviceWord.title(heart: heart)
+        case .recorder: return "Recorder"
         case .settings: return "Settings"
         }
     }
@@ -115,7 +115,7 @@ struct MainView: View {
         case .dictation: DictationPage(model: model)
         case .recorder:
             DeviceView(device: model.device, dictation: model.dictation, library: model.library, settings: model.settings)
-                .navigationTitle(DeviceWord.title(heart: model.settings.mode.callsDeviceHeartBean))
+                .navigationTitle("Recorder")
         case .settings: SettingsPage(model: model)
         }
     }
@@ -152,7 +152,6 @@ struct NavSidebar: View {
     @State private var libraryExpanded = true
 
     private var library: LibraryStore { model.library }
-    private var heart: Bool { model.settings.mode.callsDeviceHeartBean }
 
     private var selection: Binding<SidebarTag?> {
         Binding(get: {
@@ -172,15 +171,15 @@ struct NavSidebar: View {
                 if s == .library {
                     DisclosureGroup(isExpanded: $libraryExpanded) {
                         ForEach(LibraryStore.Filter.actionable) { f in
-                            Label(f.label(heart: heart), systemImage: f.icon)
+                            Label(f.label, systemImage: f.icon)
                                 .badge(library.count(f))
                                 .tag(SidebarTag.filter(f))
                         }
                     } label: {
-                        Label(s.title(heart: heart), systemImage: s.icon).tag(SidebarTag.page(s))
+                        Label(s.title, systemImage: s.icon).tag(SidebarTag.page(s))
                     }
                 } else {
-                    Label { Text(s.title(heart: heart)) } icon: {
+                    Label { Text(s.title) } icon: {
                         if s == .recorder { BeanSymbol() } else { Image(systemName: s.icon) }
                     }
                     .tag(SidebarTag.page(s))
@@ -228,7 +227,6 @@ struct DeviceFooter: View {
     let device: DeviceController
     let library: LibraryStore
     let open: () -> Void
-    private var heart: Bool { library.settings.mode.callsDeviceHeartBean }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -245,9 +243,9 @@ struct DeviceFooter: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(DeviceWord.showDetails(heart: heart))
+            .help("Show recorder details")
             .accessibilityLabel(Text("\(device.deviceName), \(DeviceFooter.status(device, library))"))
-            .accessibilityHint(Text(DeviceWord.showDetails(heart: heart)))
+            .accessibilityHint(Text("Show recorder details"))
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 10)
@@ -322,7 +320,6 @@ struct SyncToolbarButton: View {
     @State private var showDetail = false
 
     private var pending: Int { library.recordings.filter { $0.onDevice && !$0.downloaded && !$0.isDictation }.count }
-    private var heart: Bool { library.settings.mode.callsDeviceHeartBean }
 
     var body: some View {
         switch library.sync {
@@ -333,7 +330,7 @@ struct SyncToolbarButton: View {
                     Text(progressLine(done: done, total: total)).monospacedDigit()
                 }
             }
-            .help(heart ? Text("Syncing recordings from the Heart bean") : Text("Syncing recordings from the recorder"))
+            .help("Syncing recordings from the recorder")
             .accessibilityLabel(Text("Syncing: \(progressLine(done: done, total: total))"))
             .popover(isPresented: $showDetail, arrowEdge: .bottom) {
                 SyncStatus(device: device, library: library)
@@ -379,16 +376,13 @@ struct SyncToolbarButton: View {
     private var idleHelp: String {
         if !device.isReady {
             if pending > 0 {
-                return heart ? String(localized: "\(pending) new recordings are on the Heart bean. Sync them once it connects.")
-                             : String(localized: "\(pending) new recordings are on the recorder. Sync them once it connects.")
+                return String(localized: "\(pending) new recordings are on the recorder. Sync them once it connects.")
             }
-            return heart ? String(localized: "The Heart bean isn't connected") : String(localized: "The recorder isn't connected")
+            return String(localized: "The recorder isn't connected")
         }
-        if device.activity == .dictating {
-            return heart ? String(localized: "Voice typing is using the Heart bean") : String(localized: "Voice typing is using the recorder")
-        }
+        if device.activity == .dictating { return String(localized: "Voice typing is using the recorder") }
         if let s = library.pendingSyncSeconds { return String(localized: "About \(SyncStatus.phrase(s)) over Bluetooth") }
-        return heart ? String(localized: "Check the Heart bean for new recordings") : String(localized: "Check the recorder for new recordings")
+        return String(localized: "Check the recorder for new recordings")
     }
 }
 
@@ -413,7 +407,7 @@ struct LibraryPage: View {
         #if DEMO || DEBUG
         .onChange(of: DemoState.shared.query, initial: true) { _, q in query = q }
         #endif
-        .navigationTitle(library.filter.label(heart: library.settings.mode.callsDeviceHeartBean))
+        .navigationTitle(library.filter.label)
         .onAppear {
             // 第一次进来默认选最近一条
             if library.selection == nil { library.selection = library.visible.first?.id }
@@ -430,15 +424,9 @@ struct LibraryPage: View {
         return ContentUnavailableView {
             Label("No recordings yet", systemImage: "waveform")
         } description: {
-            if model.settings.mode.callsDeviceHeartBean {
-                Text(device.isReady
-                     ? "Recordings you make on the Heart bean show up here after you sync them to this Mac with Sync in the toolbar."
-                     : "Take the Heart bean out of its case to connect. Its recordings show up here after you sync them.")
-            } else {
-                Text(device.isReady
-                     ? "Recordings you make on the recorder show up here after you sync them to this Mac with Sync in the toolbar."
-                     : "Take the recorder out of its case to connect. Its recordings show up here after you sync them.")
-            }
+            Text(device.isReady
+                 ? "Recordings you make on the recorder show up here after you sync them to this Mac with Sync in the toolbar."
+                 : "Take the recorder out of its case to connect. Its recordings show up here after you sync them.")
         }
     }
 
@@ -459,7 +447,7 @@ struct LibraryPage: View {
                     // 筛选是空的：列表那边已经说明了，这边不再叫人「选择一条录音」
                     Color.clear
                 } else {
-                    LibraryHome(device: model.device, settings: model.settings)
+                    ContentUnavailableView("Select a recording", systemImage: "waveform")
                 }
             }
             .frame(minWidth: 440, maxWidth: .infinity, maxHeight: .infinity)
@@ -526,11 +514,7 @@ struct DictationHistoryView: View {
                 ContentUnavailableView {
                     Label("No voice typing yet", systemImage: "keyboard")
                 } description: {
-                    if settings.mode.callsDeviceHeartBean {
-                        Text("Press the Heart bean's button and speak. What you say is kept here, on this Mac.")
-                    } else {
-                        Text("Press the recorder's button and speak. What you say is kept here, on this Mac.")
-                    }
+                    Text("Press the recorder's button and speak. What you say is kept here, on this Mac.")
                 }
             }
         }

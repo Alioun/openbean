@@ -61,7 +61,7 @@ struct MyVoiceSection: View {
                 Button("Try again") { Task { await speakers.models?.downloadSpeaker(wifiOnly: wifiOnly); speakers.start() } }
             case let .learning(candidates, days):
                 Text("Learning your voice")
-                Text("It needs long Heart mode recordings from two different days, with the Heart bean clipped on.")
+                Text("It needs long Heart mode recordings from two different days, with the recorder clipped on.")
                     .font(.caption).foregroundStyle(.secondary)
                 if candidates > 0 {
                     Text("So far: \(candidates) recordings from \(days) days.").font(.caption).foregroundStyle(.secondary)
