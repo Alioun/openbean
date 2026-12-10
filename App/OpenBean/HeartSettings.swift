@@ -64,8 +64,8 @@ struct HeartSettings: View {
                 Section {
                     Label {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Syncs automatically when the recorder goes back in its case")
-                            Text("Always on in Heart mode, over Bluetooth.")
+                            Text("Syncs over Bluetooth when the recorder goes back in its case near this Mac.")
+                            Text("Always on in Heart mode")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     } icon: {

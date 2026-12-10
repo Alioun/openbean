@@ -93,7 +93,7 @@ struct HeartIntroView: View {
             header("heart", "Meet Heart mode",
                    "Wear your recorder all day. When it goes back in its case, OpenBean takes care of the rest.")
             VStack(alignment: .leading, spacing: 9) {
-                Label("Syncs over Bluetooth by itself when the recorder is back in its case.", systemImage: "arrow.triangle.2.circlepath")
+                Label("Syncs over Bluetooth when the recorder goes back in its case near this Mac.", systemImage: "arrow.triangle.2.circlepath")
                 Label("Transcribes on this Mac and splits the day into conversations.", systemImage: "text.bubble")
                 Label("Writes today's diary and to-dos with your LLM server or your agent.", systemImage: "book.closed")
                 Label("Clears synced recordings off the recorder so it has room for tomorrow.", systemImage: "trash")
@@ -154,7 +154,7 @@ struct HeartIntroView: View {
             header("heart.fill", "Ready to turn on Heart mode",
                    "Here's what happens from now on. Recording and voice typing work as before.")
             VStack(alignment: .leading, spacing: 9) {
-                Label("Syncs automatically when the recorder goes back in its case", systemImage: "arrow.triangle.2.circlepath")
+                Label("Syncs over Bluetooth when the recorder goes back in its case near this Mac.", systemImage: "arrow.triangle.2.circlepath")
                 if deleteFromRecorder {
                     Label("Synced recordings are deleted from the recorder", systemImage: "trash")
                 } else {

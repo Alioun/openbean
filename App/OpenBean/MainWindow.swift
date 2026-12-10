@@ -434,9 +434,11 @@ struct LibraryPage: View {
         return ContentUnavailableView {
             Label("No recordings yet", systemImage: "waveform")
         } description: {
-            Text(device.isReady
-                 ? "Recordings you make on the recorder show up here after you sync them to this Mac with Sync in the toolbar."
-                 : "Take the recorder out of its case to connect. Its recordings show up here after you sync them.")
+            if device.isReady {
+                Text("Recordings you make on the recorder show up here after you sync them to this Mac with Sync in the toolbar.")
+            } else {
+                Text(verbatim: ConnectionProblem.connectHint + " " + String(localized: "Its recordings show up here after you sync them."))
+            }
         }
     }
 
