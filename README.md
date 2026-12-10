@@ -73,8 +73,8 @@ The download is 0.5.0. These are in the source and will be in the next release:
   conversation.
 - **Clean transcripts.** Filler sounds and stutters are removed for reading by fixed rules, on device; the original
   text is kept and one click away.
-- **Your agent writes the diary.** Choose *Your agent (MCP)* for summaries and the diary, and the agent you connect
-  over MCP answers OpenBean's LLM requests. Its `write_heart_diary` prompt syncs, writes and reports a day.
+- **Claude Code or Codex writes the diary.** Choose *Claude Code* or *Codex* for summaries and the diary, and
+  OpenBean runs the CLI you already use, headless, for each request. Nothing has to stay running.
 
 ## iPhone (preview)
 
@@ -99,13 +99,18 @@ claude mcp add --transport stdio --scope user openbean -- /Applications/OpenBean
 It reads only, never goes online and runs only while an agent has started it. What it reads goes to the agent you
 connect and the model behind it. Heart mode transcripts are hidden from agents unless you allow them.
 
-**Use your agent as the LLM.** Turn on *Let agents save summaries and start a sync* in the same section. Your agent can
+**Let Claude Code or Codex write summaries and the diary.** Choose *Claude Code* or *Codex* under *Settings → AI &
+agents → Summaries and diary*. OpenBean runs `claude -p` or `codex exec` through your login shell for each request,
+without tools, and the transcripts go to that CLI's model provider with your account. This needs no MCP setup.
+
+**Use your agent as the LLM over MCP (advanced).** Turn on *Let agents save summaries and start a sync* in the same section. Your agent can
 then write summaries into OpenBean with `save_summary` and ask OpenBean to sync with `sync_recorder`. Syncing and
 transcribing need no LLM. Register the server with your agent (Claude Code above, or
 `codex mcp add openbean -- /Applications/OpenBean.app/Contents/Helpers/openbean-mcp` for Codex; T3 Code uses the
 Claude Code and Codex setup) and ask: "summarize my unsummarized recordings". The in-app option stays: a local
-OpenAI-compatible model set in Settings. To have the agent write the Heart mode diary too, choose *Your agent (MCP)*
-under *Summaries and diary* and run the server's `write_heart_diary` prompt. See [docs/GUIDE.md](docs/GUIDE.md#mcp-tools).
+OpenAI-compatible model set in Settings. To have an agent that runs in a loop, such as a T3 Code workflow, write the
+Heart mode diary, choose *Agent over MCP (advanced)* under *Summaries and diary* and run the server's
+`write_heart_diary` prompt. See [docs/GUIDE.md](docs/GUIDE.md#mcp-tools).
 
 ## Build from source
 

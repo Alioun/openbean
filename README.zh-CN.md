@@ -54,8 +54,8 @@ OpenBean 常驻菜单栏。左键点豆子图标打开主窗口，右键出菜�
   标出哪些句子是你说的，再围绕这些话写日记：要点标明是谁说的，待办分成你的和别人的。声纹在本机计算、只存在本机，不外发。
 - **日记里的「要点」**：长长的一天里值得记住的事实、数字和想法，每条都能点回原对话。
 - **干净的录音稿**：按固定规则在本机去掉语气词和口吃，方便阅读；原始文字保留，一键切回。
-- **让你的 agent 写日记**：「摘要和日记」选「你的 agent（MCP）」，OpenBean 要问大模型的请求都交给经 MCP 连着的
-  agent 回答。它的 `write_heart_diary` 提示词会同步、写好一天的日记并汇报。
+- **让 Claude Code 或 Codex 写日记**：「摘要和日记」选 Claude Code 或 Codex，OpenBean 每个请求在后台跑一次你已经在用的
+  命令行，不用一直开着什么。
 
 ## iPhone 版（预览）
 
@@ -78,11 +78,15 @@ claude mcp add --transport stdio --scope user openbean -- /Applications/OpenBean
 它只读、不联网，只在 agent 启动它时运行。它读到的内容会交给你连接的 agent 和背后的模型。
 心力模式的转写默认不给 agent 读，需要你自己打开。
 
-**让你的 agent 当大模型。** 在同一处打开「允许 agent 写摘要、开始同步」。之后 agent 可以用 `save_summary`
+**让 Claude Code 或 Codex 写摘要和日记。** 在「设置 → AI 和 agent → 摘要和日记」里选 Claude Code 或 Codex。
+OpenBean 每个请求经你的登录 shell 跑一次 `claude -p` 或 `codex exec`，不给它任何工具；转写会用你的账号发给这个命令行背后的模型服务。
+不用配置 MCP。
+
+**经 MCP 让 agent 当大模型（进阶）。** 在同一处打开「允许 agent 写摘要、开始同步」。之后 agent 可以用 `save_summary`
 把摘要写进 OpenBean，用 `sync_recorder` 让 OpenBean 同步。同步和转写本来就不需要大模型。把服务注册给你的 agent
 （Claude Code 用上面的命令；Codex 用 `codex mcp add openbean -- /Applications/OpenBean.app/Contents/Helpers/openbean-mcp`；
 T3 Code 沿用 Claude Code 和 Codex 的配置），然后对它说：「给我还没摘要的录音写摘要」。App 里的做法照旧可用：
-在设置里填一个本机的 OpenAI 兼容模型。想让 agent 连心力模式的日记也写，就在「摘要和日记」里选「你的 agent（MCP）」，
+在设置里填一个本机的 OpenAI 兼容模型。想让一直跑着的 agent（例如 T3 Code 的工作流）写心力模式的日记，就在「摘要和日记」里选「经 MCP 的 agent（进阶）」，
 再运行服务自带的 `write_heart_diary` 提示词。详见[使用指南](docs/GUIDE.md#mcp-tools)。
 
 ## 从源码编译

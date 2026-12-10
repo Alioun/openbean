@@ -69,6 +69,22 @@ in the background. A 4k context (`-c 4096`) is enough; with 8k (`-c 8192`) long 
 requests. With a cloud service the
 transcript text leaves your Mac.
 
+## Claude Code or Codex (summaries, diary)
+
+If Claude Code or Codex is set up in your Terminal, OpenBean can use it to write recording summaries, conversation
+summaries and the Heart mode diary. Nothing has to stay running. In Settings → AI & agents → *Summaries and diary*,
+choose *Claude Code* or *Codex*. The row below the picker says whether OpenBean found the command and whether it is
+signed in. A command that isn't installed is marked *(not installed)*. If it isn't signed in, run `claude` or
+`codex` once in Terminal and sign in, then click *Check again*.
+
+For each request OpenBean runs the command once, headless, through your login shell, so your `PATH`, shell
+functions, aliases and environment apply as in Terminal. The diary is written right after a sync, as with an LLM
+server. The call runs in an empty temporary folder, gets the prompt on standard input and has no tools: Claude Code
+runs with `--tools ''`, `--strict-mcp-config` and `--safe-mode`, and Codex runs in its `read-only` sandbox with its
+shell, plugins, web search and MCP servers turned off. Transcripts can contain anything that was said, so the model
+only gets text to summarize and nothing it could act on. The transcripts go to the model provider that Claude Code
+or Codex uses, with your account and its usage limits. Clean-up in voice typing keeps using the LLM server.
+
 ## Personal word list
 
 Settings → Voice typing → *Edit personal word list…* opens `~/Library/Application Support/openbean/glossary.txt`.
@@ -114,8 +130,8 @@ diary, conversations, Recognise my voice, the word list and the MCP tools use.
 
 ## Summaries and notes
 
-- *Summarise recordings after transcription* — after a recording is transcribed, the LLM server, or your agent
-  when Settings → AI & agents says so, writes a title (used when you haven't named the recording), a 2–4 sentence summary, key points and action items, in
+- *Summarise recordings after transcription* — after a recording is transcribed, the model chosen under
+  *Summaries and diary* in Settings → AI & agents (the LLM server, Claude Code, Codex or Agent over MCP) writes a title (used when you haven't named the recording), a 2–4 sentence summary, key points and action items, in
   the language of the recording. If the service isn't running it is skipped quietly (see the log). Long recordings
   are summarised in parts sized to the server's context (4k when it can't be read), then merged. Voice typing clips are never summarised. *Summarise* /
   *Summarise again* in a recording's toolbar does it by hand.
@@ -281,8 +297,10 @@ unsummarized recordings". It finds them with `list_recordings` and `needs_summar
 and saves each summary with `save_summary`. Sync and transcription run on this Mac and need no LLM. To summarize
 inside the app instead, set a local OpenAI-compatible model in Settings → AI & agents.
 
-**Let your agent write the Heart mode diary.** In Settings → AI & agents, under *Summaries and diary*, choose
-*Your agent (MCP)*. Clean-up in voice typing keeps using the LLM server. OpenBean then sends every request it would
+**Let an agent over MCP write the Heart mode diary (advanced).** The easy way to have Claude Code or Codex write
+the diary is to choose it under *Summaries and diary* (see [Claude Code or Codex](#claude-code-or-codex-summaries-diary)):
+OpenBean then runs it by itself. Choose *Agent over MCP (advanced)* instead when another MCP client should be
+OpenBean's LLM, or when an agent should run in a loop, for example in a T3 Code workflow. Clean-up in voice typing keeps using the LLM server. OpenBean then sends every request it would
 send to its LLM to your agent instead: recording summaries, conversation summaries and the diary. Everything else
 stays in the app, such as checking where each diary entry comes from, removing duplicates and writing the day file
 and note. The requests wait in `Library/agent-llm/` until the agent answers them with `next_llm_request` and
