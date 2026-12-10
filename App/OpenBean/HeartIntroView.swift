@@ -114,7 +114,7 @@ struct HeartIntroView: View {
         VStack(alignment: .leading, spacing: 18) {
             header("sparkles", "Check the LLM service",
                    "The diary and conversation summaries are written by the LLM service set up under Voice typing → Clean-up. Recordings are still synced and transcribed without it.")
-            LLMServiceStatusRow(settings: model.settings) { model.openSettings(.voiceTyping(cleanUp: true)) }
+            LLMServiceStatusRow(settings: model.settings) { model.openSettings(SettingsRoute(.llmServer)) }
                 .padding(12)
                 .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.5)))
             Text("You can turn on Heart mode even if it isn't reachable yet; the diary is written once it is.")

@@ -4,37 +4,65 @@ import Foundation
 
 // MARK: - 设置在主窗口里的位置
 //
-// 0.5 以前设置是一个独立窗口，分 heart / voice / polish / library / agent / about 几页（models 是 about 更早的名字）。
-// 现在各模块的设置放在各自的页面里，侧栏底部的「设置」页只留通用的几组。
+// 所有设置都在侧栏底部的「设置」页：工具栏上分成几类（通用、录音豆、心力模式、语音输入、AI 和 agent），
+// 一类一个表单。一个位置 = 一类，加上可选的一组（滚到那一组）。
+// 0.5 以前设置是一个独立窗口，分 heart / voice / polish / library / agent / about 几页（models 是 about 更早的名字）；
 // openbean://settings/<名字> 的老链接照样能用：这里把名字换成新的位置。纯值，方便测试。
 
-public enum SettingsRoute: Sendable, Hashable {
-    /// 心力模式页的设置
-    case heart
-    /// 语音输入页的设置；cleanUp = 翻到「润色」那一组
-    case voiceTyping(cleanUp: Bool)
-    /// 录音豆页里的同步、清理选项
-    case recorder
-    /// 侧栏底部的「设置」页，翻到哪一组
-    case general(GeneralSettingsGroup)
+/// 设置页的几类（工具栏上从左到右）
+public enum SettingsCategory: String, Sendable, Hashable, CaseIterable {
+    case general, recorder, heart, voiceTyping, ai
+}
 
-    /// 链接里的名字（openbean://settings/<名字>）；空 = 通用设置页的开头。不认识的名字 = nil
-    public init?(link: String) {
-        switch link.lowercased() {
-        case "", "general": self = .general(.top)
-        case "heart": self = .heart
-        case "voice", "dictation", "voice-typing": self = .voiceTyping(cleanUp: false)
-        case "polish", "clean-up", "cleanup": self = .voiceTyping(cleanUp: true)
-        case "recorder", "sync": self = .recorder
-        case "library", "notes": self = .general(.library)
-        case "agent", "agents", "mcp": self = .general(.agents)
-        case "about", "models", "updates": self = .general(.about)
-        default: return nil
+/// 设置页里可以直接翻到的一组（ScrollViewReader 的 id）；每一组只属于一类
+public enum SettingsAnchor: String, Sendable, Hashable, CaseIterable {
+    case library, notes, about
+    case recorderSync
+    case cleanUp
+    case summaries, llmServer, agents
+
+    public var category: SettingsCategory {
+        switch self {
+        case .library, .notes, .about: return .general
+        case .recorderSync: return .recorder
+        case .cleanUp: return .voiceTyping
+        case .summaries, .llmServer, .agents: return .ai
         }
     }
 }
 
-/// 通用设置页里的几组（从上到下）
-public enum GeneralSettingsGroup: String, Sendable, Hashable, CaseIterable {
-    case top, library, agents, about
+public struct SettingsRoute: Sendable, Hashable {
+    public let category: SettingsCategory
+    /// nil = 这一类的开头
+    public let anchor: SettingsAnchor?
+
+    public init(_ category: SettingsCategory) {
+        self.category = category
+        anchor = nil
+    }
+
+    public init(_ anchor: SettingsAnchor) {
+        category = anchor.category
+        self.anchor = anchor
+    }
+
+    /// 链接里的名字（openbean://settings/<名字>）；空 = 设置页的开头。不认识的名字 = nil
+    public init?(link: String) {
+        switch link.lowercased() {
+        case "", "general": self.init(.general)
+        case "heart": self.init(.heart)
+        case "voice", "dictation", "voice-typing": self.init(.voiceTyping)
+        case "polish", "clean-up", "cleanup": self.init(.cleanUp)
+        case "recorder": self.init(.recorder)
+        case "sync": self.init(.recorderSync)
+        case "library": self.init(.library)
+        case "notes": self.init(.notes)
+        case "ai": self.init(.ai)
+        case "summaries": self.init(.summaries)
+        case "llm": self.init(.llmServer)
+        case "agent", "agents", "mcp": self.init(.agents)
+        case "about", "models", "updates": self.init(.about)
+        default: return nil
+        }
+    }
 }

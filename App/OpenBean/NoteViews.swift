@@ -175,7 +175,7 @@ struct NoteSettingsSections: View {
         Section {
             // 每日日记现在是心力模式的一部分（0.5 以前是这里的一个开关）
             LabeledContent {
-                Button(DeviceWord.pick(settings.mode.heartMode, "Heart mode settings…", "Go to Heart mode")) { AppModel.shared.nav.open(.heart) }
+                Button(DeviceWord.pick(settings.mode.heartMode, "Heart mode settings…", "Go to Heart mode")) { AppModel.shared.nav.open(SettingsRoute(.heart)) }
             } label: {
                 Text(settings.mode.writesDiary ? "Heart mode is on: a diary is written for each day"
                                                : "A diary for each day is part of Heart mode")

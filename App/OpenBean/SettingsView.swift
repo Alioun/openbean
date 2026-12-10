@@ -289,7 +289,7 @@ struct RecorderSettingsSections: View {
             if heart {
                 // 心力模式的「同步后从心力豆删除」在心力模式页的设置里
                 LabeledContent {
-                    Button("Heart mode settings…") { AppModel.shared.nav.open(.heart) }
+                    Button("Heart mode settings…") { AppModel.shared.nav.open(SettingsRoute(.heart)) }
                 } label: {
                     Text(settings.heartDeleteFromRecorder ? "Recordings are deleted from the Heart bean after they're synced"
                                                           : "Recordings stay on the Heart bean after they're synced")
@@ -329,14 +329,14 @@ struct GeneralSettingsPage: View {
                     Text("The day start is used to group recordings and voice typing by day.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                .id(GeneralSettingsGroup.library.rawValue)
+                .id(SettingsAnchor.library)
                 NoteSettingsSections(settings: settings, notes: model.library.notes)
                 AgentSettingsSection(settings: settings)
-                    .id(GeneralSettingsGroup.agents.rawValue)
+                    .id(SettingsAnchor.agents)
                 Section("Speech models") {
                     ModelStatusRow(models: model.models)
                 }
-                .id(GeneralSettingsGroup.about.rawValue)
+                .id(SettingsAnchor.about)
                 AboutSection(updater: model.updater)
             }
             .formStyle(.grouped)

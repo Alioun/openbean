@@ -47,7 +47,7 @@ final class DemoController {
             openMain()
         case "settings":
             // 老的设置窗口分页名照样认（见 SettingsRoute）；设置现在在主窗口里
-            m.nav.open(SettingsRoute(link: arg) ?? .general(.top))
+            m.nav.open(SettingsRoute(link: arg) ?? SettingsRoute(.general))
             openMain()
         case "select":
             DemoState.shared.query = ""

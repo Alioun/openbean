@@ -104,7 +104,7 @@ struct DictationPage: View {
                 VoiceTypingSettings(settings: model.settings, nav: nav)
             } else {
                 DictationHistoryView(log: model.log, settings: model.settings, library: model.library) {
-                    nav.open(.voiceTyping(cleanUp: false))
+                    nav.open(SettingsRoute(.voiceTyping))
                 }
             }
         }

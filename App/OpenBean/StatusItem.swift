@@ -2,6 +2,7 @@
 
 import AppKit
 import Observation
+import OpenBeanLibrary
 import SwiftUI
 
 /// 菜单栏图标：左键直接打开主窗口，右键（或按住 Control 点）出菜单。
@@ -89,7 +90,7 @@ final class StatusItemController: NSObject {
         menu.addItem(.separator())
         // 菜单只留马上要用的：打字 / 润色的开关在「语音输入」页，检查更新在「设置」页
         button(String(localized: "Open OpenBean"), key: "o") { model.nav.goHome(s.mode); model.openMain?() }
-        button(String(localized: "Settings…"), key: ",") { model.nav.open(.general(.top)); model.openMain?() }
+        button(String(localized: "Settings…"), key: ",") { model.nav.open(SettingsRoute(.general)); model.openMain?() }
         if !s.onboardingDone { button(String(localized: "Set up…")) { model.openOnboarding?() } }
         menu.addItem(.separator())
         button(String(localized: "Quit OpenBean"), key: "q") { NSApp.terminate(nil) }

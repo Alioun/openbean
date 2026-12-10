@@ -25,7 +25,7 @@ struct HeartSettings: View {
                     Text("Heart mode")
                     Text("Wear your Heart bean all day. When it goes back in its case, OpenBean syncs the day, splits it into conversations and writes today's diary and to-dos.")
                 }
-                LLMServiceStatusRow(settings: settings) { nav.open(.voiceTyping(cleanUp: true)) }
+                LLMServiceStatusRow(settings: settings) { nav.open(SettingsRoute(.llmServer)) }
             }
 
             Group {

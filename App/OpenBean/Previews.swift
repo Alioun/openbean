@@ -207,22 +207,22 @@ private struct PreviewFrame<Content: View>: View {
 
 #Preview("心力模式页 · 关") { window(heart: false) }
 #Preview("心力模式页 · 关 · 深色") { window(dark: true, heart: false) }
-#Preview("心力模式页 · 设置") { window(route: .heart, heart: true) }
-#Preview("心力模式页 · 设置 · 服务不通 · 深色") { window(route: .heart, dark: true, heart: true, llm: false) }
+#Preview("心力模式页 · 设置") { window(route: SettingsRoute(.heart), heart: true) }
+#Preview("心力模式页 · 设置 · 服务不通 · 深色") { window(route: SettingsRoute(.heart), dark: true, heart: true, llm: false) }
 
-#Preview("语音输入页 · 设置") { window(route: .voiceTyping(cleanUp: false)) }
-#Preview("语音输入页 · 设置 · 深色") { window(route: .voiceTyping(cleanUp: false), dark: true) }
-#Preview("语音输入页 · 设置 · 润色") { window(route: .voiceTyping(cleanUp: true)) }
+#Preview("语音输入页 · 设置") { window(route: SettingsRoute(.voiceTyping)) }
+#Preview("语音输入页 · 设置 · 深色") { window(route: SettingsRoute(.voiceTyping), dark: true) }
+#Preview("语音输入页 · 设置 · 润色") { window(route: SettingsRoute(.cleanUp)) }
 
-#Preview("录音豆页 · 设置（普通模式）") { window(route: .recorder, heart: false) }
-#Preview("心力豆页 · 设置（心力模式）") { window(route: .recorder, heart: true) }
-#Preview("心力豆页 · 设置 · 深色") { window(route: .recorder, dark: true, heart: true) }
+#Preview("录音豆页 · 设置（普通模式）") { window(route: SettingsRoute(.recorder), heart: false) }
+#Preview("心力豆页 · 设置（心力模式）") { window(route: SettingsRoute(.recorder), heart: true) }
+#Preview("心力豆页 · 设置 · 深色") { window(route: SettingsRoute(.recorder), dark: true, heart: true) }
 
-#Preview("设置页") { window(route: .general(.top)) }
-#Preview("设置页 · 深色") { window(route: .general(.top), dark: true) }
-#Preview("设置页 · 心力模式关") { window(route: .general(.library), heart: false) }
-#Preview("设置页 · Agent") { window(route: .general(.agents)) }
-#Preview("设置页 · 关于") { window(route: .general(.about)) }
+#Preview("设置页") { window(route: SettingsRoute(.general)) }
+#Preview("设置页 · 深色") { window(route: SettingsRoute(.general), dark: true) }
+#Preview("设置页 · 心力模式关") { window(route: SettingsRoute(.library), heart: false) }
+#Preview("设置页 · Agent") { window(route: SettingsRoute(.agents)) }
+#Preview("设置页 · 关于") { window(route: SettingsRoute(.about)) }
 
 // MARK: - 心力模式页顶上的四步条（同步进度）：单独的条，和放在「今天」里的样子
 

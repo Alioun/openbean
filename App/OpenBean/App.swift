@@ -101,7 +101,7 @@ final class AppModel {
     var openOnboarding: (() -> Void)?
 
     /// 打开主窗口里的某处设置（设置不再是独立窗口：各模块的设置在各自的页面里，通用的在侧栏底部的「设置」页）
-    func openSettings(_ route: SettingsRoute = .general(.top)) {
+    func openSettings(_ route: SettingsRoute = SettingsRoute(.general)) {
         nav.open(route)
         openMain?()
     }
@@ -137,7 +137,7 @@ final class AppModel {
             openSettings()
         case let p where p.hasPrefix("settings/"):
             // openbean://settings/heart|voice|polish|recorder|library|agent|about（老的设置窗口分页名换到新位置，见 SettingsRoute）
-            openSettings(SettingsRoute(link: String(p.dropFirst(9))) ?? .general(.top))
+            openSettings(SettingsRoute(link: String(p.dropFirst(9))) ?? SettingsRoute(.general))
         case let p where p.hasPrefix("summarize/"):
             // openbean://summarize/<录音 id>：摘要（或重新摘要）一条已转写的录音
             if let id = UInt32(p.dropFirst(10)), let r = library.recordings.first(where: { $0.id == id }),

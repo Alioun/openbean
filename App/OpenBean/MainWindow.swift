@@ -48,7 +48,7 @@ final class Navigator {
     /// 哪些模块页这会儿显示的是设置（心力模式、语音输入）
     var showingSettings: Set<MainSection> = []
     /// 设置要翻到的那一组（链接、别处的「…设置」按钮指定）；页面滚过去后清掉
-    var settingsAnchor: String?
+    var settingsAnchor: SettingsAnchor?
     /// 刚从别处跳过来的录音：那一行亮一下，提示「你在这」
     var flash: UInt32?
 
@@ -61,22 +61,26 @@ final class Navigator {
 
     /// 打开某处的设置（openbean://settings/<名字>、⌘,、菜单「设置…」、页面里的「…设置」按钮）
     func open(_ route: SettingsRoute) {
-        switch route {
+        switch route.category {
         case .heart:
             section = .heart
             showingSettings.insert(.heart)
-            settingsAnchor = nil
-        case let .voiceTyping(cleanUp):
+        case .voiceTyping:
             section = .dictation
             showingSettings.insert(.dictation)
-            settingsAnchor = cleanUp ? SettingsAnchor.cleanUp : nil
         case .recorder:
             section = .recorder
-            settingsAnchor = SettingsAnchor.recorderSync
-        case let .general(group):
+        case .general:
             section = .settings
-            settingsAnchor = group == .top ? nil : group.rawValue
+        case .ai:
+            if route.anchor == .agents {
+                section = .settings
+            } else {
+                section = .dictation
+                showingSettings.insert(.dictation)
+            }
         }
+        settingsAnchor = route.anchor
     }
 
     func showsSettings(_ s: MainSection) -> Bool { showingSettings.contains(s) }
@@ -96,12 +100,6 @@ final class Navigator {
             withAnimation(.easeOut(duration: 0.6)) { if self.flash == id { self.flash = nil } }
         }
     }
-}
-
-/// 设置页里可以直接翻到的几组（ScrollViewReader 的 id）
-enum SettingsAnchor {
-    static let cleanUp = "cleanUp"
-    static let recorderSync = "recorderSync"
 }
 
 // MARK: - 主窗口：侧栏导航 + 页面（同级页面原地淡入淡出，不横向推入）
@@ -155,7 +153,7 @@ struct MainView: View {
                 Button("") { model.nav.section = s }
                     .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
             }
-            Button("") { model.nav.open(.general(.top)) }
+            Button("") { model.nav.open(SettingsRoute(.general)) }
                 .keyboardShortcut(",", modifiers: .command)
             Button("") {
                 withAnimation { columns = columns == .detailOnly ? .all : .detailOnly }
