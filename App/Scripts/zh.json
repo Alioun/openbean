@@ -1000,5 +1000,21 @@
 "Clean hides filler words, stutters and repeats. Original is the text as recognised.": "干净：去掉语气词、口吃和重复；原文：识别出来的原样文字。",
 "Clean up filler words in transcripts": "转写去掉语气词",
 "Hides filler words, stutters and repeats when you read, copy or export a transcript. The original text is kept; switch between Clean and Original above a transcript.": "阅读、拷贝、导出转写时去掉语气词、口吃和重复。原文照常保留，转写上方可以在「干净」和「原文」之间切换。",
-"Hides filler words, stutters and repeats when you read, copy or share a transcript. The original text is kept; switch between Clean and Original above a transcript.": "阅读、拷贝、分享转写时去掉语气词、口吃和重复。原文照常保留，转写上方可以在「干净」和「原文」之间切换。"
+"Hides filler words, stutters and repeats when you read, copy or share a transcript. The original text is kept; switch between Clean and Original above a transcript.": "阅读、拷贝、分享转写时去掉语气词、口吃和重复。原文照常保留，转写上方可以在「干净」和「原文」之间切换。",
+"Let agents save summaries and start a sync": "允许 agent 写摘要、开始同步",
+"Paste the configuration into your agent's mcpServers settings (Claude Desktop: Settings → Developer → Edit Config), or run the command in Terminal for Claude Code. It reads only, unless you allow summaries and sync above. It can't delete or record anything, and can't reach audio or voice typing. It runs only while an agent starts it. The transcripts and summaries it reads go to the agent you connect and the model behind it.": "把配置粘贴到 agent 的 mcpServers 设置里（Claude Desktop：设置 → 开发者 → 编辑配置）；Claude Code 则在终端里运行上面这行命令。除非你在上面允许它写摘要和同步，它只读。它不能删除或录音，也读不到音频和语音输入记录。只在 agent 启动它时运行。它读到的转写和摘要会交给你连接的那个 agent 和它背后的模型。",
+"Your agent can then act as the LLM: it writes summaries into OpenBean like the built-in summaries, and can ask OpenBean to sync the recorder.": "这样你的 agent 就能当大模型用：它把摘要写进 OpenBean，和内置的摘要一样显示，还能让 OpenBean 同步录音豆。",
+"Summaries and the diary are written by your own agent through MCP. Transcripts go to the agent and the model behind it.": "摘要和日记由你自己的 agent 经 MCP 写。转写会交给这个 agent 和它背后的模型。",
+"To let your agent write summaries, allow agent actions in Settings → For agents (MCP).": "要让 agent 写摘要，先在设置 → 给 agent 用（MCP）里允许 agent 写摘要、开始同步。",
+"No agent is connected. Ask your agent to serve OpenBean's requests, for example with the write_heart_diary prompt.": "没有 agent 连着。让你的 agent 回 OpenBean 的请求，例如用 write_heart_diary 这个提示词。",
+"The LLM server above": "上面的大模型服务",
+"Your agent (MCP)": "你的 agent（MCP）",
+"Write summaries and the diary with": "写摘要和日记用",
+"Clean-up always uses the LLM server.": "润色总是用大模型服务。",
+"Your agent writes them while it serves OpenBean's requests through the openbean MCP server, for example with its write_heart_diary prompt. Transcripts go to the agent and the model behind it. Without an agent, recordings are still synced and transcribed, and the rest is written once an agent is back.": "agent 经 openbean MCP 服务回 OpenBean 的请求时写，例如用它的 write_heart_diary 提示词。转写会交给这个 agent 和它背后的模型。没有 agent 时照样同步和转写，其余的等 agent 回来再写。",
+"Turn on \"Let agents save summaries and start a sync\" under For agents (MCP) first. Until then nothing is summarized.": "先在「给 agent 用（MCP）」里打开「允许 agent 写摘要、开始同步」。打开之前不写摘要。",
+"Your agent is connected": "agent 已连上",
+"No agent is connected": "没有 agent 连着",
+"Recordings are still synced and transcribed; the diary and conversation summaries are written while your agent serves OpenBean's requests.": "录音照样同步和转写；agent 回 OpenBean 的请求时再写日记和段摘要。",
+"Turn on \"Let agents save summaries and start a sync\" under For agents (MCP).": "在「给 agent 用（MCP）」里打开「允许 agent 写摘要、开始同步」。"
 }

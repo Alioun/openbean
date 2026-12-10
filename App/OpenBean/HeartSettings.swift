@@ -130,6 +130,24 @@ struct LLMServiceStatusRow: View {
             if checking {
                 ProgressView().controlSize(.small)
                 Text("Checking the LLM service…").foregroundStyle(.secondary)
+            } else if settings.llmChoice == .agent, let status {
+                // 选了「你的 agent」：看有没有 agent 接着（openbean-mcp 的心跳）
+                Circle().fill(status == .ok ? Color.green : .orange).frame(width: 8, height: 8)
+                VStack(alignment: .leading, spacing: 2) {
+                    if status == .ok {
+                        Text("Your agent is connected")
+                    } else {
+                        Text("No agent is connected")
+                        Group {
+                            if settings.agentActions {
+                                Text("Recordings are still synced and transcribed; the diary and conversation summaries are written while your agent serves OpenBean's requests.")
+                            } else {
+                                Text("Turn on \"Let agents save summaries and start a sync\" under For agents (MCP).")
+                            }
+                        }
+                        .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
             } else if let status {
                 Circle().fill(status == .ok ? Color.green : .orange).frame(width: 8, height: 8)
                 VStack(alignment: .leading, spacing: 2) {
@@ -157,13 +175,17 @@ struct LLMServiceStatusRow: View {
             }
             Button("Clean-up settings…", action: openCleanUp).buttonStyle(.link)
         }
-        .task(id: settings.polishEndpoint) { await check() }
+        .task(id: settings.polishEndpoint + settings.llmChoiceStored) { await check() }
     }
 
     private func check() async {
         #if DEMO || DEBUG
         if Flavor.isFake { status = DemoState.llmReachable ? .ok : .unreachable("connection refused"); return } // 演示版、预览不连任何服务
         #endif
+        if settings.llmChoice == .agent {
+            status = await settings.llmBackend?.check() ?? .unreachable("agent actions off")
+            return
+        }
         guard let url else { status = .unreachable(String(localized: "invalid address")); return }
         checking = true
         status = await Polisher.check(url, apiKey: settings.polishAPIKey)

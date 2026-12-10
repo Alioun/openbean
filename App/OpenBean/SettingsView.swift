@@ -200,6 +200,7 @@ private struct CleanUpSettingsSections: View {
         .task { await check() }
         .onChange(of: settings.polishEndpoint) { status = nil }
         .onChange(of: settings.polishAPIKey) { status = nil }
+        SummaryModelSection(settings: settings)
     }
 
     private func statusText(_ s: Polisher.Status) -> Text {
@@ -218,6 +219,35 @@ private struct CleanUpSettingsSections: View {
         checking = true
         status = await Polisher.check(url, apiKey: settings.polishAPIKey)
         checking = false
+    }
+}
+
+/// 摘要、段摘要和日记用哪个大模型：上面的服务，或者用户自己的 agent（经 openbean-mcp 回请求）。润色总是用上面的服务
+private struct SummaryModelSection: View {
+    @Bindable var settings: Settings
+
+    var body: some View {
+        Section {
+            Picker(selection: $settings.llmChoiceStored) {
+                Text("The LLM server above").tag(LLMChoice.service.rawValue)
+                Text("Your agent (MCP)").tag(LLMChoice.agent.rawValue)
+            } label: {
+                Text("Write summaries and the diary with")
+                Text("Clean-up always uses the LLM server.")
+            }
+            if settings.llmChoice == .agent {
+                if settings.agentActions {
+                    Text("Your agent writes them while it serves OpenBean's requests through the openbean MCP server, for example with its write_heart_diary prompt. Transcripts go to the agent and the model behind it. Without an agent, recordings are still synced and transcribed, and the rest is written once an agent is back.")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else {
+                    Label("Turn on \"Let agents save summaries and start a sync\" under For agents (MCP) first. Until then nothing is summarized.",
+                          systemImage: "exclamationmark.triangle")
+                        .font(.callout).foregroundStyle(.orange)
+                }
+            }
+        } header: {
+            Text("Summaries and diary")
+        }
     }
 }
 

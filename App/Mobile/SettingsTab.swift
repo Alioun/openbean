@@ -112,7 +112,7 @@ struct MobileSettingsTab: View {
         case .service:
             if s.cloudProvider.isEmpty { return String(localized: "Service not chosen") }
             return LLMChoiceRule.serviceName(provider: s.cloudProvider, endpoint: s.polishEndpoint) ?? String(localized: "Custom address")
-        case .none: return String(localized: "Not set up")
+        case .agent, .none: return String(localized: "Not set up") // iPhone 上没有 agent
         }
     }
 

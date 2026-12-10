@@ -280,7 +280,7 @@ final class NoteService {
         defer { summarizing[id] = nil }
         guard let library, let r = library.recordings.first(where: { $0.id == id }), canSummarize(r) else { return }
         let lines = library.transcript(id).map { TimedLine(start: $0.start, text: $0.text) }
-        guard let backend else { fail(id, manual, Self.noBackendMessage); return }
+        guard let backend else { fail(id, manual, Self.noBackendMessage(settings.llmChoice)); return }
         let status = await backend.check()
         guard status == .ok else {
             if manual {
@@ -299,9 +299,11 @@ final class NoteService {
                 // 开着每日日记：以段摘要为准，整条的摘要由它们合成（一段时直接用，多段时合并一次）
                 s = try await diary.recordingSummary(id, force: manual)
             } else {
-                s = try await summarizer(backend).summarize(lines) { p in
-                    Task { @MainActor [weak self] in
-                        if self?.summarizing[id] != nil { self?.summarizing[id] = max(p, 0.02) }
+                s = try await LLMPurpose.$current.withValue("recording summary \(id)") {
+                    try await summarizer(backend).summarize(lines) { p in
+                        Task { @MainActor [weak self] in
+                            if self?.summarizing[id] != nil { self?.summarizing[id] = max(p, 0.02) }
+                        }
                     }
                 }
             }
@@ -362,9 +364,11 @@ final class NoteService {
     }
 
     /// 没有可用的后端时（地址填得不对；iOS 上还没选模型）
-    static var noBackendMessage: String {
+    static func noBackendMessage(_ choice: LLMChoice) -> String {
         #if os(macOS)
-        String(localized: "The server address in Clean-up is not valid.")
+        choice == .agent
+            ? String(localized: "To let your agent write summaries, allow agent actions in Settings → For agents (MCP).")
+            : String(localized: "The server address in Clean-up is not valid.")
         #else
         String(localized: "Choose a model for summaries in Settings.")
         #endif
@@ -373,6 +377,9 @@ final class NoteService {
     /// 后端不可用时
     static func unreachableMessage(_ backend: any LLMBackend, _ status: LLMService.Status) -> String {
         #if os(macOS)
+        if backend is AgentBridge {
+            return String(localized: "No agent is connected. Ask your agent to serve OpenBean's requests, for example with the write_heart_diary prompt.")
+        }
         return String(localized: "The LLM service is not reachable. Check Settings → Clean-up.")
         #else
         if backend is OnDeviceLLM, case let .unreachable(why) = status, let a = OnDeviceAvailability(rawValue: why) {

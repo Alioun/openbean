@@ -5,7 +5,8 @@ import OpenBeanVoice
 
 /// 「整理」（摘要、段摘要、日记）用哪个模型（规则在 OpenBeanVoice 的 LLMChoiceRule）。
 ///
-/// Mac 版只有 OpenAI 兼容服务这一种（设置 → 润色里的地址、模型、密钥），行为和以前完全一样。
+/// Mac 版默认是 OpenAI 兼容服务（设置 → 润色里的地址、模型、密钥），行为和以前完全一样；
+/// 也可以选「你的 agent」（AgentBridge：用户自己的 agent 经 openbean-mcp 回请求），要先打开「允许 Agent 写摘要、开始同步」。
 /// iOS 版可以选苹果端侧模型或云端服务：没选过时，端侧模型能用就用端侧，不能用就不整理（绝不默认连云端）。
 
 /// 整理时文字去哪里：设置页、心力模式引导页都从这里读，说法保持一致
@@ -23,6 +24,8 @@ struct LLMDisclosure: Equatable, Sendable {
         switch choice {
         case .onDevice:
             return String(localized: "Summaries are written by Apple's on-device model. Nothing leaves this iPhone.")
+        case .agent:
+            return String(localized: "Summaries and the diary are written by your own agent through MCP. Transcripts go to the agent and the model behind it.")
         case .service where !serviceReady || serviceName == nil:
             return String(localized: "No service is set up yet, so nothing is sent anywhere.")
         case .service where sendsTextOffDevice:
@@ -39,7 +42,7 @@ struct LLMDisclosure: Equatable, Sendable {
 extension Settings {
     var llmChoice: LLMChoice {
         #if os(macOS)
-        return .service
+        return LLMChoiceRule.resolve(stored: llmChoiceStored, onDevice: .unsupportedOS, isMac: true)
         #else
         return LLMChoiceRule.resolve(stored: llmChoiceStored, onDevice: OnDeviceLLM.availability, isMac: false)
         #endif
@@ -59,6 +62,9 @@ extension Settings {
     var llmBackend: (any LLMBackend)? {
         switch llmChoice {
         case .onDevice: return OnDeviceLLM()
+        case .agent:
+            // 不允许 agent 动作时 openbean-mcp 也不回请求：当作没有后端
+            return agentActions ? AgentBridge(library: AppPaths.library) : nil
         case .service:
             #if os(macOS)
             // Mac 和以前一样：地址能解析就用（URL(string:) 能解析的都算）
@@ -76,6 +82,8 @@ extension Settings {
         switch choice {
         case .onDevice, .none:
             return LLMDisclosure(choice: choice, sendsTextOffDevice: false, serviceName: nil)
+        case .agent:
+            return LLMDisclosure(choice: choice, sendsTextOffDevice: true, serviceName: nil, serviceReady: agentActions)
         case .service:
             return LLMDisclosure(choice: choice, sendsTextOffDevice: LLMChoiceRule.sendsTextOffDevice(choice, endpoint: polishEndpoint),
                                  serviceName: LLMChoiceRule.serviceName(provider: cloudProvider, endpoint: polishEndpoint),

@@ -175,8 +175,11 @@ final class DiaryService {
             let other = stats == nil ? [] : Set(spoken.enumerated().filter { segs[$0.element].isWearer == false }.map(\.offset))
             let res: ConversationSummarizer.Result
             do {
-                res = try await summarizer.summarize(spoken.map { TimedLine(start: segs[$0].start, text: segs[$0].text) }, marked: marked,
-                                                     wearer: wearer, other: other)
+                // 用 agent 当大模型时告诉它这是哪一段
+                res = try await LLMPurpose.$current.withValue("conversation summary \(id)#\(c.index)") {
+                    try await summarizer.summarize(spoken.map { TimedLine(start: segs[$0].start, text: segs[$0].text) }, marked: marked,
+                                                   wearer: wearer, other: other)
+                }
             } catch {
                 if RetryLedger.counts(error) {
                     ledger.failed(lk, signature: c.hash, reason: RetryLedger.reason(error))
@@ -209,7 +212,10 @@ final class DiaryService {
             .map { RecordingSummary(title: $0.title, summary: $0.summary, keyPoints: $0.keyPoints, actionItems: $0.todos) }
         guard !parts.isEmpty else { throw Summarizer.Failure.tooShort }
         let sample = String(library.transcript(id).map(\.text).joined().prefix(4000))
-        return try await notes.summarizer(backend).merge(parts, languageSample: sample).0
+        let merger = await notes.summarizer(backend)
+        return try await LLMPurpose.$current.withValue("recording summary \(id) (merging its conversations)") {
+            try await merger.merge(parts, languageSample: sample).0
+        }
     }
 
     // MARK: 日
@@ -382,7 +388,8 @@ final class DiaryService {
         }.joined().prefix(4000))
         let out: DiaryWriter.Output
         do {
-            out = try await DiaryWriter(await notes.summarizer(backend)).write(inputs, languageSample: sample)
+            let writer = DiaryWriter(await notes.summarizer(backend))
+            out = try await LLMPurpose.$current.withValue("diary \(key)") { try await writer.write(inputs, languageSample: sample) }
         } catch {
             Log.write("日记 \(key) 没写成：\(error)，下次再试")
             if RetryLedger.counts(error) {

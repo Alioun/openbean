@@ -8,17 +8,19 @@ public enum LLMChoice: String, Sendable, Equatable {
     case onDevice
     /// OpenAI 兼容服务（云端、或局域网里自己的服务）
     case service
+    /// 用户自己的 agent，经 openbean-mcp 的请求队列（AgentBridge；只在 Mac 上）
+    case agent
     /// 没有可用的选择（iOS 上端侧模型不可用、也没选服务）
     case none
 }
 
 /// 选择和外发的规则（App 的设置页、心力模式引导页都用这一份）
 public enum LLMChoiceRule {
-    /// Mac 版只有 OpenAI 兼容服务（行为和以前一样）。iOS：选过就用选的；没选过时端侧模型能用就用端侧，
+    /// Mac 版是 OpenAI 兼容服务（行为和以前一样），选了「你的 agent」时是 agent。iOS：选过就用选的；没选过时端侧模型能用就用端侧，
     /// 不能用就是 none —— 绝不默认连任何云端。
-    /// - stored：存着的选择（"onDevice" / "service" / 空 = 没选过）
+    /// - stored：存着的选择（"onDevice" / "service" / "agent" / 空 = 没选过）
     public static func resolve(stored: String, onDevice: OnDeviceAvailability, isMac: Bool) -> LLMChoice {
-        if isMac { return .service }
+        if isMac { return stored == LLMChoice.agent.rawValue ? .agent : .service }
         switch stored {
         case LLMChoice.onDevice.rawValue: return .onDevice
         case LLMChoice.service.rawValue: return .service
@@ -42,7 +44,7 @@ public enum LLMChoiceRule {
     public static func usable(_ choice: LLMChoice, sendsOut: Bool, confirmed: Bool) -> Bool {
         switch choice {
         case .none: return false
-        case .onDevice: return true
+        case .onDevice, .agent: return true
         case .service: return !sendsOut || confirmed
         }
     }

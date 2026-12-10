@@ -962,6 +962,16 @@
         }
       }
     },
+    "Clean-up always uses the LLM server.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "润色总是用大模型服务。"
+          }
+        }
+      }
+    },
     "Clean-up settings…": {
       "localizations": {
         "zh-Hans": {
@@ -2642,6 +2652,26 @@
         }
       }
     },
+    "No agent is connected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有 agent 连着"
+          }
+        }
+      }
+    },
+    "No agent is connected. Ask your agent to serve OpenBean's requests, for example with the write_heart_diary prompt.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有 agent 连着。让你的 agent 回 OpenBean 的请求，例如用 write_heart_diary 这个提示词。"
+          }
+        }
+      }
+    },
     "No model is set up for summaries. Choose one in Settings.": {
       "localizations": {
         "zh-Hans": {
@@ -3622,6 +3652,16 @@
         }
       }
     },
+    "Recordings are still synced and transcribed; the diary and conversation summaries are written while your agent serves OpenBean's requests.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音照样同步和转写；agent 回 OpenBean 的请求时再写日记和段摘要。"
+          }
+        }
+      }
+    },
     "Recordings from the Heart bean show up here by day after you sync them.": {
       "localizations": {
         "zh-Hans": {
@@ -4242,6 +4282,26 @@
         }
       }
     },
+    "Summaries and diary": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动摘要与日记"
+          }
+        }
+      }
+    },
+    "Summaries and the diary are written by your own agent through MCP. Transcripts go to the agent and the model behind it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "摘要和日记由你自己的 agent 经 MCP 写。转写会交给这个 agent 和它背后的模型。"
+          }
+        }
+      }
+    },
     "Summaries are written by Apple's on-device model. Nothing leaves this iPhone.": {
       "localizations": {
         "zh-Hans": {
@@ -4622,6 +4682,16 @@
         }
       }
     },
+    "The LLM server above": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上面的大模型服务"
+          }
+        }
+      }
+    },
     "The LLM service did not answer: %@": {
       "localizations": {
         "zh-Hans": {
@@ -4942,6 +5012,16 @@
         }
       }
     },
+    "To let your agent write summaries, allow agent actions in Settings → For agents (MCP).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要让 agent 写摘要，先在设置 → 给 agent 用（MCP）里允许 agent 写摘要、开始同步。"
+          }
+        }
+      }
+    },
     "To put text where your cursor is, macOS needs to let OpenBean send keystrokes. Turn on OpenBean under Privacy & Security → Accessibility (on some versions: Device Control and Data Access).": {
       "localizations": {
         "zh-Hans": {
@@ -5188,6 +5268,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "试试语音输入"
+          }
+        }
+      }
+    },
+    "Turn on \"Let agents save summaries and start a sync\" under For agents (MCP) first. Until then nothing is summarized.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先在「给 agent 用（MCP）」里打开「允许 agent 写摘要、开始同步」。打开之前不写摘要。"
+          }
+        }
+      }
+    },
+    "Turn on \"Let agents save summaries and start a sync\" under For agents (MCP).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在「给 agent 用（MCP）」里打开「允许 agent 写摘要、开始同步」。"
           }
         }
       }
@@ -5462,6 +5562,16 @@
         }
       }
     },
+    "Write summaries and the diary with": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写摘要和日记用"
+          }
+        }
+      }
+    },
     "Write the diary for this day": {
       "localizations": {
         "zh-Hans": {
@@ -5572,12 +5682,42 @@
         }
       }
     },
+    "Your agent (MCP)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的 agent（MCP）"
+          }
+        }
+      }
+    },
     "Your agent can then act as the LLM: it writes summaries into OpenBean like the built-in summaries, and can ask OpenBean to sync the recorder.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "这样你的 agent 就能当大模型用：它把摘要写进 OpenBean，和内置的摘要一样显示，还能让 OpenBean 同步录音豆。"
+          }
+        }
+      }
+    },
+    "Your agent is connected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "agent 已连上"
+          }
+        }
+      }
+    },
+    "Your agent writes them while it serves OpenBean's requests through the openbean MCP server, for example with its write_heart_diary prompt. Transcripts go to the agent and the model behind it. Without an agent, recordings are still synced and transcribed, and the rest is written once an agent is back.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "agent 经 openbean MCP 服务回 OpenBean 的请求时写，例如用它的 write_heart_diary 提示词。转写会交给这个 agent 和它背后的模型。没有 agent 时照样同步和转写，其余的等 agent 回来再写。"
           }
         }
       }

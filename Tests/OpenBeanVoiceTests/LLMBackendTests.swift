@@ -65,11 +65,14 @@ private func meeting(minutes: Int) -> [TimedLine] {
 private let summaryJSON = #"{"title":"会议","summary":"讨论了报价和预算。","key_points":["报价"],"action_items":["李娜跟进"]}"#
 
 final class LLMChoiceTests: XCTestCase {
-    func testMacAlwaysUsesTheService() {
+    func testMacUsesTheServiceUnlessTheAgentIsChosen() {
         for a in OnDeviceAvailability.allCases {
             for s in ["", "onDevice", "service"] {
                 XCTAssertEqual(LLMChoiceRule.resolve(stored: s, onDevice: a, isMac: true), .service)
             }
+            XCTAssertEqual(LLMChoiceRule.resolve(stored: "agent", onDevice: a, isMac: true), .agent)
+            // iPhone 没有 agent：存着 agent 也按没选过算
+            XCTAssertNotEqual(LLMChoiceRule.resolve(stored: "agent", onDevice: a, isMac: false), .agent)
         }
     }
 
