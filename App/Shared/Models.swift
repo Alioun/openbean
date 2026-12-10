@@ -102,7 +102,8 @@ final class ModelStore: NSObject, URLSessionDownloadDelegate {
             if wifiOnly, let u = error as? URLError, u.networkUnavailableReason == .cellular || u.networkUnavailableReason == .expensive {
                 state = .failed(String(localized: "Connect to Wi‑Fi to download the speech model, or turn off Wi‑Fi only."))
             } else {
-                state = .failed(error.localizedDescription)
+                Log.write("语音模型下载失败：\(error)")
+                state = .failed(ErrorText.modelDownload)
             }
         }
     }
@@ -176,7 +177,8 @@ final class ModelStore: NSObject, URLSessionDownloadDelegate {
             if wifiOnly, let u = error as? URLError, u.networkUnavailableReason == .cellular || u.networkUnavailableReason == .expensive {
                 speaker = .failed(String(localized: "Connect to Wi‑Fi to download the voice model, or turn off Wi‑Fi only."))
             } else {
-                speaker = .failed(error.localizedDescription)
+                Log.write("声纹模型下载失败：\(error)")
+                speaker = .failed(ErrorText.modelDownload)
             }
         }
     }

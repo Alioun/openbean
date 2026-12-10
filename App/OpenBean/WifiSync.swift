@@ -31,7 +31,20 @@ enum WifiPlatform {
         }
     }
 
-    static func failureText(_ error: Error, heart: Bool) -> String { "\(error)" }
+    static func failureText(_ error: Error, heart: Bool) -> String {
+        switch error as? WifiSyncError {
+        case .userDenied:
+            return String(localized: "Wi‑Fi sync was cancelled. Bluetooth sync picks up from where it stopped.")
+        case .localNetworkDenied:
+            return String(localized: "Wi‑Fi sync needs Local Network access. Turn on OpenBean in System Settings → Privacy & Security → Local Network.")
+        case .cancelled, .dropped:
+            return String(localized: "The Wi‑Fi connection dropped. What was received is kept, and Bluetooth continues from there.")
+        case .notOnHotspot, .joinFailed, .unreachable:
+            return String(localized: "Couldn't connect to the recorder's Wi‑Fi. Bluetooth sync picks up from where it stopped.")
+        case .noAddress, nil:
+            return String(localized: "The recorder didn't start its Wi‑Fi. Try again, or keep syncing over Bluetooth.")
+        }
+    }
 
     /// 下载期间不让 Mac 空闲睡眠；返回结束时调用的闭包（Mac 没有「要停」的情况）
     static func hold(onCancel: @escaping () -> Void) -> () -> Void {

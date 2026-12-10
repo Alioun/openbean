@@ -158,7 +158,7 @@ public struct WifiSyncFlow {
                                fileDone: fileDone, report: &report)
             report.stage = .finished
         } catch {
-            if !report.joined { log(String(format: "加入热点失败（%.1f 秒）：%@", now().timeIntervalSince(tj), "\(error)")) }
+            if !report.joined { log(String(format: "加入热点失败（%.1f 秒）：%@", now().timeIntervalSince(tj), String(describing: error))) }
             report.failure = error
         }
         await step(.leaving)

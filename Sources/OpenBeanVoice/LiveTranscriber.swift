@@ -106,11 +106,11 @@ public final class LiveTranscriber {
                 } else if let m = module as? DictationTranscriber {
                     for try await r in m.results { self?.receive(r.text, r.range, r.isFinal) }
                 }
-            } catch { self?.failure = "\(error)" }
+            } catch { self?.failure = String(describing: error) }
         }
         let analyzer = self.analyzer
         analysisTask = Task { @MainActor [weak self] in
-            do { try await analyzer.start(inputSequence: stream) } catch { self?.failure = "\(error)" }
+            do { try await analyzer.start(inputSequence: stream) } catch { self?.failure = String(describing: error) }
         }
     }
 

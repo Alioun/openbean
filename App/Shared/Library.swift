@@ -386,7 +386,7 @@ final class LibraryStore {
             onListRefreshed()
         } catch {
             Log.write("设备文件列表读取失败：\(error)")
-            sync = .failed("\(error)")
+            sync = .failed(ErrorText.listing(error))
         }
     }
     @ObservationIgnored private var lastListed = Date.distantPast
@@ -521,7 +521,7 @@ final class LibraryStore {
                 Log.write("下载 \(r.id) 出错：\(error)")
                 lastFailure = .failed
                 lastFailureLong = estimate(durationMs: r.durationMs, rate: known) > SyncPolicy.longFile
-                sync = .failed("\(error)")
+                sync = .failed(ErrorText.download(error))
                 return
             }
         }
@@ -780,7 +780,10 @@ final class LibraryStore {
     /// 从录音豆删除（本机副本保留）。逐条删，遇到第一个错误就停；全部成功返回 nil，否则返回出错说明。
     func deleteFromRecorder(_ ids: [UInt32]) async -> String? {
         for id in ids {
-            do { try await deleteOneFromRecorder(id) } catch { return "\(error)" }
+            do { try await deleteOneFromRecorder(id) } catch {
+                Log.write("从录音豆删除 \(id) 失败：\(error)")
+                return ErrorText.delete(error)
+            }
         }
         return nil
     }

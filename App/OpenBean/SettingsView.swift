@@ -484,7 +484,7 @@ struct ModelStatusRow: View {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                 }
             case let .failed(e):
-                Label("Download failed: \(e)", systemImage: "xmark.octagon").foregroundStyle(.red)
+                Label(e, systemImage: "xmark.octagon").foregroundStyle(.red)
                 Spacer()
                 Button("Retry") { Task { await models.download() } }
             }

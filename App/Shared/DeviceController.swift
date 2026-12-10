@@ -151,8 +151,9 @@ final class DeviceController {
                 Log.write("已连接录音豆")
                 return
             } catch {
-                state = .failed("\(error)")
-                problem = ConnectionProblem(error)
+                let p = ConnectionProblem(error)
+                state = .failed(p.title)
+                problem = p
                 Log.write("连接失败（\(delay) 秒后重试）：\(error)")
                 #if os(iOS)
                 attempt += 1

@@ -83,7 +83,7 @@ for f in files where !seen.contains(f) {
             row["sentences"] = sents.map { ["start": $0.start, "end": $0.end, "text": $0.text] }
         }
         audio += Double(s.count) / 16000
-    } catch { row["error"] = "\(error)" }
+    } catch { row["error"] = String(describing: error) }
     out.write(try JSONSerialization.data(withJSONObject: row) + Data("\n".utf8))
     n += 1
     if n % 200 == 0 { FileHandle.standardError.write(Data(String(format: "%d/%d 条，%.1f 分钟音频，用时 %.0f 秒\n", n, files.count, audio / 60, Date().timeIntervalSince(t0)).utf8)) }

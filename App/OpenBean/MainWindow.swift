@@ -305,7 +305,7 @@ struct SyncStatus: View {
         case .paused:
             Text("Sync paused for voice typing").font(.caption2).foregroundStyle(.secondary)
         case let .failed(e):
-            Text("Sync failed: \(e)").font(.caption2).foregroundStyle(.red).lineLimit(2)
+            Text(e).font(.caption2).foregroundStyle(.red).lineLimit(2)
         case .idle:
             EmptyView()
         }
@@ -362,7 +362,7 @@ struct SyncToolbarButton: View {
                     .labelStyle(.titleAndIcon)
             }
             .disabled(!device.isReady || device.activity != .idle)
-            .help(String(localized: "Sync failed: \(e)"))
+            .help(e)
         case .idle:
             Button { Task { await library.syncAll() } } label: {
                 if pending > 0 {

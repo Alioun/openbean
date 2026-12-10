@@ -124,7 +124,10 @@ final class Dictation {
                     self?.lastError = nil
                 }
             } catch {
-                DispatchQueue.main.async { self?.lastError = "\(error)" }
+                Log.write("识别器加载失败：\(error)")
+                DispatchQueue.main.async {
+                    self?.lastError = String(localized: "Couldn't load the speech models. Download them again in Settings → General.")
+                }
             }
         }
     }
@@ -245,7 +248,7 @@ final class Dictation {
             let t = try await LiveTranscriber(locale: Locale(identifier: "zh_CN"), engine: .dictation) { Log.write($0) }
             return (t, nil, Date().timeIntervalSince(t0) * 1000)
         } catch {
-            return (nil, "\(error)", Date().timeIntervalSince(t0) * 1000)
+            return (nil, String(describing: error), Date().timeIntervalSince(t0) * 1000)
         }
     }
 
@@ -326,7 +329,7 @@ final class Dictation {
             }
             return true
         } catch {
-            lastError = "\(error)"
+            lastError = String(localized: "Couldn't start listening to the recorder. Try again in a moment.")
             Log.write("开实时流失败 file=\(fileId)：\(error)")
             return false
         }
@@ -489,7 +492,9 @@ final class Dictation {
                 do { try await s.pauseRecording() } catch { pausedByApp = false; throw error }
             }
         } catch {
-            lastError = "\(error)"
+            lastError = phase == .idle
+                ? String(localized: "Couldn't start voice typing. Try again in a moment.")
+                : String(localized: "Couldn't stop voice typing. Try again in a moment.")
             Log.write("语音输入\(phase == .idle ? "开始" : "停止")失败：\(error)")
         }
     }
@@ -568,7 +573,8 @@ final class Dictation {
         glossary = p.glossary
         polisher = p.polisher
         guard let t = p.transcriber else {
-            lastError = "识别器：\(p.transcriberError ?? "?")"
+            Log.write("识别器不可用：\(p.transcriberError ?? "?")")
+            lastError = String(localized: "Speech recognition isn't available right now. Try again in a moment.")
             finishTrace(ok: false)
             return
         }
