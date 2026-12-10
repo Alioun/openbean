@@ -66,6 +66,8 @@ The download is 0.5.0. These are in the source and will be in the next release:
   conversation.
 - **Clean transcripts.** Filler sounds and stutters are removed for reading by fixed rules, on device; the original
   text is kept and one click away.
+- **Your agent writes the diary.** Choose *Your agent (MCP)* for summaries and the diary, and the agent you connect
+  over MCP answers OpenBean's LLM requests. Its `write_heart_diary` prompt syncs, writes and reports a day.
 
 ## iPhone (preview)
 
@@ -95,7 +97,8 @@ then write summaries into OpenBean with `save_summary` and ask OpenBean to sync 
 transcribing need no LLM. Register the server with your agent (Claude Code above, or
 `codex mcp add openbean -- /Applications/OpenBean.app/Contents/Helpers/openbean-mcp` for Codex; T3 Code uses the
 Claude Code and Codex setup) and ask: "summarize my unsummarized recordings". The in-app option stays: a local
-OpenAI-compatible model set in Settings. See [docs/GUIDE.md](docs/GUIDE.md#mcp-tools).
+OpenAI-compatible model set in Settings. To have the agent write the Heart mode diary too, choose *Your agent (MCP)*
+under *Summaries and diary* and run the server's `write_heart_diary` prompt. See [docs/GUIDE.md](docs/GUIDE.md#mcp-tools).
 
 ## Build from source
 

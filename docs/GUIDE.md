@@ -234,10 +234,13 @@ other clients take the same `mcpServers` entry:
 | `day_overview` | `date` (default today) | Every recording of that day with its summary and action items, the conversations of long recordings, and the day's diary first when there is one |
 | `save_summary` | `id`, `title`, `summary`, `key_points`, `action_items`, `model` (default `agent: <client name>`), `replace` (default false) | Writes the recording's summary in the app's format and tells a running OpenBean to load it. Refuses a recording without a transcript, and an existing summary unless `replace` is true |
 | `sync_recorder` | none | Asks a running OpenBean to sync the recorder. Call `list_recordings` later for the new recordings |
+| `write_diary` | `date` (default today) | Asks a running OpenBean to rewrite that day's Heart mode diary, as the button on the day's page does |
+| `next_llm_request` | `wait_seconds` (0 to 120, default 60) | Waits for the oldest request OpenBean is waiting on and returns its id, purpose, system and user messages and the JSON Schema of the reply, or says none are pending |
+| `answer_llm_request` | `id`, `text`, `model` (default `agent: <client name>`) | Hands the reply to OpenBean. Refuses an unknown, expired or answered id, and text that isn't a JSON object when the request wants one |
 
-`save_summary` and `sync_recorder` work only after you turn on *Let agents save summaries and start a sync* in
+`save_summary`, `sync_recorder` and the three diary tools work only after you turn on *Let agents save summaries and start a sync* in
 Settings → For agents (MCP). It is off by default. While it is off, both tools are listed and return an error that
-names the setting. The server never starts OpenBean. When OpenBean is not running, `sync_recorder` does nothing, and
+names the setting. The server never starts OpenBean. When OpenBean is not running, `sync_recorder` and `write_diary` do nothing, and
 a saved summary shows the next time OpenBean starts. OpenBean then treats the summary like its own: an untitled
 recording takes its title, and the Markdown note is written when notes are on.
 
@@ -252,6 +255,21 @@ T3 Code runs Claude Code and Codex, so either registration works there. Then ask
 unsummarized recordings". It finds them with `list_recordings` and `needs_summary`, reads each with `get_transcript`,
 and saves each summary with `save_summary`. Sync and transcription run on this Mac and need no LLM. To summarize
 inside the app instead, set a local OpenAI-compatible model in Settings.
+
+**Let your agent write the Heart mode diary.** In Voice typing → settings, under *Summaries and diary*, choose
+*Your agent (MCP)*. The Clean-up setting keeps using the LLM server. OpenBean then sends every request it would
+send to its LLM to your agent instead: recording summaries, conversation summaries and the diary. Everything else
+stays in the app, such as checking where each diary entry comes from, removing duplicates and writing the day file
+and note. The requests wait in `Library/agent-llm/` until the agent answers them with `next_llm_request` and
+`answer_llm_request`. OpenBean sends requests only while an agent has called one of these tools in the last two
+minutes. Without an agent, it behaves as with an unreachable LLM server: recordings are synced and transcribed, and
+the diary is written once an agent is back. A request that gets no answer within 10 minutes is dropped and retried
+later.
+
+The server's `write_heart_diary` prompt holds the whole procedure, so any MCP client can run it: sync the recorder,
+answer requests while it transcribes, call `write_diary`, answer requests until none are pending, then report the
+diary from `day_overview`. In Claude Code it is the `/mcp__openbean__write_heart_diary` command. A model with a large
+context works best. OpenBean sizes its requests for a 128k-token context.
 
 Each result is text for the model plus `structuredContent`; times carry the UTC offset, and every result names the
 time zone and today's date. A day runs from 4 AM to 4 AM, as on the app's Heart mode page (Settings → "A day

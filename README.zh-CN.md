@@ -54,6 +54,8 @@ OpenBean 常驻菜单栏。左键点豆子图标打开主窗口，右键出菜�
   标出哪些句子是你说的，再围绕这些话写日记：要点标明是谁说的，待办分成你的和别人的。声纹在本机计算、只存在本机，不外发。
 - **日记里的「要点」**：长长的一天里值得记住的事实、数字和想法，每条都能点回原对话。
 - **干净的录音稿**：按固定规则在本机去掉语气词和口吃，方便阅读；原始文字保留，一键切回。
+- **让你的 agent 写日记**：「摘要和日记」选「你的 agent（MCP）」，OpenBean 要问大模型的请求都交给经 MCP 连着的
+  agent 回答。它的 `write_heart_diary` 提示词会同步、写好一天的日记并汇报。
 
 ## iPhone 版（预览）
 
@@ -80,7 +82,8 @@ claude mcp add --transport stdio --scope user openbean -- /Applications/OpenBean
 把摘要写进 OpenBean，用 `sync_recorder` 让 OpenBean 同步。同步和转写本来就不需要大模型。把服务注册给你的 agent
 （Claude Code 用上面的命令；Codex 用 `codex mcp add openbean -- /Applications/OpenBean.app/Contents/Helpers/openbean-mcp`；
 T3 Code 沿用 Claude Code 和 Codex 的配置），然后对它说：「给我还没摘要的录音写摘要」。App 里的做法照旧可用：
-在设置里填一个本机的 OpenAI 兼容模型。详见[使用指南](docs/GUIDE.md#mcp-tools)。
+在设置里填一个本机的 OpenAI 兼容模型。想让 agent 连心力模式的日记也写，就在「摘要和日记」里选「你的 agent（MCP）」，
+再运行服务自带的 `write_heart_diary` 提示词。详见[使用指南](docs/GUIDE.md#mcp-tools)。
 
 ## 从源码编译
 
