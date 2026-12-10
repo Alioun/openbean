@@ -284,7 +284,7 @@ final class NoteService {
         let status = await backend.check()
         guard status == .ok else {
             if manual {
-                fail(id, manual, status == .unauthorized ? String(localized: "The LLM service rejected the API key.")
+                fail(id, manual, status == .unauthorized ? String(localized: "The LLM server rejected the API key. Check it in Settings → AI & agents.")
                                                          : Self.unreachableMessage(backend, status))
             } else {
                 Log.write("跳过摘要 \(id)：服务不可用（\(status)）")
@@ -319,7 +319,7 @@ final class NoteService {
             if manual {
                 fail(id, manual, error is Summarizer.Failure
                      ? String(localized: "The model's reply could not be used. Try again or use a larger model.")
-                     : String(localized: "The LLM service did not answer: \(error.localizedDescription)"))
+                     : String(localized: "The LLM server didn't answer. Check that it's running, then try again."))
             }
         }
     }
@@ -367,8 +367,8 @@ final class NoteService {
     static func noBackendMessage(_ choice: LLMChoice) -> String {
         #if os(macOS)
         choice == .agent
-            ? String(localized: "To let your agent write summaries, allow agent actions in Settings → For agents (MCP).")
-            : String(localized: "The server address in Clean-up is not valid.")
+            ? String(localized: "Agents aren't allowed to write summaries. Allow it in Settings → AI & agents.")
+            : String(localized: "The LLM server address isn't valid. Check it in Settings → AI & agents.")
         #else
         String(localized: "Choose a model for summaries in Settings.")
         #endif
@@ -385,7 +385,7 @@ final class NoteService {
         if backend is OnDeviceLLM, case let .unreachable(why) = status, let a = OnDeviceAvailability(rawValue: why) {
             return OnDeviceText.unavailable(a)
         }
-        return String(localized: "The LLM service is not reachable. Check the model in Settings.")
+        return String(localized: "The model isn't available. Check it in Settings.")
         #endif
     }
 
@@ -429,7 +429,7 @@ final class NoteService {
     /// 写（或重写）这条录音的笔记，规则见类型说明
     @discardableResult
     func writeNote(_ id: UInt32, mode: WriteMode) -> WriteResult {
-        guard let dir = notesFolder else { return .skipped(String(localized: "Choose a notes folder in Settings → Library.")) }
+        guard let dir = notesFolder else { return .skipped(String(localized: "Choose a notes folder in Settings → General.")) }
         guard let library, let r = library.recordings.first(where: { $0.id == id }), !r.isDictation, r.transcribed else {
             return .skipped(String(localized: "Not transcribed yet."))
         }

@@ -117,7 +117,7 @@ struct RecordingList: View {
         case .all: return "Sync downloads recordings from your recorder."
         case .onRecorder: return "No recordings are waiting on the recorder."
         case .untranscribed: return "Every recording on this Mac has a transcript."
-        case .todos: return "Summaries with action items show up here."
+        case .todos: return "Summaries with to-dos show up here."
         }
     }
 
@@ -197,7 +197,7 @@ struct RecordingRow: View {
         } else if !recording.downloaded {
             Image(systemName: "arrow.down.circle").foregroundStyle(.secondary).help("On your recorder")
         } else if recording.isDictation {
-            Image(systemName: "keyboard").foregroundStyle(.secondary).help("Dictation clip")
+            Image(systemName: "keyboard").foregroundStyle(.secondary).help("Voice typing clip")
         }
     }
 }

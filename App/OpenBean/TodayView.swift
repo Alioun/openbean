@@ -334,8 +334,8 @@ struct TodayRecordingBlock: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Open in Library")
-        .accessibilityHint(Text("Open in Library"))
+        .help("Show in Recordings")
+        .accessibilityHint(Text("Show in Recordings"))
     }
 
     /// 跨午夜的录音：「到次日 1:20」

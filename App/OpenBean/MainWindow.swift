@@ -292,7 +292,7 @@ struct SyncStatus: View {
             VStack(alignment: .leading, spacing: 3) {
                 ProgressView(value: f).controlSize(.small)
                 if let left = library.syncSecondsLeft {
-                    Text("Downloading \(done + 1) of \(total) — about \(Self.phrase(left)) left").font(.caption2).foregroundStyle(.secondary)
+                    Text("Downloading \(done + 1) of \(total), about \(Self.phrase(left)) left").font(.caption2).foregroundStyle(.secondary)
                 } else {
                     Text("Downloading \(done + 1) of \(total)…").font(.caption2).foregroundStyle(.secondary)
                 }
@@ -303,7 +303,7 @@ struct SyncStatus: View {
         case .listing:
             HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Checking the recorder…").font(.caption2).foregroundStyle(.secondary) }
         case .paused:
-            Text("Sync paused for dictation").font(.caption2).foregroundStyle(.secondary)
+            Text("Sync paused for voice typing").font(.caption2).foregroundStyle(.secondary)
         case let .failed(e):
             Text("Sync failed: \(e)").font(.caption2).foregroundStyle(.red).lineLimit(2)
         case .idle:
@@ -355,7 +355,7 @@ struct SyncToolbarButton: View {
         case .paused:
             Label("Sync paused", systemImage: "pause.circle")
                 .labelStyle(.titleAndIcon)
-                .help("Sync paused for dictation")
+                .help("Sync paused for voice typing")
         case let .failed(e):
             Button { Task { await library.syncAll() } } label: {
                 Label("Retry sync", systemImage: "exclamationmark.arrow.triangle.2.circlepath")

@@ -1187,7 +1187,7 @@ final class LibraryStore {
         if let sum = notes.summary(id) {
             s += "## Summary\n\n\(sum.summary)\n\n"
             if !sum.keyPoints.isEmpty { s += "## Key points\n\n" + sum.keyPoints.map { "- \($0)\n" }.joined() + "\n" }
-            if !sum.actionItems.isEmpty { s += "## Action items\n\n" + sum.actionItems.map { "- [ ] \($0)\n" }.joined() + "\n" }
+            if !sum.actionItems.isEmpty { s += "## To-dos\n\n" + sum.actionItems.map { "- [ ] \($0)\n" }.joined() + "\n" }
             s += "## Transcript\n\n"
         }
         // 转写跟着「去掉语气词」的设置；干净版里空了的句子不写

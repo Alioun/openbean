@@ -108,7 +108,7 @@ struct DeviceView: View {
             Button("Cancel", role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
         } message: {
-            Text("These files were never downloaded to this Mac. Some may have been continued by later voice typing, so they can be longer than one dictation. This cannot be undone.")
+            Text("These files were never downloaded to this Mac. Later voice typing may have added to some of them. This can't be undone.")
         }
         .alert("Voice-typing files", isPresented: Binding(
             get: { leftoverResult != nil }, set: { if !$0 { leftoverResult = nil } }

@@ -37,7 +37,7 @@ struct SummaryCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if !s.actionItems.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Action items").font(.headline)
+                            Text("To-dos").font(.headline)
                             ForEach(Array(s.actionItems.enumerated()), id: \.offset) { _, t in
                                 TodoRow(text: t, done: Binding(get: { notes.isDone(recording.id, t) },
                                                                set: { notes.setDone(recording.id, t, $0) }))
@@ -78,7 +78,7 @@ struct TodoRow: View {
                     .strikethrough(done)
                     .foregroundStyle(done ? .secondary : .primary)
                     .fixedSize(horizontal: false, vertical: true)
-                if let source { Text(verbatim: "— \(source)").foregroundStyle(.secondary).lineLimit(1) }
+                if let source { Text(verbatim: source).foregroundStyle(.secondary).lineLimit(1) }
             }
         }
         .toggleStyle(.checkbox)
@@ -169,7 +169,7 @@ struct NoteSettingsSections: View {
                 if settings.mode.heartMode {
                     Text("In Heart mode only the diary is written, unless “Also write a note for each recording” is on in Heart mode.")
                 } else {
-                    Text("One Markdown file per recording with the summary and the transcript, for example in an Obsidian vault. Audio stays in the library.")
+                    Text("One Markdown file per recording with the summary and the transcript, for example in an Obsidian vault. Audio stays in OpenBean.")
                 }
             }
             LabeledContent("Notes folder") {

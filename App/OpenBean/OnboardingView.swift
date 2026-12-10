@@ -79,7 +79,7 @@ struct OnboardingView: View {
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 18) {
             header("waveform.circle", "Welcome to OpenBean",
-                   "Use your soundcore Work recorder on this Mac — no vendor app, no cloud.")
+                   "Use your soundcore Work recorder on this Mac, with no vendor app and no cloud.")
             VStack(alignment: .leading, spacing: 8) {
                 Label("Press the recorder's button and speak; the text is typed where your cursor is.", systemImage: "keyboard")
                 Label("Sync recordings to your Mac and get searchable transcripts.", systemImage: "music.note.list")

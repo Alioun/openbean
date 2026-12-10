@@ -95,8 +95,8 @@ struct TodayConversationBlock: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Open in Library")
-        .accessibilityHint(Text("Open in Library"))
+        .help("Show in Recordings")
+        .accessibilityHint(Text("Show in Recordings"))
     }
 }
 

@@ -247,7 +247,7 @@ private struct SummariesSection: View {
         Section {
             Toggle(isOn: $settings.summarizeRecordings) {
                 Text("Summarise recordings after transcription")
-                Text("Title, summary, key points and action items. Skipped while the LLM server or agent chosen below is not available.")
+                Text("Title, summary, key points and to-dos. Skipped while the LLM server or agent chosen below isn't available.")
             }
             Picker(selection: $settings.llmChoiceStored) {
                 Text("LLM server").tag(LLMChoice.service.rawValue)
@@ -403,13 +403,13 @@ private struct GeneralSettings: View {
                     Text("Clean up filler words in transcripts")
                     Text("Hides filler words, stutters and repeats when you read, copy or export a transcript. The original text is kept; switch between Clean and Original above a transcript.")
                 }
-                LabeledContent("Library folder") {
+                LabeledContent("Recordings folder") {
                     Button("Show in Finder") { NSWorkspace.shared.open(AppPaths.library) }
                 }
                 // 和心力模式那一类里的是同一个设置
                 DayStartPicker(settings: settings)
             } header: {
-                Text("Library")
+                Text("Recordings")
             } footer: {
                 Text("The day start is used to group recordings and voice typing by day.")
                     .font(.caption).foregroundStyle(.secondary)
