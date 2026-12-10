@@ -8,8 +8,8 @@ import OpenBeanLibrary
 /// 和 save_summary 一样要用户打开「允许 Agent 写摘要、开始同步」
 extension LibraryTools {
     static let bridgeOff = "Answering OpenBean's LLM requests is turned off. The user can turn it on in OpenBean → Settings → "
-        + "For agents (MCP) → \"Let agents save summaries and start a sync\", and then choose \"Your agent (MCP)\" "
-        + "for summaries and the diary in the Clean-up settings."
+        + "AI & agents: choose \"Your agent (MCP)\" under Summaries and diary, and turn on "
+        + "\"Let agents save summaries and start a sync\"."
 
     /// next_llm_request 最多等多久（秒）
     static let maxWait = 120
@@ -191,7 +191,7 @@ extension LibraryTools {
             5. Call day_overview with date \(date) and give me the diary: the overview, highlights, decisions and to-dos.
 
             If a tool says answering OpenBean's requests is turned off, tell me to turn on "Let agents save summaries and start a sync" \
-            in OpenBean → Settings → For agents (MCP), and to choose "Your agent (MCP)" for summaries and the diary.
+            in OpenBean → Settings → AI & agents, and to choose "Your agent (MCP)" for summaries and the diary there.
             """
         return ["description": .string("Write the Heart mode diary for \(date)"),
                 "messages": [["role": "user", "content": ["type": "text", "text": .string(text)]]]]

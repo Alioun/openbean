@@ -442,6 +442,26 @@
         }
       }
     },
+    "AI & agents": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 和 agent"
+          }
+        }
+      }
+    },
+    "AI & agents settings…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 和 agent 设置…"
+          }
+        }
+      }
+    },
     "API key": {
       "localizations": {
         "zh-Hans": {
@@ -552,12 +572,32 @@
         }
       }
     },
+    "Agents aren't allowed to save summaries yet, so nothing is summarized.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没允许 agent 写摘要，所以现在什么都不会摘要。"
+          }
+        }
+      }
+    },
     "All transcribed recordings have notes": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "已转写的录音都有笔记了"
+          }
+        }
+      }
+    },
+    "Allow agents": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许 agent"
           }
         }
       }
@@ -612,12 +652,12 @@
         }
       }
     },
-    "Any OpenAI-compatible service works: llama.cpp (llama-server), Ollama or LM Studio on this Mac, or cloud services such as DeepSeek, Qwen, Kimi and OpenAI. The API key is kept in your keychain. Summaries and the Heart mode diary use the same service.": {
+    "Any OpenAI-compatible server works: llama.cpp (llama-server), Ollama or LM Studio on this Mac, or cloud services such as DeepSeek, Qwen, Kimi and OpenAI. The API key is kept in your keychain. Clean-up in voice typing always uses this server. Summaries and the diary use it when it's chosen above.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "支持任何 OpenAI 兼容服务：本机的 llama.cpp（llama-server）、Ollama、LM Studio，或 DeepSeek、通义千问、Kimi、OpenAI 等云端服务。API Key 保存在钥匙串里。录音摘要和心力模式的日记也用这个服务。"
+            "value": "支持任何 OpenAI 兼容服务：本机的 llama.cpp（llama-server）、Ollama、LM Studio，或 DeepSeek、通义千问、Kimi、OpenAI 等云端服务。API Key 保存在钥匙串里。语音输入的润色总是用这个服务；上面选了它时，摘要和日记也用它。"
           }
         }
       }
@@ -668,6 +708,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "本机音频转写完就删。"
+          }
+        }
+      }
+    },
+    "Automatic sync and deleting from the device": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动同步、从设备删除"
           }
         }
       }
@@ -782,7 +832,7 @@
         }
       }
     },
-    "Check the LLM service": {
+    "Check the LLM server": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
@@ -812,7 +862,7 @@
         }
       }
     },
-    "Checking the LLM service…": {
+    "Checking the LLM server…": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
@@ -972,12 +1022,12 @@
         }
       }
     },
-    "Clean-up settings…": {
+    "Clean-up uses the LLM server": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "润色设置…"
+            "value": "润色用的是大模型服务"
           }
         }
       }
@@ -2012,6 +2062,16 @@
         }
       }
     },
+    "General": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通用"
+          }
+        }
+      }
+    },
     "Get started": {
       "localizations": {
         "zh-Hans": {
@@ -2038,16 +2098,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "从这里开始"
-          }
-        }
-      }
-    },
-    "Go to Heart mode": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "前往心力模式"
           }
         }
       }
@@ -2108,6 +2158,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "心力豆详情"
+          }
+        }
+      }
+    },
+    "Heart bean settings…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "心力豆设置…"
           }
         }
       }
@@ -2362,12 +2422,22 @@
         }
       }
     },
-    "LLM service connected": {
+    "LLM server connected": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "大模型服务已连通"
+          }
+        }
+      }
+    },
+    "LLM server settings…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大模型服务设置…"
           }
         }
       }
@@ -2378,16 +2448,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "大模型服务连不上"
-          }
-        }
-      }
-    },
-    "LLM service settings…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "大模型服务设置…"
           }
         }
       }
@@ -2588,6 +2648,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "我的声音"
+          }
+        }
+      }
+    },
+    "Needed when Summaries and diary above use your agent. It can then save summaries like the built-in ones, and ask OpenBean to sync the recorder.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上面的「自动摘要与日记」选了 agent 时要打开。打开后 agent 能写摘要，和内置的摘要一样显示，还能让 OpenBean 同步录音豆。"
           }
         }
       }
@@ -3612,6 +3682,16 @@
         }
       }
     },
+    "Recorder settings…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音豆设置…"
+          }
+        }
+      }
+    },
     "Recording": {
       "localizations": {
         "zh-Hans": {
@@ -3642,7 +3722,7 @@
         }
       }
     },
-    "Recordings are still synced and transcribed; the diary and conversation summaries are written once the service is back.": {
+    "Recordings are still synced and transcribed; the diary and conversation summaries are written once the server is back.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
@@ -4012,6 +4092,16 @@
         }
       }
     },
+    "Settings category": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置类别"
+          }
+        }
+      }
+    },
     "Settings…": {
       "localizations": {
         "zh-Hans": {
@@ -4268,16 +4358,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "存储空间"
-          }
-        }
-      }
-    },
-    "Summaries": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "摘要"
           }
         }
       }
@@ -4672,6 +4752,16 @@
         }
       }
     },
+    "Text is sent to %@: each sentence for clean-up, and transcripts when it writes summaries and the diary. Audio and speech recognition stay on this Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字会发送到 %@：润色时是每句话，写摘要和日记时是转写稿。录音和语音识别仍在这台 Mac 上。"
+          }
+        }
+      }
+    },
     "The Heart bean isn't connected": {
       "localizations": {
         "zh-Hans": {
@@ -4682,12 +4772,42 @@
         }
       }
     },
-    "The LLM server above": {
+    "The LLM server is not reachable": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "上面的大模型服务"
+            "value": "大模型服务连不上"
+          }
+        }
+      }
+    },
+    "The LLM server is not reachable. Check Settings → AI & agents.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连不上大模型服务，请检查「设置 → AI 和 agent」。"
+          }
+        }
+      }
+    },
+    "The LLM server isn't reachable, so the diary was skipped. It's written once the server is back.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大模型服务连不上，这次没写日记。服务恢复后会补写。"
+          }
+        }
+      }
+    },
+    "The LLM server rejected the API key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大模型服务拒绝了 API Key"
           }
         }
       }
@@ -4702,52 +4822,12 @@
         }
       }
     },
-    "The LLM service is not reachable": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "大模型服务连不上"
-          }
-        }
-      }
-    },
-    "The LLM service is not reachable. Check Settings → Clean-up.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "连不上大模型服务，请检查「设置 → 润色」。"
-          }
-        }
-      }
-    },
-    "The LLM service isn't reachable, so the diary was skipped. It's written once the service is back.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "大模型服务连不上，这次没写日记。服务恢复后会补写。"
-          }
-        }
-      }
-    },
     "The LLM service isn't reachable; the diary is written once it's back.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "大模型服务连不上，服务恢复后补写日记。"
-          }
-        }
-      }
-    },
-    "The LLM service rejected the API key": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "大模型服务拒绝了 API Key"
           }
         }
       }
@@ -4802,12 +4882,12 @@
         }
       }
     },
-    "The diary and conversation summaries are written by the LLM service set up under Voice typing → Clean-up. Recordings are still synced and transcribed without it.": {
+    "The diary and conversation summaries are written by the LLM server or agent chosen in Settings → AI & agents. Recordings are still synced and transcribed without it.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "日记和段摘要由「语音输入 → 润色」里设置的大模型服务来写。没有它，录音照样同步和转写。"
+            "value": "日记和段摘要由「设置 → AI 和 agent」里选的大模型服务或 agent 来写。没有它，录音照样同步和转写。"
           }
         }
       }
@@ -4858,16 +4938,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "「润色」里的服务器地址无效。"
-          }
-        }
-      }
-    },
-    "The text of each sentence is sent to %@. Audio and speech recognition stay on this Mac.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "每句话的文字会发送到 %@；录音和语音识别仍在这台 Mac 上。"
           }
         }
       }
@@ -5002,12 +5072,12 @@
         }
       }
     },
-    "Title, summary, key points and action items, written by the LLM service set up in Voice typing → Clean-up. Skipped when the service is not running.": {
+    "Title, summary, key points and action items. Skipped while the LLM server or agent chosen below is not available.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "由「语音输入 → 润色」里设置的大模型服务生成标题、摘要、要点和待办事项；服务没开时跳过。"
+            "value": "标题、摘要、要点和待办事项。下面选的大模型服务或 agent 用不了时跳过。"
           }
         }
       }
@@ -5182,16 +5252,6 @@
         }
       }
     },
-    "Transcripts are sent to %@ for summaries.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "生成摘要时转写文字会发送到 %@。"
-          }
-        }
-      }
-    },
     "Transcripts are sent to %@ on your local network. Audio never leaves this iPhone.": {
       "localizations": {
         "zh-Hans": {
@@ -5272,22 +5332,12 @@
         }
       }
     },
-    "Turn on \"Let agents save summaries and start a sync\" under For agents (MCP) first. Until then nothing is summarized.": {
+    "Turn on \"Let agents save summaries and start a sync\" in Settings → AI & agents.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "先在「给 agent 用（MCP）」里打开「允许 agent 写摘要、开始同步」。打开之前不写摘要。"
-          }
-        }
-      }
-    },
-    "Turn on \"Let agents save summaries and start a sync\" under For agents (MCP).": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在「给 agent 用（MCP）」里打开「允许 agent 写摘要、开始同步」。"
+            "value": "在「设置 → AI 和 agent」里打开「允许 agent 写摘要、开始同步」。"
           }
         }
       }
@@ -5582,12 +5632,12 @@
         }
       }
     },
-    "Writes today's diary and to-dos with your LLM service.": {
+    "Writes today's diary and to-dos with your LLM server or your agent.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用你的大模型服务写当天的日记和待办。"
+            "value": "用你的大模型服务或 agent 写当天的日记和待办。"
           }
         }
       }
@@ -5688,16 +5738,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "你的 agent（MCP）"
-          }
-        }
-      }
-    },
-    "Your agent can then act as the LLM: it writes summaries into OpenBean like the built-in summaries, and can ask OpenBean to sync the recorder.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这样你的 agent 就能当大模型用：它把摘要写进 OpenBean，和内置的摘要一样显示，还能让 OpenBean 同步录音豆。"
           }
         }
       }

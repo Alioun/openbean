@@ -15,7 +15,7 @@ public enum AppDelivery: Sendable, Equatable {
 /// 关着时工具照样列出（tools/list 不随设置变，客户端可以缓存），调用时回工具错误，告诉用户去哪里打开
 extension LibraryTools {
     static let actionsOff = "Saving summaries and starting a sync is turned off. The user can turn it on in OpenBean → Settings → "
-        + "For agents (MCP) → \"Let agents save summaries and start a sync\". Reading recordings works either way."
+        + "AI & agents → \"Let agents save summaries and start a sync\". Reading recordings works either way."
 
     func actionDefinitions(_ tool: (String, String, String, [String: JSON], [String], JSON) -> JSON) -> [JSON] {
         let strings: JSON = ["type": "array", "items": ["type": "string"]]

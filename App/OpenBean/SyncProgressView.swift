@@ -11,7 +11,7 @@ import SwiftUI
 
 struct HeartSyncStrip: View {
     let progress: SyncProgress
-    /// 「大模型服务设置…」
+    /// 「大模型服务设置…」：设置页「AI 和 agent」里的大模型服务
     var openLLMSettings: () -> Void = {}
 
     var body: some View {
@@ -71,10 +71,10 @@ struct HeartSyncStrip: View {
         if diary.note == .llmUnreachable {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
-                Text("The LLM service isn't reachable, so the diary was skipped. It's written once the service is back.")
+                Text("The LLM server isn't reachable, so the diary was skipped. It's written once the server is back.")
                     .font(.callout).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
-                Button("LLM service settings…", action: openLLMSettings).buttonStyle(.link).font(.callout)
+                Button("LLM server settings…", action: openLLMSettings).buttonStyle(.link).font(.callout)
             }
         }
         if let line = SyncRunText.cleanUpSummary(run) {

@@ -30,7 +30,7 @@ enum MCPHelper {
     }
 }
 
-/// 设置窗口「Agent」页：给 agent 用的说明、服务路径、拷贝配置和 Claude Code 命令：说明、服务路径、拷贝配置和 Claude Code 命令
+/// 设置页「AI 和 agent」里的「给 agent 用（MCP）」：说明、服务路径、拷贝配置和 Claude Code 命令
 struct AgentSettingsSection: View {
     @Bindable var settings: Settings
     @State private var copied: String?
@@ -40,7 +40,7 @@ struct AgentSettingsSection: View {
             Text("Let your own AI agent (Claude Code, Claude Desktop, Cursor…) read your recordings: list them by date, read summaries and transcripts, and search what was said.")
             Toggle(isOn: $settings.agentActions) {
                 Text("Let agents save summaries and start a sync")
-                Text("Your agent can then act as the LLM: it writes summaries into OpenBean like the built-in summaries, and can ask OpenBean to sync the recorder.")
+                Text("Needed when Summaries and diary above use your agent. It can then save summaries like the built-in ones, and ask OpenBean to sync the recorder.")
             }
             if MCPHelper.isInstalled {
                 LabeledContent("Server") {

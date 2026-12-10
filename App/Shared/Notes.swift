@@ -380,7 +380,7 @@ final class NoteService {
         if backend is AgentBridge {
             return String(localized: "No agent is connected. Ask your agent to serve OpenBean's requests, for example with the write_heart_diary prompt.")
         }
-        return String(localized: "The LLM service is not reachable. Check Settings → Clean-up.")
+        return String(localized: "The LLM server is not reachable. Check Settings → AI & agents.")
         #else
         if backend is OnDeviceLLM, case let .unreachable(why) = status, let a = OnDeviceAvailability(rawValue: why) {
             return OnDeviceText.unavailable(a)

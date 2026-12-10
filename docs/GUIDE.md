@@ -29,15 +29,15 @@ Run any OpenAI-compatible server, for example llama.cpp:
 llama-server -hf unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF:Q4_K_M --port 8092 -c 4096 -ngl 99
 ```
 
-Then turn on *Clean up with an LLM* in Voice typing → settings → Clean-up. The address and model name are in Voice typing → settings → Clean-up (Ollama and
-LM Studio work too). Smaller models such as Qwen3-4B are faster to download but worse at fixing homophones.
+Then enter its address and model name in Settings → AI & agents → *LLM server* (Ollama and LM Studio work too), and
+turn on *Clean up each sentence with an LLM* in Settings → Voice typing → *Clean-up*. Smaller models such as Qwen3-4B are faster to download but worse at fixing homophones.
 
 A cloud service works the same way: put its base URL (with or without `/v1`, e.g. `https://api.deepseek.com`), its
-model name (e.g. `deepseek-chat`) and an API key in Voice typing → settings → Clean-up. The key is kept in your keychain. The text of
+model name (e.g. `deepseek-chat`) and an API key in Settings → AI & agents → *LLM server*. The key is kept in your keychain. The text of
 each sentence is then sent to that service; audio and speech recognition still stay on your Mac.
 
-The same service writes recording summaries when *Summarise recordings after transcription* is on (Settings →
-Library). Summaries send the whole transcript in chunks sized to the server's context length when OpenBean can read it
+The same server writes recording summaries when *Summarise recordings after transcription* is on and *LLM server* is
+chosen under *Summaries and diary* (Settings → AI & agents). Summaries send the whole transcript in chunks sized to the server's context length when OpenBean can read it
 (llama.cpp's `/props`, or the context length in the server's model list), leaving room for the prompt and the reply,
 and in chunks of about 1,800 tokens otherwise; requests have a longer timeout (5 minutes for a local server) and run
 in the background. A 4k context (`-c 4096`) is enough; with 8k (`-c 8192`) long recordings need about half as many
@@ -46,7 +46,7 @@ transcript text leaves your Mac.
 
 ## Personal word list
 
-Settings → *Edit personal word list…* opens `~/Library/Application Support/openbean/glossary.txt`.
+Settings → Voice typing → *Edit personal word list…* opens `~/Library/Application Support/openbean/glossary.txt`.
 One term per line (names, product names, jargon). Every finalised sentence — voice typing and library transcripts —
 is corrected against it without an LLM: Chinese characters that sound the same as a term (toneless pinyin, common
 polyphones) are replaced, and English terms get their exact casing and spacing back (`open bean` → `OpenBean`). The
@@ -83,14 +83,14 @@ and the punctuation left behind is tidied. It is plain rules on this device, no 
 reorders, and keeps anything it is unsure of — reduplicated words (看看, 刚刚, 谢谢, 认认真真), a repeat that spans two
 words (中国国家, 现在在哪), numbers, laughter, and "一个一个" or "研究研究". A sentence that is nothing but fillers is
 hidden. Switch between *Clean* and *Original* above a transcript, or turn off *Clean up filler words in transcripts*
-in Settings (Library on the Mac, Transcripts on the iPhone). Copy, Markdown export and notes follow the same setting;
+in Settings (General → Library on the Mac, Transcripts on the iPhone). Copy, Markdown export and notes follow the same setting;
 search finds a sentence by either text. The original is what is stored in `transcript.json` and what summaries, the
 diary, conversations, Recognise my voice, the word list and the MCP tools use.
 
 ## Summaries and notes
 
-- *Summarise recordings after transcription* — after a recording is transcribed, the LLM service from Clean-up
-  writes a title (used when you haven't named the recording), a 2–4 sentence summary, key points and action items, in
+- *Summarise recordings after transcription* — after a recording is transcribed, the LLM server, or your agent
+  when Settings → AI & agents says so, writes a title (used when you haven't named the recording), a 2–4 sentence summary, key points and action items, in
   the language of the recording. If the service isn't running it is skipped quietly (see the log). Long recordings
   are summarised in parts sized to the server's context (4k when it can't be read), then merged. Voice typing clips are never summarised. *Summarise* /
   *Summarise again* in a recording's toolbar does it by hand.
@@ -144,7 +144,7 @@ kept and it is tried again later. Data: `<library>/<recording id>/segments.json`
 
 ## Recognise my voice
 
-Off by default; turn it on in Heart mode settings. OpenBean then marks the sentences in a transcript that you, the
+Off by default; turn it on in Settings → Heart mode. OpenBean then marks the sentences in a transcript that you, the
 wearer, said (a small dot before the sentence). Nothing is recorded or uploaded for it: the first time it downloads
 a 28 MB voice model (3D-Speaker CAM++, Apache-2.0), and everything after that runs on this Mac or iPhone.
 
@@ -198,9 +198,9 @@ summarised by an older version of this feature).
 
 **Voice typing history:** what you dictate is kept only on this Mac, in
 `~/Library/Application Support/openbean/dictation.json`, for the *Voice typing* page and the voice typing line on the Heart mode page.
-Turn it off in Settings (*Keep voice typing history on this Mac*) or clear it on the *Voice typing* page.
+Turn it off in Settings → Voice typing (*Keep voice typing history on this Mac*) or clear it on the *Voice typing* page.
 
-**Logs:** Settings → *Open log*, or `~/Library/Application Support/openbean/openbean.log` — every finalised sentence,
+**Logs:** Settings → General → *Open log*, or `~/Library/Application Support/openbean/openbean.log` — every finalised sentence,
 clean-up result and timing, plus connection events.
 
 **Battery log:** the log also records the recorder's battery (`battery event=…` lines: connect / disconnect, every 10%
@@ -239,7 +239,7 @@ other clients take the same `mcpServers` entry:
 | `answer_llm_request` | `id`, `text`, `model` (default `agent: <client name>`) | Hands the reply to OpenBean. Refuses an unknown, expired or answered id, and text that isn't a JSON object when the request wants one |
 
 `save_summary`, `sync_recorder` and the three diary tools work only after you turn on *Let agents save summaries and start a sync* in
-Settings → For agents (MCP). It is off by default. While it is off, both tools are listed and return an error that
+Settings → AI & agents → *For agents (MCP)*. It is off by default. While it is off, both tools are listed and return an error that
 names the setting. The server never starts OpenBean. When OpenBean is not running, `sync_recorder` and `write_diary` do nothing, and
 a saved summary shows the next time OpenBean starts. OpenBean then treats the summary like its own: an untitled
 recording takes its title, and the Markdown note is written when notes are on.
@@ -254,10 +254,10 @@ codex mcp add openbean -- /Applications/OpenBean.app/Contents/Helpers/openbean-m
 T3 Code runs Claude Code and Codex, so either registration works there. Then ask the agent: "summarize my
 unsummarized recordings". It finds them with `list_recordings` and `needs_summary`, reads each with `get_transcript`,
 and saves each summary with `save_summary`. Sync and transcription run on this Mac and need no LLM. To summarize
-inside the app instead, set a local OpenAI-compatible model in Settings.
+inside the app instead, set a local OpenAI-compatible model in Settings → AI & agents.
 
-**Let your agent write the Heart mode diary.** In Voice typing → settings, under *Summaries and diary*, choose
-*Your agent (MCP)*. The Clean-up setting keeps using the LLM server. OpenBean then sends every request it would
+**Let your agent write the Heart mode diary.** In Settings → AI & agents, under *Summaries and diary*, choose
+*Your agent (MCP)*. Clean-up in voice typing keeps using the LLM server. OpenBean then sends every request it would
 send to its LLM to your agent instead: recording summaries, conversation summaries and the diary. Everything else
 stays in the app, such as checking where each diary entry comes from, removing duplicates and writing the day file
 and note. The requests wait in `Library/agent-llm/` until the agent answers them with `next_llm_request` and
@@ -272,7 +272,7 @@ diary from `day_overview`. In Claude Code it is the `/mcp__openbean__write_heart
 context works best. OpenBean sizes its requests for a 128k-token context.
 
 Each result is text for the model plus `structuredContent`; times carry the UTC offset, and every result names the
-time zone and today's date. A day runs from 4 AM to 4 AM, as on the app's Heart mode page (Settings → "A day
+time zone and today's date. A day runs from 4 AM to 4 AM, as on the app's Heart mode page (Settings → General → "A day
 starts at"; or set `OPENBEAN_DAY_START_HOUR`), so a recording made at 1:30 AM belongs to the day before. Recordings still only on the recorder are listed but have no transcript; voice typing
 clips are left out.
 

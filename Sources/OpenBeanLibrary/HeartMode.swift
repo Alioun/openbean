@@ -56,7 +56,7 @@ public enum ModeKeys {
     public static let heartDeleteFromRecorder = "heartDeleteFromRecorder"
     public static let heartAudioRetention = "heartAudioRetention"
     public static let heartAgentTranscripts = "heartAgentTranscripts"
-    /// 允许 Agent（MCP）写摘要、让 App 同步（设置 → For agents，默认关；不随模式变，所以不在 ModeDefaults 里）
+    /// 允许 Agent（MCP）写摘要、让 App 同步（设置 → AI 和 agent，默认关；不随模式变，所以不在 ModeDefaults 里）
     public static let agentActions = "agentActions"
 }
 

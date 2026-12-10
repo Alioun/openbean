@@ -95,7 +95,7 @@ struct HeartIntroView: View {
             VStack(alignment: .leading, spacing: 9) {
                 Label("Syncs over Bluetooth by itself when the Heart bean is back in its case.", systemImage: "arrow.triangle.2.circlepath")
                 Label("Transcribes on this Mac and splits the day into conversations.", systemImage: "text.bubble")
-                Label("Writes today's diary and to-dos with your LLM service.", systemImage: "book.closed")
+                Label("Writes today's diary and to-dos with your LLM server or your agent.", systemImage: "book.closed")
                 Label("Clears synced recordings off the Heart bean so it has room for tomorrow.", systemImage: "trash")
             }
             .labelStyle(IntroIconLabel())
@@ -112,8 +112,8 @@ struct HeartIntroView: View {
 
     private var service: some View {
         VStack(alignment: .leading, spacing: 18) {
-            header("sparkles", "Check the LLM service",
-                   "The diary and conversation summaries are written by the LLM service set up under Voice typing → Clean-up. Recordings are still synced and transcribed without it.")
+            header("sparkles", "Check the LLM server",
+                   "The diary and conversation summaries are written by the LLM server or agent chosen in Settings → AI & agents. Recordings are still synced and transcribed without it.")
             LLMServiceStatusRow(settings: model.settings) { model.openSettings(SettingsRoute(.ai)) }
                 .padding(12)
                 .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.5)))

@@ -41,10 +41,11 @@ OpenBean lives in the menu bar. Click the bean to open the main window; right-cl
   for 7 days by default; both are your choice, and transcripts are always kept.
 - **Recordings** — the list and the selected recording side by side: play, click a sentence to jump there, search,
   summarise, export.
-- **Voice typing** — everything you dictated, plus its settings: shortcut (default ⌥ Space), pauses, clean-up and the
-  personal word list.
-- **Recorder** — battery, storage, firmware, sync options, and *Start recording* for meetings and notes.
-- **Settings** — library folder, notes, agents (MCP), speech models, updates.
+- **Voice typing** — everything you dictated. Its gear opens its settings: shortcut (default ⌥ Space), pauses,
+  clean-up and the personal word list.
+- **Recorder** — battery, storage, firmware, and *Start recording* for meetings and notes.
+- **Settings** — every setting, in five groups: General (library, notes, speech models, updates), Recorder (sync and
+  deleting from the device), Heart mode, Voice typing, and AI & agents (summaries, the LLM server, MCP).
 
 Speech recognition always runs on your Mac (Apple on-device dictation for the live preview, SenseVoice-Small for the
 final text). Summaries, the diary and voice-typing clean-up are optional and use an OpenAI-compatible LLM service you
@@ -58,7 +59,7 @@ Details — notes and templates, the word list, the diary, automation links, the
 
 The download is 0.5.0. These are in the source and will be in the next release:
 
-- **The diary is about you.** Turn on *Recognise my voice* (Heart mode settings, off by default) and OpenBean
+- **The diary is about you.** Turn on *Recognise my voice* (Settings → Heart mode, off by default) and OpenBean
   learns your voice from two days of recordings, marks the sentences you said, and writes the diary around them:
   highlights say who said them, and to-dos are split into yours and other people's. The voiceprint is computed and
   kept on your device and never leaves it.
@@ -83,7 +84,7 @@ release the connection.
 
 ## For agents (MCP)
 
-`openbean-mcp` ships inside the app. *Settings → For agents (MCP)* shows its path and a ready-to-copy configuration:
+`openbean-mcp` ships inside the app. *Settings → AI & agents → For agents (MCP)* shows its path and a ready-to-copy configuration:
 
 ```bash
 claude mcp add --transport stdio --scope user openbean -- /Applications/OpenBean.app/Contents/Helpers/openbean-mcp

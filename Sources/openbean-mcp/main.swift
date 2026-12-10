@@ -87,7 +87,7 @@ func heartTranscriptsAllowed() -> Bool {
     return ModeDefaults(defaults: d).heartAgentTranscripts
 }
 
-/// 「允许 Agent 写摘要、开始同步」（App 设置 → For agents，默认关）。和上面一样每次调用时读；环境变量 OPENBEAN_AGENT_ACTIONS=1/0 优先
+/// 「允许 Agent 写摘要、开始同步」（App 设置 → AI 和 agent，默认关）。和上面一样每次调用时读；环境变量 OPENBEAN_AGENT_ACTIONS=1/0 优先
 func agentActionsAllowed() -> Bool {
     if let v = ProcessInfo.processInfo.environment["OPENBEAN_AGENT_ACTIONS"] { return v == "1" || v.lowercased() == "true" }
     guard let d = appDefaults else { return false }
