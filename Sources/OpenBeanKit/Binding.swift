@@ -32,16 +32,21 @@ public struct BindingCredentials: Equatable, Sendable {
         guard let d = try? Data(contentsOf: url),
               let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
               let acc = j["accountId"] as? String, !acc.isEmpty, acc.utf8.count <= 250,
-              let hex = j["bindingKeyHex"] as? String, hex.utf8.count == 64 else { return nil }
-        var key: [UInt8] = []
-        var i = hex.startIndex
-        while i < hex.endIndex {
-            let n = hex.index(i, offsetBy: 2)
-            guard let b = UInt8(hex[i..<n], radix: 16) else { return nil }
-            key.append(b)
-            i = n
-        }
+              let hex = j["bindingKeyHex"] as? String else { return nil }
+        // 按 UTF-8 字节解析：非 ASCII 字符会让字符数和字节数对不上，按字符走两步会越界崩溃
+        let digits = Array(hex.utf8).map(Self.nibble)
+        guard digits.count == 64, digits.allSatisfy({ $0 != nil }) else { return nil }
+        let key = stride(from: 0, to: 64, by: 2).map { digits[$0]! << 4 | digits[$0 + 1]! }
         return BindingCredentials(accountId: acc, key: key)
+    }
+
+    private static func nibble(_ c: UInt8) -> UInt8? {
+        switch c {
+        case UInt8(ascii: "0")...UInt8(ascii: "9"): return c - UInt8(ascii: "0")
+        case UInt8(ascii: "a")...UInt8(ascii: "f"): return c - UInt8(ascii: "a") + 10
+        case UInt8(ascii: "A")...UInt8(ascii: "F"): return c - UInt8(ascii: "A") + 10
+        default: return nil
+        }
     }
 
     /// Writes the file readable by the owner only. Refuses to replace an existing key: the old one is what the

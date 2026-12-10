@@ -117,11 +117,13 @@ public final class D3200Session {
             var p = try await link.request(Cmd.listFiles(page: page, withEndTime: !listWith1A), label: "文件列表第 \(page + 1) 页") {
                 Rx.isTransport($0) && $0.id == Rx.fileList
             }
+            try refuseIfFF(Array(p.payload))
             if !listWith1A, p.payload.count < 2 {
                 listWith1A = true
                 p = try await link.request(Cmd.listFiles(page: page, withEndTime: false), label: "文件列表第 \(page + 1) 页") {
                     Rx.isTransport($0) && $0.id == Rx.fileList
                 }
+                try refuseIfFF(Array(p.payload))
             }
             let list = FileListPage(payload: Array(p.payload), withEndTime: p.type == 0x1B)
             list.files.forEach { all[$0.id] = $0 }
@@ -129,6 +131,13 @@ public final class D3200Session {
             try await Task.sleep(nanoseconds: 50_000_000)
         }
         return all.values.sorted { $0.id > $1.id }
+    }
+
+    /// 没认证（或密钥不对）时固件 03.5x / 03.6x 只回一个 FF。当成空列表的话，App 会把还没下载的录音从库里删掉，所以要报错。
+    private func refuseIfFF(_ payload: [UInt8]) throws {
+        guard payload == [0xFF] else { return }
+        let auth = authResult.map { "认证结果 \($0)" } ?? "没有认证（缺 d3200-auth.json）"
+        throw LinkError.missing("录音豆拒绝了文件列表（只回 FF，\(auth)）：固件 03.5x / 03.6x 要先绑定，见 docs/PROTOCOL.md §8a")
     }
 
     func installTransfer(_ st: TransferState) { install(st) }

@@ -305,8 +305,9 @@ do {
         }
 
     case "bind":
-        guard BindingCredentials.load() == nil else {
-            throw LinkError.missing("空位：\(BindingCredentials.defaultURL.path) 已经有一把密钥，不覆盖")
+        // 看文件在不在，不看能不能读：坏文件也会让 save() 拒绝写入，那时录音豆已经绑定，新密钥就丢了
+        guard !FileManager.default.fileExists(atPath: BindingCredentials.defaultURL.path) else {
+            throw LinkError.missing("空位：\(BindingCredentials.defaultURL.path) 已经存在，不覆盖。文件坏了就先挪走它再绑定")
         }
         try await connectDevice()
         if let info = try await session().deviceInfo() { say("\n" + info.description + "\n") }
