@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import OpenBeanKit
+import OpenBeanLibrary
 import SwiftUI
 
 struct DeviceView: View {
@@ -13,7 +14,6 @@ struct DeviceView: View {
     private var heart: Bool { settings.mode.callsDeviceHeartBean }
 
     var body: some View {
-        ScrollViewReader { proxy in
         Form {
             Section {
                 HStack(spacing: 14) {
@@ -95,8 +95,14 @@ struct DeviceView: View {
                 }
             }
 
-            // 同步、清理的设置（原来在设置窗口的「录音库」「语音输入」里）
-            RecorderSettingsSections(settings: settings)
+            // 同步、清理的设置在设置页的这一类里
+            Section {
+                LabeledContent("Automatic sync and deleting from the device") {
+                    Button(DeviceWord.pick(heart, "Heart bean settings…", "Recorder settings…")) {
+                        AppModel.shared.nav.open(SettingsRoute(.recorder))
+                    }
+                }
+            }
 
             Section {
                 // 没连上时「忘记」不该是页面上最显眼的按钮（它解决不了连接问题），收成说明下面的一个链接
@@ -120,8 +126,6 @@ struct DeviceView: View {
             }
         }
         .formStyle(.grouped)
-        .modifier(ScrollToSettingsAnchor(nav: AppModel.shared.nav, proxy: proxy))
-        }
         // 打开这页时读一次设备信息（和「刷新」一样），录音按钮按真实的录音状态显示
         .task { await device.refreshInfo() }
         .confirmationDialog(DeviceWord.pick(heart, "Forget this Heart bean?", "Forget this recorder?"), isPresented: $confirmForget) {

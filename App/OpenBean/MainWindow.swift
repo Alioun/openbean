@@ -36,8 +36,6 @@ enum MainSection: String, CaseIterable, Identifiable, Hashable {
         case .settings: return "gearshape"
         }
     }
-    /// 有自己设置的模块页：工具栏右上角一个齿轮，在页面内容和这个模块的设置之间切换
-    var hasModuleSettings: Bool { self == .heart || self == .dictation }
 }
 
 @MainActor @Observable
@@ -45,8 +43,8 @@ final class Navigator {
     var section: MainSection = .heart
     /// 心力模式页看的是哪一天（那个日历日的 0 点）；nil = 今天（跟着时间走，过了凌晨 4 点自动换天）
     var day: Date?
-    /// 哪些模块页这会儿显示的是设置（心力模式、语音输入）
-    var showingSettings: Set<MainSection> = []
+    /// 设置页这会儿显示哪一类（离开设置页再回来还是这一类）
+    var settingsCategory: SettingsCategory = .general
     /// 设置要翻到的那一组（链接、别处的「…设置」按钮指定）；页面滚过去后清掉
     var settingsAnchor: SettingsAnchor?
     /// 刚从别处跳过来的录音：那一行亮一下，提示「你在这」
@@ -55,38 +53,14 @@ final class Navigator {
     /// 回到首页：两种模式都落在心力模式页（开着是今天，关着是介绍心力模式的空状态；ModeDefaults.landing）
     func goHome(_ mode: ModeDefaults) {
         section = mode.landing == .today ? .heart : .library
-        showingSettings.remove(.heart)
         day = nil
     }
 
-    /// 打开某处的设置（openbean://settings/<名字>、⌘,、菜单「设置…」、页面里的「…设置」按钮）
+    /// 打开设置页的某一类、某一组（openbean://settings/<名字>、模块页的齿轮、页面里的「…设置」按钮）
     func open(_ route: SettingsRoute) {
-        switch route.category {
-        case .heart:
-            section = .heart
-            showingSettings.insert(.heart)
-        case .voiceTyping:
-            section = .dictation
-            showingSettings.insert(.dictation)
-        case .recorder:
-            section = .recorder
-        case .general:
-            section = .settings
-        case .ai:
-            if route.anchor == .agents {
-                section = .settings
-            } else {
-                section = .dictation
-                showingSettings.insert(.dictation)
-            }
-        }
+        section = .settings
+        settingsCategory = route.category
         settingsAnchor = route.anchor
-    }
-
-    func showsSettings(_ s: MainSection) -> Bool { showingSettings.contains(s) }
-
-    func toggleSettings(_ s: MainSection) {
-        if showingSettings.contains(s) { showingSettings.remove(s) } else { showingSettings.insert(s) }
     }
 
     func show(recording id: UInt32, in library: LibraryStore) {
@@ -142,18 +116,18 @@ struct MainView: View {
         case .recorder:
             DeviceView(device: model.device, dictation: model.dictation, library: model.library, settings: model.settings)
                 .navigationTitle(DeviceWord.title(heart: model.settings.mode.callsDeviceHeartBean))
-        case .settings: GeneralSettingsPage(model: model)
+        case .settings: SettingsPage(model: model)
         }
     }
 
-    /// ⌘1–⌘4 切页面，⌘, 去设置页，⌃⌘S 收起/展开侧栏（菜单栏 App 没有菜单，用隐藏按钮接快捷键）
+    /// ⌘1–⌘4 切页面，⌘, 去设置页（停在上次看的那一类），⌃⌘S 收起/展开侧栏（菜单栏 App 没有菜单，用隐藏按钮接快捷键）
     private var shortcuts: some View {
         ZStack {
             ForEach(Array(MainSection.pages.enumerated()), id: \.offset) { i, s in
                 Button("") { model.nav.section = s }
                     .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
             }
-            Button("") { model.nav.open(SettingsRoute(.general)) }
+            Button("") { model.nav.section = .settings }
                 .keyboardShortcut(",", modifiers: .command)
             Button("") {
                 withAnimation { columns = columns == .detailOnly ? .all : .detailOnly }
@@ -225,7 +199,7 @@ struct NavSidebar: View {
     }
 }
 
-/// 侧栏底部的「设置」：通用设置（各模块自己的设置在各自的页面里）。
+/// 侧栏底部的「设置」：所有设置都在这一页。
 /// 不放进上面的列表：它和模块不是一类，固定在底部、设备状态的上面，样子仿照侧栏的一行
 struct SettingsSidebarRow: View {
     let selected: Bool

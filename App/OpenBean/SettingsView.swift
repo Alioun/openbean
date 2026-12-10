@@ -5,36 +5,108 @@ import OpenBeanVoice
 import Carbon.HIToolbox
 import SwiftUI
 
-// 设置不再是独立窗口：各模块的设置在各自的页面里（心力模式页 HeartSettings、语音输入页 VoiceTypingSettings、
-// 录音豆页 RecorderSettingsSections），侧栏底部的「设置」页（GeneralSettingsPage）只放通用的几组。
-// 老链接 openbean://settings/<名字> 由 SettingsRoute 换到新位置。
+// 所有设置都在侧栏底部的「设置」页（SettingsPage）：工具栏上的分段选择分成通用、录音豆、心力模式、语音输入、
+// AI 和 agent 五类，一类一个表单。模块页右上角的齿轮打开这里对应的一类。
+// 位置（哪一类、翻到哪一组）由 SettingsRoute 描述，老链接 openbean://settings/<名字> 也换成它。
 
-// MARK: - 语音输入页的设置
+// MARK: - 设置页
+
+struct SettingsPage: View {
+    let model: AppModel
+
+    var body: some View {
+        @Bindable var nav = model.nav
+        let settings = model.settings
+        Group {
+            switch nav.settingsCategory {
+            case .general: GeneralSettings(model: model)
+            case .recorder: SettingsForm(nav: nav) { RecorderSettingsSections(settings: settings, nav: nav) }
+            case .heart: HeartSettings(settings: settings, notes: model.library.notes, nav: nav)
+            case .voiceTyping: VoiceTypingSettings(settings: settings, nav: nav)
+            case .ai: AISettings(settings: settings, nav: nav)
+            }
+        }
+        .navigationTitle("Settings")
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Settings category", selection: $nav.settingsCategory) {
+                    ForEach(SettingsCategory.allCases, id: \.self) { c in
+                        Text(c.title(heart: settings.mode.callsDeviceHeartBean)).tag(c)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
+        }
+    }
+}
+
+extension SettingsCategory {
+    /// 工具栏上的名字。录音豆那一类随模式改叫法，和侧栏一样
+    func title(heart: Bool) -> LocalizedStringKey {
+        switch self {
+        case .general: return "General"
+        case .recorder: return DeviceWord.title(heart: heart)
+        case .heart: return "Heart mode"
+        case .voiceTyping: return "Voice typing"
+        case .ai: return "AI & agents"
+        }
+    }
+}
+
+/// 设置页的一类：一个表单。导航指定了其中一组就滚过去
+struct SettingsForm<Content: View>: View {
+    let nav: Navigator
+    let content: Content
+
+    init(nav: Navigator, @ViewBuilder content: () -> Content) {
+        self.nav = nav
+        self.content = content()
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            Form { content }
+                .formStyle(.grouped)
+                .modifier(ScrollToSettingsAnchor(nav: nav, proxy: proxy))
+        }
+    }
+}
+
+// MARK: - 语音输入
 
 struct VoiceTypingSettings: View {
     @Bindable var settings: Settings
     let nav: Navigator
 
     var body: some View {
-        ScrollViewReader { proxy in
-            Form {
-                VoiceSettingsSections(settings: settings)
-                CleanUpSettingsSections(settings: settings)
-                Section {
-                    Button("Edit personal word list…") {
-                        _ = AppPaths.readGlossary()
-                        NSWorkspace.shared.open(AppPaths.glossary)
-                    }
-                    .buttonStyle(.link)
-                } header: {
-                    Text("Personal word list")
-                } footer: {
-                    Text("One term per line: names, product names, jargon. OpenBean fixes same-sounding names and spelling to these without an LLM, in voice typing and in library transcripts (where only terms of three or more characters are fixed by sound); clean-up prefers them too. For a word it keeps mishearing, add what it hears after an equals sign: Claude Code = cloud code, 克劳德 code")
-                        .font(.caption).foregroundStyle(.secondary)
+        SettingsForm(nav: nav) {
+            VoiceSettingsSections(settings: settings)
+            Section {
+                Toggle(isOn: $settings.polishEnabled) {
+                    Text("Clean up each sentence with an LLM")
+                    Text("Removes filler words, fixes likely homophones using your word list and keeps your wording.")
                 }
+                LabeledContent("Clean-up uses the LLM server") {
+                    Button("LLM server settings…") { nav.open(SettingsRoute(.llmServer)) }
+                }
+            } header: {
+                Text("Clean-up")
             }
-            .formStyle(.grouped)
-            .modifier(ScrollToSettingsAnchor(nav: nav, proxy: proxy))
+            .id(SettingsAnchor.cleanUp)
+            Section {
+                Button("Edit personal word list…") {
+                    _ = AppPaths.readGlossary()
+                    NSWorkspace.shared.open(AppPaths.glossary)
+                }
+                .buttonStyle(.link)
+            } header: {
+                Text("Personal word list")
+            } footer: {
+                Text("One term per line: names, product names, jargon. OpenBean fixes same-sounding names and spelling to these without an LLM, in voice typing and in library transcripts (where only terms of three or more characters are fixed by sound); clean-up prefers them too. For a word it keeps mishearing, add what it hears after an equals sign: Claude Code = cloud code, 克劳德 code")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 }
@@ -149,9 +221,66 @@ struct SliderRow: View {
     }
 }
 
-// MARK: - 润色（语音输入页；心力模式的日记和段摘要也用这里设的大模型服务）
+// MARK: - AI 和 agent：摘要和日记用哪个大模型、大模型服务、给 agent 用（MCP）
 
-private struct CleanUpSettingsSections: View {
+struct AISettings: View {
+    @Bindable var settings: Settings
+    let nav: Navigator
+
+    var body: some View {
+        SettingsForm(nav: nav) {
+            SummariesSection(settings: settings)
+                .id(SettingsAnchor.summaries)
+            LLMServerSection(settings: settings)
+                .id(SettingsAnchor.llmServer)
+            AgentSettingsSection(settings: settings)
+                .id(SettingsAnchor.agents)
+        }
+    }
+}
+
+/// 摘要、段摘要和日记用哪个大模型：大模型服务，或者用户自己的 agent（经 openbean-mcp 回请求）。润色总是用大模型服务
+private struct SummariesSection: View {
+    @Bindable var settings: Settings
+
+    var body: some View {
+        Section {
+            Toggle(isOn: $settings.summarizeRecordings) {
+                Text("Summarise recordings after transcription")
+                Text("Title, summary, key points and action items. Skipped while the LLM server or agent chosen below is not available.")
+            }
+            Picker(selection: $settings.llmChoiceStored) {
+                Text("LLM server").tag(LLMChoice.service.rawValue)
+                Text("Your agent (MCP)").tag(LLMChoice.agent.rawValue)
+            } label: {
+                Text("Write summaries and the diary with")
+                Text("Clean-up always uses the LLM server.")
+            }
+            if settings.llmChoice == .agent && !settings.agentActions {
+                // 选了 agent 却没允许它写摘要：就地打开，不让人去别处找那个开关
+                LabeledContent {
+                    Button("Allow agents") { settings.agentActions = true }
+                } label: {
+                    Label("Agents aren't allowed to save summaries yet, so nothing is summarized.",
+                          systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                }
+            } else {
+                if settings.llmChoice == .agent {
+                    Text("Your agent writes them while it serves OpenBean's requests through the openbean MCP server, for example with its write_heart_diary prompt. Transcripts go to the agent and the model behind it. Without an agent, recordings are still synced and transcribed, and the rest is written once an agent is back.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                // 连上的是云端服务时，这一行也说明对话文字会发到哪里
+                LLMServiceStatusRow(settings: settings)
+            }
+        } header: {
+            Text("Summaries and diary")
+        }
+    }
+}
+
+/// 大模型服务（OpenAI 兼容）：润色总是用它，摘要和日记选了它时用它
+private struct LLMServerSection: View {
     @Bindable var settings: Settings
     @State private var status: Polisher.Status?
     @State private var checking = false
@@ -160,15 +289,6 @@ private struct CleanUpSettingsSections: View {
     private var isCloud: Bool { url.map { !Polisher.isLocal($0) } ?? false }
 
     var body: some View {
-        Section {
-            Toggle(isOn: $settings.polishEnabled) {
-                Text("Clean up each sentence with an LLM")
-                Text("Removes filler words, fixes likely homophones using your word list and keeps your wording.")
-            }
-        } header: {
-            Text("Clean-up")
-        }
-        .id(SettingsAnchor.cleanUp)
         Section {
             TextField("Server address", text: $settings.polishEndpoint, prompt: Text("http://127.0.0.1:8092"))
             SecureField("API key", text: $settings.polishAPIKey, prompt: Text("Only needed for cloud services"))
@@ -185,7 +305,7 @@ private struct CleanUpSettingsSections: View {
             }
             if isCloud, let host = url?.host {
                 Label {
-                    Text("The text of each sentence is sent to \(host). Audio and speech recognition stay on this Mac.")
+                    Text("Text is sent to \(host): each sentence for clean-up, and transcripts when it writes summaries and the diary. Audio and speech recognition stay on this Mac.")
                 } icon: {
                     Image(systemName: "icloud").foregroundStyle(.orange)
                 }
@@ -194,13 +314,12 @@ private struct CleanUpSettingsSections: View {
         } header: {
             Text("LLM server")
         } footer: {
-            Text("Any OpenAI-compatible service works: llama.cpp (llama-server), Ollama or LM Studio on this Mac, or cloud services such as DeepSeek, Qwen, Kimi and OpenAI. The API key is kept in your keychain. Summaries and the Heart mode diary use the same service.")
+            Text("Any OpenAI-compatible server works: llama.cpp (llama-server), Ollama or LM Studio on this Mac, or cloud services such as DeepSeek, Qwen, Kimi and OpenAI. The API key is kept in your keychain. Clean-up in voice typing always uses this server. Summaries and the diary use it when it's chosen above.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .task { await check() }
         .onChange(of: settings.polishEndpoint) { status = nil }
         .onChange(of: settings.polishAPIKey) { status = nil }
-        SummaryModelSection(settings: settings)
     }
 
     private func statusText(_ s: Polisher.Status) -> Text {
@@ -222,39 +341,11 @@ private struct CleanUpSettingsSections: View {
     }
 }
 
-/// 摘要、段摘要和日记用哪个大模型：上面的服务，或者用户自己的 agent（经 openbean-mcp 回请求）。润色总是用上面的服务
-private struct SummaryModelSection: View {
-    @Bindable var settings: Settings
-
-    var body: some View {
-        Section {
-            Picker(selection: $settings.llmChoiceStored) {
-                Text("The LLM server above").tag(LLMChoice.service.rawValue)
-                Text("Your agent (MCP)").tag(LLMChoice.agent.rawValue)
-            } label: {
-                Text("Write summaries and the diary with")
-                Text("Clean-up always uses the LLM server.")
-            }
-            if settings.llmChoice == .agent {
-                if settings.agentActions {
-                    Text("Your agent writes them while it serves OpenBean's requests through the openbean MCP server, for example with its write_heart_diary prompt. Transcripts go to the agent and the model behind it. Without an agent, recordings are still synced and transcribed, and the rest is written once an agent is back.")
-                        .font(.callout).foregroundStyle(.secondary)
-                } else {
-                    Label("Turn on \"Let agents save summaries and start a sync\" under For agents (MCP) first. Until then nothing is summarized.",
-                          systemImage: "exclamationmark.triangle")
-                        .font(.callout).foregroundStyle(.orange)
-                }
-            }
-        } header: {
-            Text("Summaries and diary")
-        }
-    }
-}
-
-// MARK: - 录音豆页里的设置（同步、从设备删除）
+// MARK: - 录音豆：同步、从设备删除
 
 struct RecorderSettingsSections: View {
     @Bindable var settings: Settings
+    let nav: Navigator
 
     var body: some View {
         let heart = settings.mode.callsDeviceHeartBean
@@ -287,9 +378,9 @@ struct RecorderSettingsSections: View {
                 Text("Only files OpenBean created for voice typing are deleted. Deleted audio can't be recovered.")
             }
             if heart {
-                // 心力模式的「同步后从心力豆删除」在心力模式页的设置里
+                // 心力模式的「同步后从心力豆删除」在心力模式那一类里
                 LabeledContent {
-                    Button("Heart mode settings…") { AppModel.shared.nav.open(SettingsRoute(.heart)) }
+                    Button("Heart mode settings…") { nav.open(SettingsRoute(.heart)) }
                 } label: {
                     Text(settings.heartDeleteFromRecorder ? "Recordings are deleted from the Heart bean after they're synced"
                                                           : "Recordings stay on the Heart bean after they're synced")
@@ -300,49 +391,42 @@ struct RecorderSettingsSections: View {
     }
 }
 
-// MARK: - 设置页（侧栏底部）：录音库和笔记、Agent、语音模型、更新和关于
+// MARK: - 通用：录音库、笔记和日记、语音模型、更新和关于
 
-struct GeneralSettingsPage: View {
+private struct GeneralSettings: View {
     let model: AppModel
 
     var body: some View {
         @Bindable var settings = model.settings
-        ScrollViewReader { proxy in
-            Form {
-                Section {
-                    Toggle(isOn: $settings.autoTranscribe) {
-                        Text("Transcribe recordings after download")
-                        Text("Runs on this Mac with SenseVoice")
-                    }
-                    Toggle(isOn: $settings.cleanTranscripts) {
-                        Text("Clean up filler words in transcripts")
-                        Text("Hides filler words, stutters and repeats when you read, copy or export a transcript. The original text is kept; switch between Clean and Original above a transcript.")
-                    }
-                    LabeledContent("Library folder") {
-                        Button("Show in Finder") { NSWorkspace.shared.open(AppPaths.library) }
-                    }
-                    // 和心力模式设置里的是同一个设置
-                    DayStartPicker(settings: settings)
-                } header: {
-                    Text("Library")
-                } footer: {
-                    Text("The day start is used to group recordings and voice typing by day.")
-                        .font(.caption).foregroundStyle(.secondary)
+        SettingsForm(nav: model.nav) {
+            Section {
+                Toggle(isOn: $settings.autoTranscribe) {
+                    Text("Transcribe recordings after download")
+                    Text("Runs on this Mac with SenseVoice")
                 }
-                .id(SettingsAnchor.library)
-                NoteSettingsSections(settings: settings, notes: model.library.notes)
-                AgentSettingsSection(settings: settings)
-                    .id(SettingsAnchor.agents)
-                Section("Speech models") {
-                    ModelStatusRow(models: model.models)
+                Toggle(isOn: $settings.cleanTranscripts) {
+                    Text("Clean up filler words in transcripts")
+                    Text("Hides filler words, stutters and repeats when you read, copy or export a transcript. The original text is kept; switch between Clean and Original above a transcript.")
                 }
-                .id(SettingsAnchor.about)
-                AboutSection(updater: model.updater)
+                LabeledContent("Library folder") {
+                    Button("Show in Finder") { NSWorkspace.shared.open(AppPaths.library) }
+                }
+                // 和心力模式那一类里的是同一个设置
+                DayStartPicker(settings: settings)
+            } header: {
+                Text("Library")
+            } footer: {
+                Text("The day start is used to group recordings and voice typing by day.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            .formStyle(.grouped)
-            .modifier(ScrollToSettingsAnchor(nav: model.nav, proxy: proxy))
+            .id(SettingsAnchor.library)
+            NoteSettingsSections(settings: settings, notes: model.library.notes, nav: model.nav)
+            Section("Speech models") {
+                ModelStatusRow(models: model.models)
+            }
+            .id(SettingsAnchor.about)
+            AboutSection(updater: model.updater)
         }
-        .navigationTitle("Settings")
     }
 }
 

@@ -43,10 +43,9 @@ final class DemoController {
             let n = Int(arg) ?? 0
             m.nav.day = n == 0 ? nil : b.day(b.day(of: Date()), offsetBy: n)
             m.nav.section = .heart
-            m.nav.showingSettings.remove(.heart)
             openMain()
         case "settings":
-            // 老的设置窗口分页名照样认（见 SettingsRoute）；设置现在在主窗口里
+            // 设置页的位置，名字和 openbean://settings/<名字> 一样（见 SettingsRoute）
             m.nav.open(SettingsRoute(link: arg) ?? SettingsRoute(.general))
             openMain()
         case "select":
@@ -97,7 +96,6 @@ final class DemoController {
             DemoSyncRun.apply(arg, to: m.library.progress)
             m.nav.section = .heart
             m.nav.day = nil
-            m.nav.showingSettings.remove(.heart)
             openMain()
         case "trusted": DemoState.shared.trusted = arg != "no"
         case "models":

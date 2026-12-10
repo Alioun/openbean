@@ -5,27 +5,35 @@ import OpenBeanLibrary
 import OpenBeanVoice
 import SwiftUI
 
-// MARK: - 心力模式页 → 设置（右上角齿轮）
+// MARK: - 设置页 →「心力模式」一类（心力模式页右上角的齿轮也打开这里）
 //
-// 总开关 + 心力模式下各项的选择。这一页只在心力模式开着时出现；关掉开关，心力模式页回到「已关闭」的空状态。
-// 心力模式开着时整个界面把设备叫「心力豆」（Heart bean）。
-// 「一天从几点开始」和设置页里的是同一个设置（settings.dayStartHour）。
+// 总开关 + 心力模式下各项的选择。心力模式关着时最上面是「设置心力模式…」（走介绍，最后一步才打开），下面各项灰掉；
+// 开着时是开关，关掉后心力模式页回到「已关闭」的空状态。心力模式开着时整个界面把设备叫「心力豆」（Heart bean）。
+// 「一天从几点开始」和「通用」里的是同一个设置（settings.dayStartHour）。
 
 struct HeartSettings: View {
     @Bindable var settings: Settings
     let notes: NoteService
     let nav: Navigator
 
+    @Environment(\.openWindow) private var openWindow
+
     private var on: Bool { settings.heartMode }
 
     var body: some View {
-        Form {
+        SettingsForm(nav: nav) {
             Section {
-                Toggle(isOn: $settings.heartMode) {
-                    Text("Heart mode")
-                    Text("Wear your Heart bean all day. When it goes back in its case, OpenBean syncs the day, splits it into conversations and writes today's diary and to-dos.")
+                if on {
+                    Toggle(isOn: $settings.heartMode) { label }
+                } else {
+                    LabeledContent {
+                        Button("Set up Heart mode…") {
+                            openWindow(id: "heart-intro")
+                            bringToFront("heart-intro")
+                        }
+                    } label: { label }
                 }
-                LLMServiceStatusRow(settings: settings) { nav.open(SettingsRoute(.llmServer)) }
+                LLMServiceStatusRow(settings: settings) { nav.open(SettingsRoute(.summaries)) }
             }
 
             Group {
@@ -96,11 +104,15 @@ struct HeartSettings: View {
             }
             .disabled(!on)
         }
-        .formStyle(.grouped)
+    }
+
+    @ViewBuilder private var label: some View {
+        Text("Heart mode")
+        Text("Wear your Heart bean all day. When it goes back in its case, OpenBean syncs the day, splits it into conversations and writes today's diary and to-dos.")
     }
 }
 
-/// 「一天从几点开始」（心力模式设置和设置页共用这一个设置）
+/// 「一天从几点开始」（设置页的「通用」和「心力模式」共用这一个设置）
 struct DayStartPicker: View {
     @Bindable var settings: Settings
     var body: some View {
@@ -116,10 +128,11 @@ struct DayStartPicker: View {
     }
 }
 
-/// 大模型服务通不通（语音输入页「润色」里设的那个服务）：打开这一页时探测一次。不通时日记和段摘要等服务恢复后补上
+/// 写摘要和日记的大模型通不通（大模型服务，或者选了 agent 时有没有 agent 接着）：出现时探测一次。
+/// 不通时日记和段摘要等它恢复后补上。openSettings 有值时多一个按钮，打开设置页的「AI 和 agent」
 struct LLMServiceStatusRow: View {
     @Bindable var settings: Settings
-    var openCleanUp: () -> Void
+    var openSettings: (() -> Void)?
     @State private var status: Polisher.Status?
     @State private var checking = false
 
@@ -129,7 +142,7 @@ struct LLMServiceStatusRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if checking {
                 ProgressView().controlSize(.small)
-                Text("Checking the LLM service…").foregroundStyle(.secondary)
+                Text("Checking the LLM server…").foregroundStyle(.secondary)
             } else if settings.llmChoice == .agent, let status {
                 // 选了「你的 agent」：看有没有 agent 接着（openbean-mcp 的心跳）
                 Circle().fill(status == .ok ? Color.green : .orange).frame(width: 8, height: 8)
@@ -142,7 +155,7 @@ struct LLMServiceStatusRow: View {
                             if settings.agentActions {
                                 Text("Recordings are still synced and transcribed; the diary and conversation summaries are written while your agent serves OpenBean's requests.")
                             } else {
-                                Text("Turn on \"Let agents save summaries and start a sync\" under For agents (MCP).")
+                                Text("Turn on \"Let agents save summaries and start a sync\" in Settings → AI & agents.")
                             }
                         }
                         .font(.caption).foregroundStyle(.secondary)
@@ -153,18 +166,18 @@ struct LLMServiceStatusRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     switch status {
                     case .ok:
-                        Text("LLM service connected")
+                        Text("LLM server connected")
                         if let u = url, !Polisher.isLocal(u), let host = u.host {
                             Text("Conversation text is sent to \(host) for the diary and summaries.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     case .unauthorized:
-                        Text("The LLM service rejected the API key")
+                        Text("The LLM server rejected the API key")
                         Text("The diary and conversation summaries are written once it works again.")
                             .font(.caption).foregroundStyle(.secondary)
                     case .unreachable:
-                        Text("The LLM service is not reachable")
-                        Text("Recordings are still synced and transcribed; the diary and conversation summaries are written once the service is back.")
+                        Text("The LLM server is not reachable")
+                        Text("Recordings are still synced and transcribed; the diary and conversation summaries are written once the server is back.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -173,7 +186,9 @@ struct LLMServiceStatusRow: View {
             if status != nil && status != .ok {
                 Button("Check again") { Task { await check() } }
             }
-            Button("Clean-up settings…", action: openCleanUp).buttonStyle(.link)
+            if let openSettings {
+                Button("AI & agents settings…", action: openSettings).buttonStyle(.link)
+            }
         }
         .task(id: settings.polishEndpoint + settings.llmChoiceStored) { await check() }
     }

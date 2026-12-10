@@ -5,9 +5,9 @@ import SwiftUI
 
 // MARK: - 心力模式页（侧栏第一项）
 //
-// 开着：今天的内容（标题「今天」、日期、前后翻天），右上角齿轮切到心力模式的设置。
+// 开着：今天的内容（标题「今天」、日期、前后翻天），右上角齿轮打开设置页的「心力模式」一类。
 // 关着：一个空状态和「设置心力模式…」按钮（打开心力模式介绍，走完才开）；其他页面照普通模式工作。
-// 两种模式下打开主窗口都落在这一页。心力模式的开关只在介绍的最后一步和设置里最上面的开关。
+// 两种模式下打开主窗口都落在这一页。打开心力模式只走介绍的最后一步；设置页里最上面的开关只用来关。
 
 struct HeartPage: View {
     let model: AppModel
@@ -22,9 +22,6 @@ struct HeartPage: View {
                     bringToFront("heart-intro")
                 }
                 .navigationTitle("Heart mode")
-            } else if nav.showsSettings(.heart) {
-                HeartSettings(settings: settings, notes: model.library.notes, nav: nav)
-                    .navigationTitle("Heart mode")
             } else {
                 TodayView(model: model)
             }
@@ -32,7 +29,7 @@ struct HeartPage: View {
         .toolbar {
             if settings.heartMode {
                 ToolbarItem(placement: .primaryAction) {
-                    ModuleSettingsToggle(nav: nav, section: .heart, help: Text("Heart mode settings"))
+                    ModuleSettingsButton(nav: nav, category: .heart, help: Text("Heart mode settings"))
                 }
             }
         }
@@ -41,8 +38,6 @@ struct HeartPage: View {
             if now {
                 nav.day = nil
                 model.library.notes.diary.catchUp()
-            } else {
-                nav.showingSettings.remove(.heart)
             }
         }
     }
@@ -76,48 +71,40 @@ struct HeartOnBadge: View {
     }
 }
 
-/// 模块页工具栏右上角的齿轮：在页面内容和这个模块的设置之间切换（按下去的样子 = 正在看设置）
-struct ModuleSettingsToggle: View {
+/// 模块页工具栏右上角的齿轮：打开设置页里这个模块的那一类
+struct ModuleSettingsButton: View {
     let nav: Navigator
-    let section: MainSection
+    let category: SettingsCategory
     let help: Text
 
     var body: some View {
-        Toggle(isOn: Binding(get: { nav.showsSettings(section) },
-                             set: { _ in withAnimation(.easeOut(duration: 0.15)) { nav.toggleSettings(section) } })) {
+        Button { nav.open(SettingsRoute(category)) } label: {
             Label("Settings", systemImage: "gearshape")
         }
-        .toggleStyle(.button)
         .help(help)
     }
 }
 
-// MARK: - 语音输入页：记录，或语音输入的设置（快捷键、打字、润色、词表）
+// MARK: - 语音输入页：语音输入的记录（设置在设置页的「语音输入」一类）
 
 struct DictationPage: View {
     let model: AppModel
 
     var body: some View {
         let nav = model.nav
-        Group {
-            if nav.showsSettings(.dictation) {
-                VoiceTypingSettings(settings: model.settings, nav: nav)
-            } else {
-                DictationHistoryView(log: model.log, settings: model.settings, library: model.library) {
-                    nav.open(SettingsRoute(.voiceTyping))
-                }
-            }
+        DictationHistoryView(log: model.log, settings: model.settings, library: model.library) {
+            nav.open(SettingsRoute(.voiceTyping))
         }
         .navigationTitle("Voice typing")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                ModuleSettingsToggle(nav: nav, section: .dictation, help: Text("Voice typing settings"))
+                ModuleSettingsButton(nav: nav, category: .voiceTyping, help: Text("Voice typing settings"))
             }
         }
     }
 }
 
-// MARK: - 设备的叫法
+// MARK: - 设置页翻到指定的一组
 
 /// 设置页里可以翻到的一组：出现时如果导航指定了它，就滚过去
 struct ScrollToSettingsAnchor: ViewModifier {

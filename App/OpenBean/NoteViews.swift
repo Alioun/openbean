@@ -144,38 +144,17 @@ struct SaveNoteModifier: ViewModifier {
     }
 }
 
-/// 设置页里的「摘要」「每日日记」「笔记」几组
+/// 设置页「通用」里的「每日日记」「笔记」两组（摘要在「AI 和 agent」里）
 struct NoteSettingsSections: View {
     @Bindable var settings: Settings
     let notes: NoteService
-
-    private var cloudHost: String? {
-        guard let u = URL(string: settings.polishEndpoint), !LLMService.isLocal(u) else { return nil }
-        return u.host
-    }
+    let nav: Navigator
 
     var body: some View {
         Section {
-            Toggle(isOn: $settings.summarizeRecordings) {
-                Text("Summarise recordings after transcription")
-                Text("Title, summary, key points and action items, written by the LLM service set up in Voice typing → Clean-up. Skipped when the service is not running.")
-            }
-            if settings.summarizeRecordings, let cloudHost {
-                Label {
-                    Text("Transcripts are sent to \(cloudHost) for summaries.")
-                } icon: {
-                    Image(systemName: "icloud").foregroundStyle(.orange)
-                }
-                .font(.callout)
-            }
-        } header: {
-            Text("Summaries")
-        }
-
-        Section {
             // 每日日记现在是心力模式的一部分（0.5 以前是这里的一个开关）
             LabeledContent {
-                Button(DeviceWord.pick(settings.mode.heartMode, "Heart mode settings…", "Go to Heart mode")) { AppModel.shared.nav.open(SettingsRoute(.heart)) }
+                Button("Heart mode settings…") { nav.open(SettingsRoute(.heart)) }
             } label: {
                 Text(settings.mode.writesDiary ? "Heart mode is on: a diary is written for each day"
                                                : "A diary for each day is part of Heart mode")
@@ -230,5 +209,6 @@ struct NoteSettingsSections: View {
             Text("Notes are named date-title.md. A note you have edited is never overwritten: OpenBean writes a new one next to it.")
                 .font(.caption).foregroundStyle(.secondary)
         }
+        .id(SettingsAnchor.notes)
     }
 }

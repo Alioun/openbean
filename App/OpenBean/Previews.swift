@@ -196,7 +196,7 @@ private struct PreviewFrame<Content: View>: View {
 #Preview("录音豆 · 没有蓝牙权限") { device("no-permission") }
 #Preview("录音豆 · 连接断了") { device("lost") }
 
-// MARK: - 心力模式页的开和关、各页的设置（设置不再是独立窗口，都在主窗口里）
+// MARK: - 心力模式页的开和关、设置页的五类
 
 @MainActor private func window(_ section: MainSection = .heart, route: SettingsRoute? = nil, dark: Bool = false,
                              heart: Bool? = nil, llm: Bool = true, state: String = "connected") -> some View {
@@ -207,22 +207,27 @@ private struct PreviewFrame<Content: View>: View {
 
 #Preview("心力模式页 · 关") { window(heart: false) }
 #Preview("心力模式页 · 关 · 深色") { window(dark: true, heart: false) }
-#Preview("心力模式页 · 设置") { window(route: SettingsRoute(.heart), heart: true) }
-#Preview("心力模式页 · 设置 · 服务不通 · 深色") { window(route: SettingsRoute(.heart), dark: true, heart: true, llm: false) }
 
-#Preview("语音输入页 · 设置") { window(route: SettingsRoute(.voiceTyping)) }
-#Preview("语音输入页 · 设置 · 深色") { window(route: SettingsRoute(.voiceTyping), dark: true) }
-#Preview("语音输入页 · 设置 · 润色") { window(route: SettingsRoute(.cleanUp)) }
+#Preview("设置页 · 通用") { window(route: SettingsRoute(.general)) }
+#Preview("设置页 · 通用 · 深色") { window(route: SettingsRoute(.general), dark: true) }
+#Preview("设置页 · 通用 · 心力模式关") { window(route: SettingsRoute(.library), heart: false) }
+#Preview("设置页 · 通用 · 关于") { window(route: SettingsRoute(.about)) }
 
-#Preview("录音豆页 · 设置（普通模式）") { window(route: SettingsRoute(.recorder), heart: false) }
-#Preview("心力豆页 · 设置（心力模式）") { window(route: SettingsRoute(.recorder), heart: true) }
-#Preview("心力豆页 · 设置 · 深色") { window(route: SettingsRoute(.recorder), dark: true, heart: true) }
+#Preview("设置页 · 录音豆（普通模式）") { window(route: SettingsRoute(.recorder), heart: false) }
+#Preview("设置页 · 心力豆（心力模式）") { window(route: SettingsRoute(.recorder), heart: true) }
+#Preview("设置页 · 心力豆 · 深色") { window(route: SettingsRoute(.recorder), dark: true, heart: true) }
 
-#Preview("设置页") { window(route: SettingsRoute(.general)) }
-#Preview("设置页 · 深色") { window(route: SettingsRoute(.general), dark: true) }
-#Preview("设置页 · 心力模式关") { window(route: SettingsRoute(.library), heart: false) }
-#Preview("设置页 · Agent") { window(route: SettingsRoute(.agents)) }
-#Preview("设置页 · 关于") { window(route: SettingsRoute(.about)) }
+#Preview("设置页 · 心力模式") { window(route: SettingsRoute(.heart), heart: true) }
+#Preview("设置页 · 心力模式 · 服务不通 · 深色") { window(route: SettingsRoute(.heart), dark: true, heart: true, llm: false) }
+#Preview("设置页 · 心力模式 · 关") { window(route: SettingsRoute(.heart), heart: false) }
+
+#Preview("设置页 · 语音输入") { window(route: SettingsRoute(.voiceTyping)) }
+#Preview("设置页 · 语音输入 · 深色") { window(route: SettingsRoute(.voiceTyping), dark: true) }
+#Preview("设置页 · 语音输入 · 润色") { window(route: SettingsRoute(.cleanUp)) }
+
+#Preview("设置页 · AI 和 agent") { window(route: SettingsRoute(.ai)) }
+#Preview("设置页 · AI 和 agent · 大模型服务") { window(route: SettingsRoute(.llmServer)) }
+#Preview("设置页 · AI 和 agent · MCP") { window(route: SettingsRoute(.agents)) }
 
 // MARK: - 心力模式页顶上的四步条（同步进度）：单独的条，和放在「今天」里的样子
 
