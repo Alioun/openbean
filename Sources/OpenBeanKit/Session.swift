@@ -107,7 +107,7 @@ public final class D3200Session {
     }
 
     /// 这次连接上 `0B/8B` 的结果；没有密钥文件（04.82 不需要）或设备没回时是 nil。
-    public internal(set) var authResult: Binding.AuthResult?
+    public internal(set) var authResult: RecorderBinding.AuthResult?
     /// 固件 03.6x 认证后 `1B/0E` 回空载荷，列表要用 `1A/0E`（每条 8 字节，没有结束时间）。发现一次后这次连接都用它。
     private var listWith1A = false
 

@@ -51,14 +51,14 @@ public struct BindingCredentials: Equatable, Sendable {
             throw LinkError.missing("\(url.path) already exists")
         }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let json = try JSONSerialization.data(withJSONObject: ["accountId": accountId, "bindingKeyHex": Binding.compactHex(key)])
+        let json = try JSONSerialization.data(withJSONObject: ["accountId": accountId, "bindingKeyHex": RecorderBinding.compactHex(key)])
         guard FileManager.default.createFile(atPath: url.path, contents: json, attributes: [.posixPermissions: 0o600]) else {
             throw LinkError.missing("could not write \(url.path)")
         }
     }
 }
 
-public enum Binding {
+public enum RecorderBinding {
     /// Result byte of `0B/8B`.
     public enum AuthResult: Equatable, Sendable {
         case ok              // 00
@@ -113,16 +113,16 @@ extension D3200Session {
     /// Sends `0B/8B` when a credentials file exists; a no-op otherwise (firmware 04.82 needs none).
     /// Needed once per connection. Leaves the outcome in `authResult`.
     @discardableResult
-    public func authenticateIfConfigured(credentials: BindingCredentials? = BindingCredentials.load()) async -> Binding.AuthResult? {
+    public func authenticateIfConfigured(credentials: BindingCredentials? = BindingCredentials.load()) async -> RecorderBinding.AuthResult? {
         authResult = nil
         guard let c = credentials else { return nil }
         var nonce = [UInt8](repeating: 0, count: 16)
         guard SecRandomCopyBytes(kSecRandomDefault, nonce.count, &nonce) == errSecSuccess,
-              let payload = try? Binding.authPayload(c, timestamp: UInt32(Date().timeIntervalSince1970), nonce: nonce),
+              let payload = try? RecorderBinding.authPayload(c, timestamp: UInt32(Date().timeIntervalSince1970), nonce: nonce),
               let r = try? await link.request(Frame.encode(type: 0x0B, id: 0x8B, payload: payload), label: "0B/8B", match: {
                   $0.type == 0x0B && $0.id == 0x8B
               }), let code = r.payload.first else { return nil }
-        authResult = Binding.AuthResult(code: code)
+        authResult = RecorderBinding.AuthResult(code: code)
         return authResult
     }
 
@@ -131,19 +131,19 @@ extension D3200Session {
     /// The recorder acknowledges `0B/87` at once, then waits for a press of the case button before it sends
     /// `0B/88`, so `timeout` has to leave time for that. A recorder bound to the vendor app refuses; unbinding it
     /// there erases its recordings. Binding it to the vendor app again later invalidates the key returned here.
-    public func bind(accountId: String = Binding.randomAccountId(), timeout: Double = 60) async throws -> BindingCredentials {
+    public func bind(accountId: String = RecorderBinding.randomAccountId(), timeout: Double = 60) async throws -> BindingCredentials {
         let priv = P256.KeyAgreement.PrivateKey()
-        let payload = Binding.bindPayload(accountId: accountId, timestamp: UInt32(Date().timeIntervalSince1970),
+        let payload = RecorderBinding.bindPayload(accountId: accountId, timestamp: UInt32(Date().timeIntervalSince1970),
                                           publicKey: Array(priv.publicKey.x963Representation))
         let r = try await link.request(Frame.encode(type: 0x0B, id: 0x87, payload: payload), timeout: timeout, label: "0B/87 → 0B/88") {
             $0.type == 0x0B && ($0.id == 0x88 || ($0.id == 0x87 && !$0.isSuccess))
         }
-        guard r.id == 0x88, let c = Binding.parseBindConfirm(Array(r.payload)) else {
+        guard r.id == 0x88, let c = RecorderBinding.parseBindConfirm(Array(r.payload)) else {
             throw LinkError.missing("0B/88 (bind refused or unexpected reply: \(r))")
         }
         let peer = try P256.KeyAgreement.PublicKey(x963Representation: c.devicePublicKey)
         let mine = try priv.sharedSecretFromKeyAgreement(with: peer).withUnsafeBytes { Array($0) }
         guard mine == c.shared else { throw LinkError.missing("matching ECDH secret in 0B/88") }
-        return BindingCredentials(accountId: accountId, key: Binding.deriveKey(shared: c.shared))
+        return BindingCredentials(accountId: accountId, key: RecorderBinding.deriveKey(shared: c.shared))
     }
 }
