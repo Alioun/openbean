@@ -13,9 +13,9 @@ let package = Package(
     ],
     targets: [
         .target(name: "OpenBeanKit"),
-        // 只读访问 App 的录音库（index.json、转写、摘要）；只用 Foundation，不碰蓝牙
+        // 访问 App 的录音库（index.json、转写、摘要；唯一的写是 agent 写摘要）；只用 Foundation，不碰蓝牙
         .target(name: "OpenBeanLibrary"),
-        // 只读 MCP 服务（stdio，手写的 JSON-RPC，不引入依赖）：协议层和工具在 OpenBeanMCP，可执行文件只管收发
+        // MCP 服务（stdio，手写的 JSON-RPC，不引入依赖）：协议层和工具在 OpenBeanMCP，可执行文件只管收发
         .target(name: "OpenBeanMCP", dependencies: ["OpenBeanLibrary"]),
         .executableTarget(name: "openbean-mcp", dependencies: ["OpenBeanMCP", "OpenBeanLibrary"]),
         // sherpa-onnx：macOS 是动态库，由 Scripts/fetch-deps.sh 放到 Vendor/sherpa-onnx；

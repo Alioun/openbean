@@ -2,10 +2,10 @@
 
 import Foundation
 
-/// 只读访问 OpenBean App 的录音库（`<数据目录>/Library`）。
+/// 访问 OpenBean App 的录音库（`<数据目录>/Library`）。除了 agent 写摘要（saveSummary，见 SummaryWriter.swift）都只读。
 ///
 /// App 可能正在写这些文件：它都是整份原子替换，但这里仍不假设文件完整——读不了、解析不了的
-/// 当作「暂时不可用」，跳过并继续，从不抛到调用方之外，也从不写任何东西。
+/// 当作「暂时不可用」，跳过并继续，从不抛到调用方之外。
 /// 语音输入留下的片段（isDictation）不算录音，一律过滤掉。
 public struct RecordingLibrary: Sendable {
     /// Library 文件夹（里面有 index.json 和每条录音的 <id>/ 文件夹）
