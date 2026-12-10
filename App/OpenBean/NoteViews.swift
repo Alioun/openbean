@@ -99,12 +99,11 @@ struct SummariseButton: View {
             } else {
                 Text("Queued…").foregroundStyle(.secondary).help("Waiting for other summaries to finish…")
             }
-        } else {
-            let again = notes.summary(recording.id) != nil
+        } else if notes.summary(recording.id) == nil {
+            // 已有摘要时「再摘要一次」在「更多」菜单里
             Button { notes.summarize(recording.id) } label: {
-                Label(again ? "Summarise again" : "Summarise", systemImage: "sparkles")
+                Label("Summarise", systemImage: "sparkles")
             }
-            .help(again ? "Summarise again" : "Summarise")
             .disabled(!notes.canSummarize(recording))
         }
     }

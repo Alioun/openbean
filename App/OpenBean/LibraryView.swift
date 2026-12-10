@@ -401,43 +401,50 @@ struct RecordingDetail: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        // 一组：这条录音的主操作（带文字）；另一组：共享（导出、拷贝、存笔记）
-        ToolbarItemGroup(placement: .primaryAction) {
+        // 一个带文字的主操作（还没做的那一步：转写或摘要），其余的在「更多」里
+        ToolbarItem(placement: .primaryAction) {
             if recording.downloaded {
-                if recording.transcribed && !recording.isDictation {
-                    SummariseButton(recording: recording, notes: library.notes)
-                        .labelStyle(.titleAndIcon)
-                }
                 if let p = library.transcribing[recording.id] {
                     ProgressView(value: p) { Text("Transcribing…") }.frame(width: 140)
-                } else if !recording.audioRemoved {
+                } else if !recording.transcribed {
                     Button { Task { await library.transcribe(recording.id) } } label: {
-                        Label(recording.transcribed ? "Transcribe again" : "Transcribe", systemImage: "text.bubble")
+                        Label("Transcribe", systemImage: "text.bubble")
                     }
                     .labelStyle(.titleAndIcon)
-                    .help(recording.transcribed ? "Transcribe again" : "Transcribe")
+                    .disabled(recording.audioRemoved)
+                } else if !recording.isDictation {
+                    SummariseButton(recording: recording, notes: library.notes)
+                        .labelStyle(.titleAndIcon)
                 }
             }
         }
         ToolbarItem(placement: .primaryAction) {
             if recording.downloaded {
                 Menu {
+                    if recording.transcribed {
+                        Button("Transcribe again") { Task { await library.transcribe(recording.id) } }
+                            .disabled(recording.audioRemoved || library.transcribing[recording.id] != nil)
+                    }
+                    if library.notes.summary(recording.id) != nil {
+                        Button("Summarise again") { library.notes.summarize(recording.id) }
+                            .disabled(!library.notes.canSummarize(recording) || library.notes.summarizing[recording.id] != nil)
+                    }
+                    Divider()
                     Button("Copy transcript") {
                         NSPasteboard.general.clearContents()
                         // 跟着「去掉语气词」的设置
                         NSPasteboard.general.setString(library.readingLines(recording.id).filter { !$0.isEmpty }.joined(separator: "\n"),
                                                        forType: .string)
                     }.disabled(!recording.transcribed)
-                    Divider()
                     Button("Export transcript as Markdown…") { library.exportMarkdown(recording.id) }.disabled(!recording.transcribed)
                     Button("Export audio (Ogg Opus)…") { library.exportAudio(recording.id) }.disabled(recording.audioRemoved)
                     Button("Save note to folder") { saveNote = true }.disabled(!library.notes.canSummarize(recording))
                     Divider()
                     Button("Show in Finder") { library.showInFinder(recording) }
                 } label: {
-                    Label("Share", systemImage: "square.and.arrow.up")
+                    Label("More", systemImage: "ellipsis.circle")
                 }
-                .help("Share or export")
+                .help("More")
             }
         }
     }
