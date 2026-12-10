@@ -3,13 +3,14 @@
 import Foundation
 import OpenBeanLibrary
 
-/// agent 当 App 的大模型（App 设置里选了「你的 agent」时）：App 把请求写进录音库的队列（AgentLLMQueue），
+/// agent 当 App 的大模型（App 设置里选了「经 MCP 的 agent」时）：App 把请求写进录音库的队列（AgentLLMQueue），
 /// agent 用 next_llm_request 取、answer_llm_request 回；write_diary 请 App 重写某天的日记。
 /// 和 save_summary 一样要用户打开「允许 Agent 写摘要、开始同步」
 extension LibraryTools {
     static let bridgeOff = "Answering OpenBean's LLM requests is turned off. The user can turn it on in OpenBean → Settings → "
-        + "AI & agents: choose \"Your agent (MCP)\" under Summaries and diary, and turn on "
-        + "\"Let agents save summaries and start a sync\"."
+        + "AI & agents: choose \"Agent over MCP (advanced)\" under Summaries and diary, and turn on "
+        + "\"Let agents save summaries and start a sync\". To have Claude Code or Codex write summaries and the diary "
+        + "without an agent serving requests, choose \"Claude Code\" or \"Codex\" there instead: OpenBean then runs it by itself."
 
     /// next_llm_request 最多等多久（秒）
     static let maxWait = 120
@@ -27,7 +28,7 @@ extension LibraryTools {
                  + "a conversation summary or a Heart mode diary) and return it: its id, purpose, system and user messages, "
                  + "and the JSON Schema of the reply. The request is yours until you answer it; other agents get the next one. Do what the messages say and send the result with answer_llm_request. "
                  + "Keep calling next_llm_request until it says no requests are pending after a full wait; one diary takes several requests. "
-                 + "Works when the user chose \"Your agent (MCP)\" for summaries and the diary in OpenBean's settings "
+                 + "Works when the user chose \"Agent over MCP (advanced)\" for summaries and the diary in OpenBean's settings "
                  + "and allows agent actions; OpenBean sends requests only while an agent has called this in the last 2 minutes.",
                  ["wait_seconds": ["type": "integer", "minimum": 0, "maximum": .int(Self.maxWait), "default": .int(Self.defaultWait),
                                    "description": .string("How long to wait for a request when none is pending (0 to \(Self.maxWait), default \(Self.defaultWait)).")]],
@@ -43,7 +44,7 @@ extension LibraryTools {
                  ["id", "text"], write),
             tool("write_diary", "Write a day's diary",
                  "Ask the running OpenBean app to (re)write the Heart mode diary for a day, as its \"Write the diary\" button does. "
-                 + "With \"Your agent (MCP)\" chosen, OpenBean then sends its requests to you: call next_llm_request and answer each one "
+                 + "With \"Agent over MCP (advanced)\" chosen, OpenBean then sends its requests to you: call next_llm_request and answer each one "
                  + "until none are pending, then read the result with day_overview. Does nothing if OpenBean isn't running. "
                  + "Only works when the user allows it in OpenBean's settings.",
                  ["date": ["type": "string", "description": .string("The day. Local date (YYYY-MM-DD), or \"today\" / \"yesterday\". \(dayRule) Default: today.")]],
@@ -156,7 +157,8 @@ extension LibraryTools {
         let text = Self.deliveryLine(delivery,
                                      done: "Asked OpenBean to write the diary for \(date). Now call next_llm_request and answer each request "
                                          + "until none are pending, then read the diary with day_overview. If no request comes, OpenBean "
-                                         + "uses its own LLM server for the diary, or Heart mode's daily diary is off.",
+                                         + "writes the diary with the model chosen in its settings (LLM server, Claude Code or Codex), "
+                                         + "or Heart mode's daily diary is off.",
                                      later: "OpenBean isn't running, so no diary was written. The user can open OpenBean and try again.")
         return ToolResult(text: text, structured: ["date": .string(date), "requested": .bool(delivery == .delivered)],
                           isError: delivery != .delivered)
@@ -191,7 +193,9 @@ extension LibraryTools {
             5. Call day_overview with date \(date) and give me the diary: the overview, highlights, decisions and to-dos.
 
             If a tool says answering OpenBean's requests is turned off, tell me to turn on "Let agents save summaries and start a sync" \
-            in OpenBean → Settings → AI & agents, and to choose "Your agent (MCP)" for summaries and the diary there.
+            in OpenBean → Settings → AI & agents, and to choose "Agent over MCP (advanced)" for summaries and the diary there. \
+            If no request comes at all, OpenBean writes the diary with Claude Code, Codex or its LLM server, as chosen in those settings: \
+            then just report the diary from day_overview.
             """
         return ["description": .string("Write the Heart mode diary for \(date)"),
                 "messages": [["role": "user", "content": ["type": "text", "text": .string(text)]]]]

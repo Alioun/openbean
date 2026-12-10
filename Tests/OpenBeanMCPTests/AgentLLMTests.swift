@@ -151,7 +151,7 @@ final class AgentLLMTests: XCTestCase {
                              ("write_diary", [:])] {
             let out = try call(name, args)
             XCTAssertTrue(out.isError, name)
-            XCTAssertTrue(out.text.contains("Your agent (MCP)"), out.text)
+            XCTAssertTrue(out.text.contains("Agent over MCP (advanced)"), out.text)
         }
         XCTAssertNil(queue.reply(r.id))
         XCTAssertTrue(delivered.isEmpty)

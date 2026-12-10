@@ -42,7 +42,7 @@ public final class MCPServer {
         so a recording made after midnight belongs to the day before. Every result says the time zone, today's date and when a day starts. \
         If the user allows it in OpenBean's settings, you can also act as OpenBean's LLM: find recordings without a summary \
         with list_recordings and needs_summary, read them, and save your summary with save_summary. sync_recorder asks OpenBean \
-        to sync new recordings. With "Your agent (MCP)" chosen in OpenBean, you also write its conversation summaries and \
+        to sync new recordings. With "Agent over MCP (advanced)" chosen in OpenBean, you also write its conversation summaries and \
         Heart mode diary: write_diary asks OpenBean for a day's diary, and you serve its requests with next_llm_request and \
         answer_llm_request until none are pending (the write_heart_diary prompt has the whole procedure). \
         Nothing here can delete or record anything.
