@@ -15,7 +15,7 @@ OpenBean 是录音豆的开源 macOS App 和本地驱动：通过蓝牙和 Wi‑
 | **心力模式** | 整天戴着录音豆，放回充电盒后自动同步、转写、切成一段段对话，写出当天的日记和待办 |
 | **语音输入** | 按录音豆的按键（或快捷键）说话，文字打进任意 App 的光标处；录音进行中也能用 |
 | **录音** | 蓝牙自动同步（可续传）或 Wi‑Fi 快速下载，离线转写、点句播放、搜索、重点标记、摘要，每条录音可写成一份 Markdown 笔记（例如放进 Obsidian） |
-| **给 agent 用** | 只读的 MCP 服务，让你自己的 agent（Claude Code、Claude Desktop、Cursor 等）列出、读取、搜索录音 |
+| **给 agent 用** | MCP 服务，让你自己的 agent（Claude Code、Codex、Claude Desktop、Cursor 等）列出、读取、搜索录音；你允许的话，还能写摘要、开始同步 |
 | **设备层** | Swift 库和命令行工具：扫描、设备信息、列表、下载、解密、实时音频、按键事件 |
 
 OpenBean 不会对录音豆做绑定、解绑、恢复出厂或固件升级。从录音豆删除录音只在本机已有完整、核对过的副本时发生，
@@ -75,6 +75,12 @@ claude mcp add --transport stdio --scope user openbean -- /Applications/OpenBean
 
 它只读、不联网，只在 agent 启动它时运行。它读到的内容会交给你连接的 agent 和背后的模型。
 心力模式的转写默认不给 agent 读，需要你自己打开。
+
+**让你的 agent 当大模型。** 在同一处打开「允许 agent 写摘要、开始同步」。之后 agent 可以用 `save_summary`
+把摘要写进 OpenBean，用 `sync_recorder` 让 OpenBean 同步。同步和转写本来就不需要大模型。把服务注册给你的 agent
+（Claude Code 用上面的命令；Codex 用 `codex mcp add openbean -- /Applications/OpenBean.app/Contents/Helpers/openbean-mcp`；
+T3 Code 沿用 Claude Code 和 Codex 的配置），然后对它说：「给我还没摘要的录音写摘要」。App 里的做法照旧可用：
+在设置里填一个本机的 OpenAI 兼容模型。详见[使用指南](docs/GUIDE.md#mcp-tools)。
 
 ## 从源码编译
 

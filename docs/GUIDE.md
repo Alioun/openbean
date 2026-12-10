@@ -194,7 +194,7 @@ summarised by an older version of this feature).
 ## Automation, history and logs
 
 **Automation:** `openbean://dictate/toggle` (also `dictate/start`, `dictate/stop`), `openbean://sync` and
-`openbean://open` (or `openbean://open/<recording id>`), `openbean://summarize/<recording id>`, `openbean://notes/backfill`, `openbean://settings` (or `openbean://settings/<heart|voice|polish|recorder|library|agent|about>`) — for Shortcuts, Raycast or scripts (`open "openbean://dictate/toggle"`).
+`openbean://open` (or `openbean://open/<recording id>`), `openbean://summarize/<recording id>`, `openbean://summary/reload/<recording id>` (reread a summary that an agent saved: sets the title and writes the note as after the app's own summary), `openbean://notes/backfill`, `openbean://settings` (or `openbean://settings/<heart|voice|polish|recorder|library|agent|about>`) — for Shortcuts, Raycast or scripts (`open "openbean://dictate/toggle"`).
 
 **Voice typing history:** what you dictate is kept only on this Mac, in
 `~/Library/Application Support/openbean/dictation.json`, for the *Voice typing* page and the voice typing line on the Heart mode page.
@@ -227,19 +227,39 @@ other clients take the same `mcpServers` entry:
 
 | Tool | Arguments | Returns |
 |---|---|---|
-| `list_recordings` | `from`, `to` (local dates `YYYY-MM-DD`, or `today` / `yesterday`), `query`, `limit` (default 20) | Newest first: id, start time, duration, title, whether it has a transcript and a summary, a one-line gist |
+| `list_recordings` | `from`, `to` (local dates `YYYY-MM-DD`, or `today` / `yesterday`), `query`, `needs_summary` (only recordings with a readable transcript and no summary), `limit` (default 20) | Newest first: id, start time, duration, title, whether it has a transcript and a summary, a one-line gist |
 | `get_recording` | `id` | Times, summary, key points, action items, path of its Markdown note, `openbean://open/<id>` link |
 | `get_transcript` | `id`, `start_seconds`, `end_seconds`, `conversation`, `max_chars` (default 6000) | Timestamped sentences; a long transcript is cut and the result says where to continue. `conversation` reads one conversation of a long recording |
 | `search_recordings` | `query`, `from`, `to`, `limit` (default 10) | Matching recordings with snippets and timestamps. Case-insensitive substring match, so it works for Chinese |
 | `day_overview` | `date` (default today) | Every recording of that day with its summary and action items, the conversations of long recordings, and the day's diary first when there is one |
+| `save_summary` | `id`, `title`, `summary`, `key_points`, `action_items`, `model` (default `agent: <client name>`), `replace` (default false) | Writes the recording's summary in the app's format and tells a running OpenBean to load it. Refuses a recording without a transcript, and an existing summary unless `replace` is true |
+| `sync_recorder` | none | Asks a running OpenBean to sync the recorder. Call `list_recordings` later for the new recordings |
+
+`save_summary` and `sync_recorder` work only after you turn on *Let agents save summaries and start a sync* in
+Settings → For agents (MCP). It is off by default. While it is off, both tools are listed and return an error that
+names the setting. The server never starts OpenBean. When OpenBean is not running, `sync_recorder` does nothing, and
+a saved summary shows the next time OpenBean starts. OpenBean then treats the summary like its own: an untitled
+recording takes its title, and the Markdown note is written when notes are on.
+
+**Use your agent as the LLM.** Turn on the setting above and register the server with your agent:
+
+```bash
+claude mcp add --transport stdio --scope user openbean -- /Applications/OpenBean.app/Contents/Helpers/openbean-mcp
+codex mcp add openbean -- /Applications/OpenBean.app/Contents/Helpers/openbean-mcp
+```
+
+T3 Code runs Claude Code and Codex, so either registration works there. Then ask the agent: "summarize my
+unsummarized recordings". It finds them with `list_recordings` and `needs_summary`, reads each with `get_transcript`,
+and saves each summary with `save_summary`. Sync and transcription run on this Mac and need no LLM. To summarize
+inside the app instead, set a local OpenAI-compatible model in Settings.
 
 Each result is text for the model plus `structuredContent`; times carry the UTC offset, and every result names the
 time zone and today's date. A day runs from 4 AM to 4 AM, as on the app's Heart mode page (Settings → "A day
 starts at"; or set `OPENBEAN_DAY_START_HOUR`), so a recording made at 1:30 AM belongs to the day before. Recordings still only on the recorder are listed but have no transcript; voice typing
 clips are left out.
 
-**Privacy.** It is read-only: it can't change, delete or record anything, has no access to audio, the voice typing
-history or the recorder, and never goes online. It runs only while an agent has started it. But what it reads —
+**Privacy.** It reads only, unless you allow summaries and sync. It can't delete or record anything, has no access
+to audio, the voice typing history or the recorder, and never goes online. It runs only while an agent has started it. But what it reads —
 transcripts and summaries — goes to the agent you connect and to the model behind it (often a cloud service), so
 connect only agents you would trust with your recordings.
 

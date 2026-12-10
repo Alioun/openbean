@@ -16,7 +16,7 @@ recorder over Bluetooth LE and Wi‑Fi, decrypts its recordings and transcribes 
 | **Heart mode** | Wear the recorder all day. Put it back in its case and OpenBean syncs the day, transcribes it, splits it into conversations and writes that day's diary and to-dos |
 | **Voice typing** | Press the recorder's button (or a keyboard shortcut) and speak; the text is typed at your cursor in any app. Works while the recorder is recording, too |
 | **Recordings** | Automatic sync over Bluetooth (resumable) or Wi‑Fi, offline transcripts with click-to-seek, search, highlight marks, summaries, Markdown notes into a folder such as an Obsidian vault |
-| **For agents** | A read-only MCP server lets your own agent (Claude Code, Claude Desktop, Cursor…) list, read and search your recordings |
+| **For agents** | An MCP server lets your own agent (Claude Code, Codex, Claude Desktop, Cursor…) list, read and search your recordings, and, if you allow it, write their summaries and start a sync |
 | **Device layer** | A Swift library and a command-line tool: scan, device info, list, download, decrypt, live audio, button events |
 
 OpenBean never binds or unbinds the recorder, factory-resets it or updates its firmware. It deletes a recording from
@@ -87,8 +87,15 @@ release the connection.
 claude mcp add --transport stdio --scope user openbean -- /Applications/OpenBean.app/Contents/Helpers/openbean-mcp
 ```
 
-It is read-only, never goes online and runs only while an agent has started it. What it reads goes to the agent you
+It reads only, never goes online and runs only while an agent has started it. What it reads goes to the agent you
 connect and the model behind it. Heart mode transcripts are hidden from agents unless you allow them.
+
+**Use your agent as the LLM.** Turn on *Let agents save summaries and start a sync* in the same section. Your agent can
+then write summaries into OpenBean with `save_summary` and ask OpenBean to sync with `sync_recorder`. Syncing and
+transcribing need no LLM. Register the server with your agent (Claude Code above, or
+`codex mcp add openbean -- /Applications/OpenBean.app/Contents/Helpers/openbean-mcp` for Codex; T3 Code uses the
+Claude Code and Codex setup) and ask: "summarize my unsummarized recordings". The in-app option stays: a local
+OpenAI-compatible model set in Settings. See [docs/GUIDE.md](docs/GUIDE.md#mcp-tools).
 
 ## Build from source
 
