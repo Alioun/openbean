@@ -488,12 +488,6 @@ struct DictationHistoryView: View {
 
     var body: some View {
         List {
-            // 原来概览里的「语音输入」统计：本周几次、多少字
-            if !log.entries.isEmpty {
-                let week = log.entries(in: Calendar.current.dateInterval(of: .weekOfYear, for: Date()))
-                Text("This week: \(week.count) times · \(week.reduce(0) { $0 + $1.characters }) characters")
-                    .font(.callout).foregroundStyle(.secondary).monospacedDigit()
-            }
             if !settings.keepHistory {
                 HStack {
                     Label("History is off. New voice typing isn't kept here.", systemImage: "info.circle")
@@ -509,19 +503,32 @@ struct DictationHistoryView: View {
                             .contextMenu {
                                 Button("Copy") { copy(e.text) }
                                 Divider()
-                                Button("Delete This Entry", role: .destructive) { log.delete(e.id) }
+                                Button("Delete entry", role: .destructive) { log.delete(e.id) }
                             }
                     }
                 }
             }
         }
         .listStyle(.inset)
+        // 本周统计放在底栏，和录音列表底下的条数一样
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !log.entries.isEmpty {
+                let week = log.entries(in: Calendar.current.dateInterval(of: .weekOfYear, for: Date()))
+                VStack(spacing: 0) {
+                    Divider()
+                    Text("This week: \(week.count) times · \(week.reduce(0) { $0 + $1.characters }) characters")
+                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        .frame(maxWidth: .infinity).padding(.vertical, 6)
+                }
+                .background(.bar)
+            }
+        }
         .overlay {
             if log.entries.isEmpty {
                 ContentUnavailableView {
                     Label("No voice typing yet", systemImage: "keyboard")
                 } description: {
-                    Text("Press the recorder's button and speak. What you say is kept here, on this Mac.")
+                    Text("Press the recorder's button or \(settings.hotkeyLabel) and speak. What you say is kept here, on this Mac.")
                 }
             }
         }
