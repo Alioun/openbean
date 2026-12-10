@@ -132,6 +132,17 @@ final class ConversationToolTests: XCTestCase {
         XCTAssertNil(g.structured?["conversations"]?.array?.last?["todos_mine"])
     }
 
+    func testBriefDaySaysWhyThereIsNoDiary() throws {
+        let day = DayFile(date: "2026-11-12", timeZone: "Asia/Shanghai", dayStartHour: 4, signature: "s", status: .brief,
+                          conversations: [], diary: nil, model: "agent", createdAt: Fixture.now)
+        try FileManager.default.createDirectory(at: DayFile.folder(library: fx.folder, date: "2026-11-12"), withIntermediateDirectories: true)
+        try day.encoded().write(to: DayFile.url(library: fx.folder, date: "2026-11-12"))
+        let r = try call("day_overview", ["date": "2026-11-12"])
+        XCTAssertNil(r.structured?["diary"])
+        XCTAssertEqual(r.structured?["diary_skipped"]?["reason"], "too-little-said")
+        XCTAssertTrue(r.text.contains("too little was said this day for a diary"), r.text)
+    }
+
     func testDiaryComesFirst() throws {
         let a = ConversationRef(recording: longID, index: 0)
         let day = DayFile(date: "2026-11-12", timeZone: "Asia/Shanghai", dayStartHour: 4, signature: "s", status: .diary,

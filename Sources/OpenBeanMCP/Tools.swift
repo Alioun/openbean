@@ -425,9 +425,15 @@ public final class LibraryTools: @unchecked Sendable {
         var lines = [list.isEmpty ? "\(label): no recordings. \(contextLine)"
                                   : "\(label): \(list.count) recording\(list.count == 1 ? "" : "s"), \(clock(total)) in total. \(contextLine)"]
         var out = contextJSON
-        if let file = library.day(dayString(day)), file.dayStartHour == boundary.startHour, let d = file.diary {
-            lines += diaryLines(file, d)
-            out["diary"] = diaryJSON(file, d)
+        if let file = library.day(dayString(day)), file.dayStartHour == boundary.startHour {
+            if let d = file.diary {
+                lines += diaryLines(file, d)
+                out["diary"] = diaryJSON(file, d)
+            } else if file.status == .brief {
+                // 内容太少：OpenBean 只列对话、不写日记。说出来，免得 agent 以为日记没写成
+                lines += ["", "Diary: too little was said this day for a diary, so OpenBean lists the conversations only (checked \(iso(file.createdAt)))."]
+                out["diary_skipped"] = ["reason": "too-little-said", "checked_at": .string(iso(file.createdAt))]
+            }
         }
         var items: [JSON] = []
         var todos: [JSON] = []
