@@ -3,7 +3,7 @@
 import AppKit
 import SwiftUI
 
-/// App 包里的只读 MCP 服务（bin/build-app、bin/release 把它放进 Contents/Helpers）
+/// App 包里的 MCP 服务（bin/build-app、bin/release 把它放进 Contents/Helpers）
 enum MCPHelper {
     static var url: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/openbean-mcp") }
     static var isInstalled: Bool { FileManager.default.isExecutableFile(atPath: url.path) }
@@ -32,11 +32,16 @@ enum MCPHelper {
 
 /// 设置窗口「Agent」页：给 agent 用的说明、服务路径、拷贝配置和 Claude Code 命令：说明、服务路径、拷贝配置和 Claude Code 命令
 struct AgentSettingsSection: View {
+    @Bindable var settings: Settings
     @State private var copied: String?
 
     var body: some View {
         Section {
             Text("Let your own AI agent (Claude Code, Claude Desktop, Cursor…) read your recordings: list them by date, read summaries and transcripts, and search what was said.")
+            Toggle(isOn: $settings.agentActions) {
+                Text("Let agents save summaries and start a sync")
+                Text("Your agent can then act as the LLM: it writes summaries into OpenBean like the built-in summaries, and can ask OpenBean to sync the recorder.")
+            }
             if MCPHelper.isInstalled {
                 LabeledContent("Server") {
                     Text(MCPHelper.url.path)
@@ -64,7 +69,7 @@ struct AgentSettingsSection: View {
         } header: {
             Text("For agents (MCP)")
         } footer: {
-            Text("Paste the configuration into your agent's mcpServers settings (Claude Desktop: Settings → Developer → Edit Config), or run the command in Terminal for Claude Code. Read-only: it can't change, delete or record anything, and can't reach audio or voice typing. It runs only while an agent starts it. The transcripts and summaries it reads go to the agent you connect and the model behind it.")
+            Text("Paste the configuration into your agent's mcpServers settings (Claude Desktop: Settings → Developer → Edit Config), or run the command in Terminal for Claude Code. It reads only, unless you allow summaries and sync above. It can't delete or record anything, and can't reach audio or voice typing. It runs only while an agent starts it. The transcripts and summaries it reads go to the agent you connect and the model behind it.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

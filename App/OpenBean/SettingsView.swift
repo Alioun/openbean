@@ -301,7 +301,7 @@ struct GeneralSettingsPage: View {
                 }
                 .id(GeneralSettingsGroup.library.rawValue)
                 NoteSettingsSections(settings: settings, notes: model.library.notes)
-                AgentSettingsSection()
+                AgentSettingsSection(settings: settings)
                     .id(GeneralSettingsGroup.agents.rawValue)
                 Section("Speech models") {
                     ModelStatusRow(models: model.models)

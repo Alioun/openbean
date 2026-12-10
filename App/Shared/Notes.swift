@@ -306,16 +306,7 @@ final class NoteService {
                 }
             }
             let old = stored(id)
-            var stored = StoredSummary(summary: s, createdAt: Date(), model: backend.modelName, appliedTitle: old?.appliedTitle)
-            // 没有用户自己起的标题（或者标题就是上次摘要给的）时，用生成的标题
-            if NoteRules.applyTitle(generated: s.title, current: r.title, lastApplied: old?.appliedTitle) {
-                library.rename(id, to: s.title)
-                stored.appliedTitle = s.title
-            }
-            summaries[id] = stored
-            noSummary.remove(id)
-            revision += 1
-            if let url = summaryURL(id), let d = try? JSONEncoder().encode(stored) { try? d.write(to: url, options: .atomic) }
+            keep(StoredSummary(summary: s, createdAt: Date(), model: backend.modelName, appliedTitle: old?.appliedTitle), for: r)
             errors[id] = nil
             Log.write("已摘要 \(id)：\(lines.count) 句，\(Int(Date().timeIntervalSince(t0))) 秒")
         } catch Summarizer.Failure.tooShort {
@@ -328,6 +319,34 @@ final class NoteService {
                      ? String(localized: "The model's reply could not be used. Try again or use a larger model.")
                      : String(localized: "The LLM service did not answer: \(error.localizedDescription)"))
             }
+        }
+    }
+
+    /// 新摘要落地：没有用户自己起的标题（或者标题就是上次摘要给的）时用摘要的标题，进缓存、写 summary.json、刷新界面
+    private func keep(_ new: StoredSummary, for r: Recording) {
+        var stored = new
+        if NoteRules.applyTitle(generated: new.summary.title, current: r.title, lastApplied: new.appliedTitle) {
+            library?.rename(r.id, to: new.summary.title)
+            stored.appliedTitle = new.summary.title
+        }
+        summaries[r.id] = stored
+        noSummary.remove(r.id)
+        revision += 1
+        if let url = summaryURL(r.id), let d = try? JSONEncoder().encode(stored) { try? d.write(to: url, options: .atomic) }
+    }
+
+    /// openbean://summary/reload/<id>：agent（MCP 的 save_summary）写好了 summary.json。
+    /// 丢掉缓存重新读盘，再按自动摘要的规则填标题、写笔记（和「重新摘要」一样：开着自动笔记或写过笔记时）
+    func reloadSummary(_ id: UInt32) {
+        guard let r = library?.recordings.first(where: { $0.id == id }), !r.isDictation else { return }
+        summaries[id] = nil
+        noSummary.remove(id)
+        guard let s = stored(id) else { revision += 1; return }
+        keep(s, for: r)
+        errors[id] = nil
+        Log.write("agent 写了摘要 \(id)（\(s.model)）")
+        if settings.mode.writesRecordingNotes || noteRecord(id) != nil {
+            enqueue { [weak self] in _ = self?.writeNote(id, mode: .auto) }
         }
     }
 

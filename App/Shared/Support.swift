@@ -183,6 +183,8 @@ final class Settings {
     var heartAudioRetention: AudioRetention { didSet { d.set(heartAudioRetention.rawValue, forKey: ModeKeys.heartAudioRetention) } }
     /// 允许 Agent（MCP）读取心力模式录音的原文（MCP 服务每次调用时从偏好设置读）
     var heartAgentTranscripts: Bool { didSet { d.set(heartAgentTranscripts, forKey: ModeKeys.heartAgentTranscripts) } }
+    /// 允许 Agent（MCP）写摘要、让 App 同步（MCP 服务每次调用时从偏好设置读）
+    var agentActions: Bool { didSet { d.set(agentActions, forKey: ModeKeys.agentActions) } }
 
     /// 现在生效的、随模式变的取值（界面和业务都从这里读）
     var mode: ModeDefaults {
@@ -228,7 +230,7 @@ final class Settings {
                               "onboardingDone": false, "buttonDictates": true, "readySound": true,
                               "keepHistory": true, "autoSync": true, "summarizeRecordings": false,
                               "notesEnabled": false, "notesFolder": "", "dayStartHour": 4,
-                              "diaryFolder": "",
+                              "diaryFolder": "", ModeKeys.agentActions: false,
                               "deleteDictationAudio": Self.deleteDictationAudioDefault])
         #if os(macOS)
         d.register(defaults: ["hotkey": Hotkey.Preset.optionSpace.rawValue])
@@ -266,6 +268,7 @@ final class Settings {
         heartDeleteFromRecorder = m.heartDeleteFromRecorder
         heartAudioRetention = m.heartAudioRetention
         heartAgentTranscripts = m.heartAgentTranscripts
+        agentActions = d.bool(forKey: ModeKeys.agentActions)
         diaryFolder = d.string(forKey: "diaryFolder") ?? ""
         notesFolder = d.string(forKey: "notesFolder") ?? ""
         deleteDictationAudio = d.bool(forKey: "deleteDictationAudio")

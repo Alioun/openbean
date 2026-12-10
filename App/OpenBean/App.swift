@@ -132,6 +132,9 @@ final class AppModel {
                 Log.write("打字测试：焦点 \(f.kind)（\(f.role)）")
                 if f.kind != .notEditable { Typist.type("OpenBean 打字测试 OK。") }
             }
+        case let p where p.hasPrefix("summary/reload/"):
+            // openbean://summary/reload/<录音 id>：agent 经 MCP 写好了摘要，重新读进来（填标题、写笔记）
+            if let id = UInt32(p.dropFirst(15)) { library.notes.reloadSummary(id) }
         case let p where p.hasPrefix("diary/"):
             // openbean://diary/<yyyy-MM-dd>：重写这一天的日记（和当天页面上的按钮一样）
             if let day = DayFile.day(String(p.dropFirst(6)), calendar: library.notes.diary.boundary.calendar) {
