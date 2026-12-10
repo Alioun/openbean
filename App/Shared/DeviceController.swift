@@ -72,8 +72,11 @@ final class DeviceController {
             link.onDisconnect = { [weak self] in
                 Task { @MainActor in self?.lostConnection() }
             }
-            #if os(iOS)
+            // 两边都写进 App 日志：Mac 从访达启动时 stderr 没人收，蓝牙这一层出了问题就无从查起
             link.logHandler = { Log.write("BLE：\($0)") }
+            #if os(macOS)
+            // 排查用：defaults write <bundle id> bleVerbose -bool true，下次启动起记下每个蓝牙包（iOS 在日志页里开）
+            link.verbose = Flavor.defaults.bool(forKey: "bleVerbose")
             #endif
         }
         loop = Task { await connectLoop() }

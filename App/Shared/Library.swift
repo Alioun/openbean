@@ -361,7 +361,10 @@ final class LibraryStore {
 
     /// `quiet`：顺手看一眼（打开主窗口时）。工具栏不闪「正在检查…」，一分钟内看过就不再看，出错也不报
     func refreshDeviceList(quiet: Bool = false) async {
-        guard device.isReady, device.activity == .idle, let s = device.session else { return }
+        guard device.isReady, device.activity == .idle, let s = device.session else {
+            if !quiet { Log.write("设备文件列表：录音豆没准备好（\(device.isReady ? "连接正忙" : "没连上")），这次不读") }
+            return
+        }
         if quiet {
             guard sync == .idle, !quietListing, Date().timeIntervalSince(lastListed) > 60 else { return }
             quietListing = true
@@ -380,8 +383,10 @@ final class LibraryStore {
             if let newest = files.first?.id { device.newestFileId = max(device.newestFileId ?? 0, newest) }
             merge(files)
             sync = .idle
+            Log.write("设备文件列表：\(files.count) 条，\(pendingDownloads().count) 条要下载")
             onListRefreshed()
         } catch {
+            Log.write("设备文件列表读取失败：\(error)")
             sync = .failed("\(error)")
         }
     }
