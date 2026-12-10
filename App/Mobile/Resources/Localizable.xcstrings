@@ -62,16 +62,7 @@
         }
       }
     },
-    "%lld deleted from the Heart bean": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "从心力豆删了 %lld 条"
-          }
-        }
-      }
-    },
+    "%lld deleted from the recorder": {},
     "%lld downloaded": {
       "localizations": {
         "zh-Hans": {
@@ -292,16 +283,7 @@
         }
       }
     },
-    "%lld stayed on the Heart bean because they couldn't be checked against the copy on this iPhone.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 条留在了心力豆上：没能和这台 iPhone 上的副本核对一致。"
-          }
-        }
-      }
-    },
+    "%lld stayed on the recorder because they couldn't be checked against the copy on this iPhone.": {},
     "%lld terms": {
       "localizations": {
         "zh-Hans": {
@@ -412,6 +394,7 @@
         }
       }
     },
+    "A recording couldn't be downloaded. Try Sync again.": {},
     "A secure connection couldn't be made (certificate problem or a proxy in the way).": {
       "localizations": {
         "zh-Hans": {
@@ -962,16 +945,7 @@
         }
       }
     },
-    "Choose a notes folder in Settings → Library.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请先在「设置 → 录音库」里选择笔记文件夹。"
-          }
-        }
-      }
-    },
+    "Choose a notes folder in Settings → General.": {},
     "Clean": {
       "localizations": {
         "zh-Hans": {
@@ -988,16 +962,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "干净：去掉语气词、口吃和重复；原文：识别出来的原样文字。"
-          }
-        }
-      }
-    },
-    "Clean up Heart bean": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清理心力豆"
           }
         }
       }
@@ -1022,6 +986,7 @@
         }
       }
     },
+    "Clean up recorder": {},
     "Clears synced recordings off the Heart bean so it has room for tomorrow.": {
       "localizations": {
         "zh-Hans": {
@@ -1252,6 +1217,7 @@
         }
       }
     },
+    "Couldn't delete from the recorder. Try again in a moment.": {},
     "Couldn't download the voice model: %@": {
       "localizations": {
         "zh-Hans": {
@@ -1262,6 +1228,7 @@
         }
       }
     },
+    "Couldn't read the list of recordings on the recorder. Try Sync again.": {},
     "Custom address": {
       "localizations": {
         "zh-Hans": {
@@ -1382,16 +1349,7 @@
         }
       }
     },
-    "Deleted %lld recordings from the Heart bean.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已从心力豆删除 %lld 条录音。"
-          }
-        }
-      }
-    },
+    "Deleted %lld recordings from the recorder.": {},
     "Deleted recordings can't be recovered. A recording is only deleted when the copy on this iPhone is complete and checked against the Heart bean.": {
       "localizations": {
         "zh-Hans": {
@@ -2002,16 +1960,7 @@
         }
       }
     },
-    "It needs long Heart mode recordings from two different days, with the Heart bean clipped on.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "需要两天里各有一段较长的心力模式录音，而且心力豆别在身上。"
-          }
-        }
-      }
-    },
+    "It needs long Heart mode recordings from two different days, with the recorder clipped on.": {},
     "Its audio was already removed under Heart mode's audio retention; this deletes the transcript, summary and to-dos left on this iPhone.": {
       "localizations": {
         "zh-Hans": {
@@ -2112,6 +2061,7 @@
         }
       }
     },
+    "LLM server not reachable": {},
     "LLM service": {
       "localizations": {
         "zh-Hans": {
@@ -2128,16 +2078,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "大模型服务已连通"
-          }
-        }
-      }
-    },
-    "LLM service not reachable": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "大模型服务连不上"
           }
         }
       }
@@ -2882,6 +2822,7 @@
         }
       }
     },
+    "Other recordings also went missing from the recorder. Sync to see what's still on it.": {},
     "Overview of the day": {
       "localizations": {
         "zh-Hans": {
@@ -3502,16 +3443,7 @@
         }
       }
     },
-    "Skipped: LLM service not reachable": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "跳过：大模型服务连不上"
-          }
-        }
-      }
-    },
+    "Skipped: LLM server not reachable": {},
     "So far: %lld recordings from %lld days.": {
       "localizations": {
         "zh-Hans": {
@@ -3648,6 +3580,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "自动摘要与日记"
+          }
+        }
+      }
+    },
+    "Summaries and the diary are written by your own agent through MCP. Transcripts go to the agent and the model behind it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "摘要和日记由你自己的 agent 经 MCP 写。转写会交给这个 agent 和它背后的模型。"
           }
         }
       }
@@ -3892,16 +3834,7 @@
         }
       }
     },
-    "Take the recorder out of its case, or press the button on the case to wake it. OpenBean keeps looking.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "把录音豆从充电盒里拿出来，或按一下充电盒的按钮唤醒它。OpenBean 会一直找。"
-          }
-        }
-      }
-    },
+    "Take the recorder out of its case, or press the button on the case, to connect.": {},
     "Tap a line to play from there": {
       "localizations": {
         "zh-Hans": {
@@ -3962,16 +3895,6 @@
         }
       }
     },
-    "The Heart bean is still busy sending. Sync continues shortly from where it stopped.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "心力豆还在忙着发送，稍后从断开的地方接着同步。"
-          }
-        }
-      }
-    },
     "The Heart bean isn't connected": {
       "localizations": {
         "zh-Hans": {
@@ -3982,32 +3905,15 @@
         }
       }
     },
-    "The LLM service did not answer: %@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "大模型服务没有响应：%@"
-          }
-        }
-      }
-    },
+    "The LLM server didn't answer. Check that it's running, then try again.": {},
+    "The LLM server isn't reachable. The diary is written once it's back.": {},
+    "The LLM server rejected the API key. Check it in Settings → AI & agents.": {},
     "The LLM service is not reachable": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "大模型服务连不上"
-          }
-        }
-      }
-    },
-    "The LLM service is not reachable. Check the model in Settings.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "连不上大模型服务，请在设置里检查整理用的模型。"
           }
         }
       }
@@ -4022,32 +3928,12 @@
         }
       }
     },
-    "The LLM service isn't reachable; the diary is written once it's back.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "大模型服务连不上，服务恢复后补写日记。"
-          }
-        }
-      }
-    },
     "The LLM service rejected the API key": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "大模型服务拒绝了 API Key"
-          }
-        }
-      }
-    },
-    "The LLM service rejected the API key.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "大模型服务拒绝了 API Key。"
           }
         }
       }
@@ -4092,16 +3978,6 @@
         }
       }
     },
-    "The connection dropped. Sync continues when the Heart bean reconnects.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "连接断了。心力豆重新连上后会接着同步。"
-          }
-        }
-      }
-    },
     "The connection dropped. Sync continues when the recorder reconnects.": {
       "localizations": {
         "zh-Hans": {
@@ -4112,6 +3988,8 @@
         }
       }
     },
+    "The connection dropped. Try again when the recorder reconnects.": {},
+    "The copy on this Mac doesn't match the recorder, so the recording stays on the recorder.": {},
     "The diary and conversation summaries are written by the LLM service set in Settings.": {
       "localizations": {
         "zh-Hans": {
@@ -4122,16 +4000,7 @@
         }
       }
     },
-    "The diary couldn't be written; OpenBean tries again later.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "日记没写成，OpenBean 稍后会再试。"
-          }
-        }
-      }
-    },
+    "The diary couldn't be written. OpenBean tries again later.": {},
     "The diary wasn't written: %@, %lld times. OpenBean won't try again on its own until this day's recordings change.": {
       "localizations": {
         "zh-Hans": {
@@ -4162,6 +4031,7 @@
         }
       }
     },
+    "The download stopped. Check the internet connection and try again.": {},
     "The key is kept in this iPhone's keychain. Model names change over time; Test connection checks the name with the service.": {
       "localizations": {
         "zh-Hans": {
@@ -4182,6 +4052,7 @@
         }
       }
     },
+    "The model isn't available. Check it in Settings.": {},
     "The model's reply could not be used. Try again or use a larger model.": {
       "localizations": {
         "zh-Hans": {
@@ -4192,6 +4063,7 @@
         }
       }
     },
+    "The recorder didn't delete the recording. Try again in a moment.": {},
     "The recorder didn't start its Wi‑Fi. Try again, or keep syncing over Bluetooth.": {
       "localizations": {
         "zh-Hans": {
@@ -4202,6 +4074,8 @@
         }
       }
     },
+    "The recorder is busy with a sync or voice typing. Try again when it's done.": {},
+    "The recorder is recording. Try again after it stops.": {},
     "The recorder is still busy sending. Sync continues shortly from where it stopped.": {
       "localizations": {
         "zh-Hans": {
@@ -4432,6 +4306,7 @@
         }
       }
     },
+    "This recording is no longer on the recorder.": {},
     "This recording is no longer on this iPhone.": {
       "localizations": {
         "zh-Hans": {
@@ -4472,6 +4347,7 @@
         }
       }
     },
+    "This recording isn't fully on this Mac yet. Sync it first.": {},
     "This term is already in the list.": {
       "localizations": {
         "zh-Hans": {
@@ -4922,16 +4798,7 @@
         }
       }
     },
-    "Waiting until the Heart bean is free": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "等心力豆空出来"
-          }
-        }
-      }
-    },
+    "Waiting until the recorder is free": {},
     "Wear your Heart bean all day. When it goes back in its case, OpenBean syncs it — even with your iPhone in your pocket — and sorts the day into conversations, a diary and to-dos.": {
       "localizations": {
         "zh-Hans": {

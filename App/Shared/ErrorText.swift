@@ -36,9 +36,9 @@ enum ErrorText {
             case .busy: return String(localized: "The recorder is busy with a sync or voice typing. Try again when it's done.")
             case .recording: return String(localized: "The recorder is recording. Try again after it stops.")
             case .notOnRecorder: return String(localized: "This recording is no longer on the recorder.")
-            case .notDownloaded: return String(localized: "This recording isn't fully on this Mac yet. Sync it first.")
+            case .notDownloaded: return String(localized: "This recording isn't fully downloaded yet. Sync it first.")
             case .localAudioMissing, .emptyRecording, .durationMismatch:
-                return String(localized: "The copy on this Mac doesn't match the recorder, so the recording stays on the recorder.")
+                return String(localized: "The downloaded copy doesn't match the recorder, so the recording stays on the recorder.")
             }
         case .rejected?, .stillPresent?:
             return String(localized: "The recorder didn't delete the recording. Try again in a moment.")

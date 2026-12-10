@@ -74,13 +74,18 @@ final class SyncProgress {
 
 // MARK: - 文案（四步条、通知共用）
 
+// 心力模式的四步条和结束时的说明。iOS 上把设备叫「心力豆」（App/Mobile/DeviceWord.swift），Mac 一律叫录音豆
 enum SyncRunText {
     static func title(_ s: SyncRun.Step) -> String {
         switch s {
         case .download: return String(localized: "Download")
         case .transcribe: return String(localized: "Transcribe")
         case .diary: return String(localized: "Write diary")
+        #if os(iOS)
+        case .cleanUp: return String(localized: "Clean up Heart bean")
+        #else
         case .cleanUp: return String(localized: "Clean up recorder")
+        #endif
         }
     }
 
@@ -92,7 +97,11 @@ enum SyncRunText {
         case .running:
             switch p.note {
             case .pausedForVoiceTyping: return String(localized: "Paused for voice typing")
+            #if os(iOS)
+            case .deviceBusy: return String(localized: "Waiting until the Heart bean is free")
+            #else
             case .deviceBusy: return String(localized: "Waiting until the recorder is free")
+            #endif
             case .llmUnreachable: return String(localized: "LLM server not reachable")
             default:
                 if let t = p.total, t > 0 { return String(localized: "\(p.done) of \(t)") }
@@ -131,10 +140,11 @@ enum SyncRunText {
         guard r.options.deletesFromRecorder, r.progress(.cleanUp).state == .done else { return nil }
         var parts: [String] = []
         let d = r.deletedFromRecorder, k = r.keptOnRecorder
-        if d > 0 { parts.append(String(localized: "Deleted \(d) recordings from the recorder.")) }
         #if os(iOS)
-        if k > 0 { parts.append(String(localized: "\(k) stayed on the recorder because they couldn't be checked against the copy on this iPhone.")) }
+        if d > 0 { parts.append(String(localized: "Deleted \(d) recordings from the Heart bean.")) }
+        if k > 0 { parts.append(String(localized: "\(k) stayed on the Heart bean because they couldn't be checked against the copy on this iPhone.")) }
         #else
+        if d > 0 { parts.append(String(localized: "Deleted \(d) recordings from the recorder.")) }
         if k > 0 { parts.append(String(localized: "\(k) stayed on the recorder because they couldn't be checked against the copy on this Mac.")) }
         #endif
         if d > 0 { parts.append(retention(r.options.audioRetention)) }
@@ -177,7 +187,11 @@ enum SyncRunText {
         case (.failed, _): parts.append(String(localized: "Diary not written"))
         default: break
         }
+        #if os(iOS)
+        if r.deletedFromRecorder > 0 { parts.append(String(localized: "\(r.deletedFromRecorder) deleted from the Heart bean")) }
+        #else
         if r.deletedFromRecorder > 0 { parts.append(String(localized: "\(r.deletedFromRecorder) deleted from the recorder")) }
+        #endif
         return parts.joined(separator: " · ")
     }
 

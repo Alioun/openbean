@@ -57,12 +57,17 @@ struct MyVoiceSection: View {
             case let .downloadingModel(p):
                 ProgressView(value: p) { Text("Downloading the voice model…") }
             case let .modelFailed(e):
-                Text("Couldn't download the voice model: \(e)").foregroundStyle(.orange)
+                Text(e).foregroundStyle(.orange)
                 Button("Try again") { Task { await speakers.models?.downloadSpeaker(wifiOnly: wifiOnly); speakers.start() } }
             case let .learning(candidates, days):
                 Text("Learning your voice")
+                #if os(iOS)
+                Text("It needs long Heart mode recordings from two different days, with the Heart bean clipped on.")
+                    .font(.caption).foregroundStyle(.secondary)
+                #else
                 Text("It needs long Heart mode recordings from two different days, with the recorder clipped on.")
                     .font(.caption).foregroundStyle(.secondary)
+                #endif
                 if candidates > 0 {
                     Text("So far: \(candidates) recordings from \(days) days.").font(.caption).foregroundStyle(.secondary)
                 }
