@@ -8,19 +8,39 @@ public enum LLMChoice: String, Sendable, Equatable {
     case onDevice
     /// OpenAI 兼容服务（云端、或局域网里自己的服务）
     case service
-    /// 用户自己的 agent，经 openbean-mcp 的请求队列（AgentBridge；只在 Mac 上）
+    /// 用户自己的 agent，经 openbean-mcp 的请求队列（AgentBridge；只在 Mac 上，进阶选项）
     case agent
+    /// 用户装的 Claude Code，每个请求跑一次 claude -p（CLIBackend；只在 Mac 上）
+    case claudeCode
+    /// 用户装的 Codex，每个请求跑一次 codex exec（CLIBackend；只在 Mac 上）
+    case codex
     /// 没有可用的选择（iOS 上端侧模型不可用、也没选服务）
     case none
+
+    /// 命令行 agent 的选择对应哪个命令行
+    public var cli: AgentCLI? {
+        switch self {
+        case .claudeCode: return .claudeCode
+        case .codex: return .codex
+        default: return nil
+        }
+    }
 }
 
 /// 选择和外发的规则（App 的设置页、心力模式引导页都用这一份）
 public enum LLMChoiceRule {
-    /// Mac 版是 OpenAI 兼容服务（行为和以前一样），选了「你的 agent」时是 agent。iOS：选过就用选的；没选过时端侧模型能用就用端侧，
-    /// 不能用就是 none —— 绝不默认连任何云端。
-    /// - stored：存着的选择（"onDevice" / "service" / "agent" / 空 = 没选过）
+    /// Mac 版默认是 OpenAI 兼容服务（行为和以前一样），也可以选 Claude Code、Codex 或经 MCP 的 agent。
+    /// iOS：选过就用选的；没选过时端侧模型能用就用端侧，不能用就是 none —— 绝不默认连任何云端。
+    /// - stored：存着的选择（"onDevice" / "service" / "agent" / "claudeCode" / "codex" / 空 = 没选过）
     public static func resolve(stored: String, onDevice: OnDeviceAvailability, isMac: Bool) -> LLMChoice {
-        if isMac { return stored == LLMChoice.agent.rawValue ? .agent : .service }
+        if isMac {
+            switch LLMChoice(rawValue: stored) {
+            case .agent?: return .agent
+            case .claudeCode?: return .claudeCode
+            case .codex?: return .codex
+            default: return .service
+            }
+        }
         switch stored {
         case LLMChoice.onDevice.rawValue: return .onDevice
         case LLMChoice.service.rawValue: return .service
@@ -44,7 +64,7 @@ public enum LLMChoiceRule {
     public static func usable(_ choice: LLMChoice, sendsOut: Bool, confirmed: Bool) -> Bool {
         switch choice {
         case .none: return false
-        case .onDevice, .agent: return true
+        case .onDevice, .agent, .claudeCode, .codex: return true
         case .service: return !sendsOut || confirmed
         }
     }

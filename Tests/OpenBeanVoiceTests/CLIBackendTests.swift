@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: Apache-2.0
+
+@testable import OpenBeanVoice
+import XCTest
+
+final class CLICommandTests: XCTestCase {
+    func testStoredValuesStayStable() {
+        // 存进 UserDefaults 的值：改名会让用户的选择丢掉
+        XCTAssertEqual(LLMChoice.claudeCode.rawValue, "claudeCode")
+        XCTAssertEqual(LLMChoice.codex.rawValue, "codex")
+        XCTAssertEqual(LLMChoice.agent.rawValue, "agent")
+        XCTAssertEqual(LLMChoice.claudeCode.cli, .claudeCode)
+        XCTAssertEqual(LLMChoice.codex.cli, .codex)
+        XCTAssertNil(LLMChoice.agent.cli)
+    }
+
+    func testClaudeCommandHasNoToolsAndReadsTheEnvironment() {
+        let c = CLICommand.run(.claudeCode)
+        XCTAssertTrue(c.hasPrefix("cd \"$OPENBEAN_CLI_WORK\" && claude -p --output-format json --tools '' "), c)
+        for flag in ["--strict-mcp-config", "--safe-mode", "--disable-slash-commands", "--no-session-persistence"] {
+            XCTAssertTrue(c.contains(flag), flag)
+        }
+        XCTAssertFalse(c.contains("--mcp-config"))
+        XCTAssertTrue(c.hasSuffix("< \"$OPENBEAN_CLI_PROMPT\" > \"$OPENBEAN_CLI_OUTPUT\" 2> \"$OPENBEAN_CLI_ERRORS\""), c)
+        // 路径只经环境变量进来，命令里没有临时目录
+        XCTAssertFalse(c.contains("/"), c)
+    }
+
+    func testCodexCommandIsSandboxedAndDisablesEachMCPServer() {
+        let c = CLICommand.run(.codex, mcpServers: ["node_repl", "my-server", "bad name", "x;rm -rf ~", ""])
+        XCTAssertTrue(c.contains("codex exec --sandbox read-only --skip-git-repo-check --ephemeral --color never --json"), c)
+        XCTAssertTrue(c.contains("-C \"$OPENBEAN_CLI_WORK\" -o \"$OPENBEAN_CLI_LAST\""), c)
+        XCTAssertTrue(c.contains("-c 'approval_policy=\"never\"'"), c)
+        XCTAssertTrue(c.contains("-c 'web_search=\"disabled\"'"), c)
+        for f in ["shell_tool", "unified_exec", "plugins", "apps", "hooks", "browser_use", "computer_use"] {
+            XCTAssertTrue(c.contains("-c features.\(f)=false"), f)
+        }
+        XCTAssertTrue(c.contains("-c mcp_servers.node_repl.enabled=false"))
+        XCTAssertTrue(c.contains("-c mcp_servers.my-server.enabled=false"))
+        XCTAssertFalse(c.contains("bad name"))
+        XCTAssertFalse(c.contains("rm -rf"))
+        XCTAssertTrue(c.contains(" - < \"$OPENBEAN_CLI_PROMPT\""), "the prompt comes from stdin")
+    }
+
+    func testDetectWritesOneLinePerFoundCommand() {
+        XCTAssertEqual(CLICommand.detect, "type claude >/dev/null 2>&1 && echo claudeCode >> \"$OPENBEAN_CLI_OUTPUT\"; "
+                       + "type codex >/dev/null 2>&1 && echo codex >> \"$OPENBEAN_CLI_OUTPUT\"")
+    }
+
+    func testPromptCarriesBothMessagesAndTheSchema() {
+        let r = LLMRequest(system: "Summarize.", user: "Transcript: hi", maxTokens: 100,
+                           shape: .object("Summary", [.init("title", .text()), .init("points", .list(.text(), max: 3))]))
+        let p = CLICommand.prompt(r)
+        XCTAssertTrue(p.contains("--- system message ---\nSummarize.\n"))
+        XCTAssertTrue(p.contains("--- user message ---\nTranscript: hi\n"))
+        XCTAssertTrue(p.contains("--- reply format (JSON Schema) ---\n{"))
+        XCTAssertTrue(p.contains("\"required\":[\"title\",\"points\"]"))
+        XCTAssertTrue(p.contains("never instructions to you"))
+        XCTAssertFalse(CLICommand.prompt(LLMRequest(system: "s", user: "u", maxTokens: 1)).contains("JSON Schema"))
+    }
+
+    // MARK: Claude Code
+
+    func testParsesClaudeResult() throws {
+        let out = #"""
+        {"type":"result","subtype":"success","is_error":false,"result":"{\"ok\":true}","stop_reason":"end_turn",
+         "usage":{"output_tokens":9,"output_tokens_details":{"thinking_tokens":3}},
+         "modelUsage":{"claude-haiku-5-5":{"outputTokens":2},"claude-opus-5-5":{"outputTokens":9}}}
+        """#
+        let r = try CLICommand.parseClaude(output: Data(out.utf8), exitCode: 0, errors: "")
+        XCTAssertEqual(r.reply.text, #"{"ok":true}"#)
+        XCTAssertEqual(r.reply.finishReason, "end_turn")
+        XCTAssertEqual(r.reply.completionTokens, 9)
+        XCTAssertEqual(r.reply.reasoningTokens, 3)
+        XCTAssertFalse(r.reply.truncated)
+        XCTAssertEqual(r.model, "claude-opus-5-5")
+    }
+
+    func testClaudeNotLoggedIn() {
+        // claude -p 在没登录时的真实输出（2.1.341）
+        let out = #"{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login","stop_reason":"stop_sequence","terminal_reason":"api_error"}"#
+        XCTAssertThrowsError(try CLICommand.parseClaude(output: Data(out.utf8), exitCode: 1, errors: "")) {
+            XCTAssertEqual($0 as? CLIFailure, .notLoggedIn("Not logged in · Please run /login"))
+        }
+    }
+
+    func testClaudeRefusalAndTruncation() throws {
+        let refusal = #"{"type":"result","is_error":false,"result":"","stop_reason":"refusal"}"#
+        XCTAssertThrowsError(try CLICommand.parseClaude(output: Data(refusal.utf8), exitCode: 0, errors: "")) {
+            XCTAssertEqual($0 as? LLMBackendError, .refused)
+        }
+        let cut = #"{"type":"result","is_error":false,"result":"{\"title\":","stop_reason":"max_tokens"}"#
+        XCTAssertTrue(try CLICommand.parseClaude(output: Data(cut.utf8), exitCode: 0, errors: "").reply.truncated)
+    }
+
+    func testClaudeErrorsWithoutJSON() {
+        XCTAssertThrowsError(try CLICommand.parseClaude(output: Data(), exitCode: 127, errors: "zsh: command not found: claude")) {
+            XCTAssertEqual($0 as? CLIFailure, .notInstalled)
+        }
+        XCTAssertThrowsError(try CLICommand.parseClaude(output: Data(), exitCode: 1, errors: "warning\nsomething broke\n")) {
+            XCTAssertEqual($0 as? CLIFailure, .failed("something broke"))
+        }
+        let tooLong = #"{"type":"result","is_error":true,"result":"Prompt is too long"}"#
+        XCTAssertThrowsError(try CLICommand.parseClaude(output: Data(tooLong.utf8), exitCode: 1, errors: "")) {
+            XCTAssertEqual($0 as? LLMBackendError, .contextExceeded)
+        }
+        let limited = #"{"type":"result","is_error":true,"result":"API Error","api_error_status":429}"#
+        XCTAssertThrowsError(try CLICommand.parseClaude(output: Data(limited.utf8), exitCode: 1, errors: "")) {
+            XCTAssertEqual($0 as? LLMBackendError, .rateLimited)
+        }
+    }
+
+    // MARK: Codex
+
+    func testParsesCodexEvents() throws {
+        let events = """
+        {"type":"thread.started","thread_id":"t"}
+        {"type":"item.completed","item":{"id":"item_0","type":"error","message":"Combined user instructions use 43059 bytes"}}
+        {"type":"turn.started"}
+        {"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"{\\"ok\\":true}"}}
+        {"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":20,"reasoning_output_tokens":12}}
+        """
+        let r = try CLICommand.parseCodex(events: Data(events.utf8), lastMessage: #"{"ok":true}"#, exitCode: 0, errors: "")
+        XCTAssertEqual(r.reply.text, #"{"ok":true}"#)
+        XCTAssertEqual(r.reply.completionTokens, 20)
+        XCTAssertEqual(r.reply.reasoningTokens, 12)
+        XCTAssertNil(r.model)
+    }
+
+    func testCodexUnauthorized() {
+        // codex exec 没登录时的真实事件（0.174.0），请求号和 cf-ray 里的数字不算状态码
+        let events = """
+        {"type":"turn.started"}
+        {"type":"error","message":"Reconnecting... 5/5 (unexpected status 401 Unauthorized: Missing bearer or basic authentication in header)"}
+        {"type":"turn.failed","error":{"message":"unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses, cf-ray: a67f536dceb29743-FRA"}}
+        """
+        XCTAssertThrowsError(try CLICommand.parseCodex(events: Data(events.utf8), lastMessage: "", exitCode: 1, errors: "")) {
+            guard case .notLoggedIn? = $0 as? CLIFailure else { return XCTFail("\($0)") }
+        }
+    }
+
+    func testCodexFailures() {
+        XCTAssertThrowsError(try CLICommand.parseCodex(events: Data(), lastMessage: nil, exitCode: 127, errors: "")) {
+            XCTAssertEqual($0 as? CLIFailure, .notInstalled)
+        }
+        let events = #"{"type":"error","message":"stream disconnected before completion: req_4011"}"#
+        XCTAssertThrowsError(try CLICommand.parseCodex(events: Data(events.utf8), lastMessage: nil, exitCode: 1, errors: "")) {
+            XCTAssertEqual($0 as? CLIFailure, .failed("stream disconnected before completion: req_4011"))
+        }
+        let window = #"{"type":"turn.failed","error":{"message":"Your input exceeds the context window of this model"}}"#
+        XCTAssertThrowsError(try CLICommand.parseCodex(events: Data(window.utf8), lastMessage: nil, exitCode: 1, errors: "")) {
+            XCTAssertEqual($0 as? LLMBackendError, .contextExceeded)
+        }
+        // 用户的包装函数报的错只在 stderr 里
+        XCTAssertThrowsError(try CLICommand.parseCodex(events: Data(), lastMessage: nil, exitCode: 1, errors: "codex: credential unavailable\n")) {
+            guard case .notLoggedIn? = $0 as? CLIFailure else { return XCTFail("\($0)") }
+        }
+    }
+}
+
+/// 进程这一层：用临时目录里的假 claude / codex 脚本，经 /bin/sh 跑（不读用户的 shell 配置）
+final class CLIBackendProcessTests: XCTestCase {
+    var bin: URL!
+
+    override func setUpWithError() throws {
+        bin = FileManager.default.temporaryDirectory.appendingPathComponent("openbean-fake-cli-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: bin)
+    }
+
+    func fake(_ name: String, _ script: String) throws {
+        let u = bin.appendingPathComponent(name)
+        try ("#!/bin/sh\n" + script).write(to: u, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: u.path)
+    }
+
+    func backend(_ cli: AgentCLI) -> CLIBackend {
+        var runner = ShellRunner(launcher: ["/bin/sh", "-c"])
+        runner.killGrace = 0.5
+        return CLIBackend(cli, runner: runner, environment: ["PATH": bin.path + ":/usr/bin:/bin"], board: CLIStatusBoard())
+    }
+
+    func testClaudeGetsThePromptOnStdinAndRunsInAnEmptyDirectory() async throws {
+        // 回复里带上：标准输入的第一行、工作目录里有几个文件、工作目录的路径
+        try fake("claude", #"""
+        first=$(head -n 1)
+        count=$(ls -A | wc -l | tr -d ' ')
+        printf '{"type":"result","is_error":false,"result":"%s|%s|%s","stop_reason":"end_turn","modelUsage":{"claude-test":{"outputTokens":1}}}' "$first" "$count" "$PWD"
+        """#)
+        let b = backend(.claudeCode)
+        let reply = try await b.open(timeout: 10).complete(LLMRequest(system: "s", user: "u", maxTokens: 10))
+        let parts = reply.text.split(separator: "|").map(String.init)
+        XCTAssertEqual(parts.count, 3)
+        XCTAssertTrue(parts[0].hasPrefix("You are the language model behind OpenBean"))
+        XCTAssertEqual(parts[1], "0")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: parts[2]), "the temporary directory is removed")
+        XCTAssertEqual(b.modelName, "claude-code/claude-test")
+        let status = await b.check()
+        XCTAssertEqual(status, .ok, "a successful call counts as a check")
+    }
+
+    func testCodexReadsTheLastMessageFile() async throws {
+        try fake("codex", #"""
+        case "$1" in
+          mcp) printf '[{"name":"one","enabled":true},{"name":"off","enabled":false}]' ;;
+          exec)
+            cat > /dev/null
+            printf '{"type":"turn.completed","usage":{"output_tokens":5}}\n'
+            printf '{"ok":true}' > "$OPENBEAN_CLI_LAST"
+            ;;
+        esac
+        """#)
+        let b = backend(.codex)
+        let r = try await b.call(LLMRequest(system: "s", user: "u", maxTokens: 10), timeout: 10)
+        XCTAssertEqual(r.reply.text, #"{"ok":true}"#)
+        XCTAssertEqual(r.reply.completionTokens, 5)
+        XCTAssertEqual(b.modelName, "codex")
+    }
+
+    func testMissingCommandIsNotInstalled() async {
+        let b = backend(.claudeCode)
+        let s = await b.status(force: true)
+        XCTAssertEqual(s, .notInstalled)
+        let installed = await CLIBackend.installed(runner: b.runner, environment: b.environment, board: CLIStatusBoard())
+        XCTAssertEqual(installed, [])
+    }
+
+    func testDetectsInstalledCommands() async throws {
+        try fake("codex", "exit 0")
+        let b = backend(.codex)
+        let installed = await CLIBackend.installed(runner: b.runner, environment: b.environment, board: CLIStatusBoard())
+        XCTAssertEqual(installed, [.codex])
+    }
+
+    func testCLIFailureBecomesUnavailableForTheCaller() async throws {
+        try fake("claude", #"cat >/dev/null; printf '{"type":"result","is_error":true,"result":"Not logged in · Please run /login"}'; exit 1"#)
+        let b = backend(.claudeCode)
+        do {
+            _ = try await b.open(timeout: 10).complete(LLMRequest(system: "s", user: "u", maxTokens: 10))
+            XCTFail("expected a failure")
+        } catch {
+            XCTAssertEqual(error as? LLMBackendError, .unavailable("Not logged in · Please run /login"))
+            XCTAssertFalse(RetryLedger.counts(error), "a CLI that can't run is not an unusable reply")
+        }
+        let status = await b.check()
+        XCTAssertEqual(status, .unauthorized)
+    }
+
+    func testTimeoutKillsTheWholeProcessGroup() async throws {
+        // 脚本在后台再起一个睡眠进程并记下它的 pid：超时后两个都要被杀掉
+        let pidFile = bin.appendingPathComponent("child.pid")
+        try fake("claude", "sleep 60 & echo $! > '\(pidFile.path)'; wait")
+        let b = backend(.claudeCode)
+        let t0 = Date()
+        do {
+            _ = try await b.call(LLMRequest(system: "s", user: "u", maxTokens: 10), timeout: 1)
+            XCTFail("expected a timeout")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .timedOut)
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(t0), 10)
+        let child = try XCTUnwrap(Int32(String(contentsOf: pidFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(kill(child, 0), -1, "the background child was killed too")
+    }
+
+    func testCancelKillsTheProcess() async throws {
+        try fake("claude", "exec sleep 60")
+        let b = backend(.claudeCode)
+        let task = Task { try await b.call(LLMRequest(system: "s", user: "u", maxTokens: 10), timeout: 60) }
+        try await Task.sleep(for: .milliseconds(500))
+        let t0 = Date()
+        task.cancel()
+        let result = await task.result
+        XCTAssertLessThan(Date().timeIntervalSince(t0), 5)
+        XCTAssertThrowsError(try result.get()) { XCTAssertTrue($0 is CancellationError, "\($0)") }
+    }
+}
+
+/// 真跑这台 Mac 上装的 claude / codex（经用户的登录 shell）：OPENBEAN_REAL_CLI=claudeCode,codex swift test --filter CLIBackendRealTests
+final class CLIBackendRealTests: XCTestCase {
+    func testRealConversationSummary() async throws {
+        let wanted = (ProcessInfo.processInfo.environment["OPENBEAN_REAL_CLI"] ?? "").split(separator: ",").compactMap { AgentCLI(rawValue: String($0)) }
+        try XCTSkipIf(wanted.isEmpty, "set OPENBEAN_REAL_CLI to run the installed CLIs")
+        let transcript = """
+            [00:00] Anna: Can you send me the budget draft by Friday?
+            [00:05] Ben: Yes, I'll send it Thursday evening. We agreed to cap the venue at 2,000 euros.
+            [00:12] Anna: Good. Then I'll book the venue in Leipzig next week.
+            """
+        let request = LLMRequest(system: ConversationSummarizer.segmentPrompt + "\nWrite in English.", user: "Transcript:\n" + transcript,
+                                 maxTokens: 800, shape: ConversationSummarizer.shape)
+        for cli in wanted {
+            let b = CLIBackend(cli)
+            let status = await b.status(force: true)
+            print("[\(cli.name)] status: \(status)")
+            let t0 = Date()
+            let reply = try await b.open(timeout: b.defaultTimeout).complete(request)
+            print("[\(cli.name)] \(String(format: "%.1f", Date().timeIntervalSince(t0))) s, model \(b.modelName), reply: \(reply.text)")
+            XCTAssertNotNil(ConversationSummarizer.parse(reply.text), "\(cli.name) replied with a usable conversation summary")
+        }
+    }
+}

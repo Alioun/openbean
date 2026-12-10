@@ -284,8 +284,9 @@ final class NoteService {
         let status = await backend.check()
         guard status == .ok else {
             if manual {
-                fail(id, manual, status == .unauthorized ? String(localized: "The LLM server rejected the API key. Check it in Settings → AI & agents.")
-                                                         : Self.unreachableMessage(backend, status))
+                fail(id, manual, status == .unauthorized && backend is LLMService
+                    ? String(localized: "The LLM server rejected the API key. Check it in Settings → AI & agents.")
+                    : Self.unreachableMessage(backend, status))
             } else {
                 Log.write("跳过摘要 \(id)：服务不可用（\(status)）")
             }
@@ -379,6 +380,9 @@ final class NoteService {
         #if os(macOS)
         if backend is AgentBridge {
             return String(localized: "No agent is connected. Ask your agent to serve OpenBean's requests, for example with the write_heart_diary prompt.")
+        }
+        if let cli = (backend as? CLIBackend)?.cli {
+            return CLIText.problem(cli, status)
         }
         return String(localized: "The LLM server is not reachable. Check Settings → AI & agents.")
         #else

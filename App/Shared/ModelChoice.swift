@@ -6,7 +6,8 @@ import OpenBeanVoice
 /// 「整理」（摘要、段摘要、日记）用哪个模型（规则在 OpenBeanVoice 的 LLMChoiceRule）。
 ///
 /// Mac 版默认是 OpenAI 兼容服务（设置 → 润色里的地址、模型、密钥），行为和以前完全一样；
-/// 也可以选「你的 agent」（AgentBridge：用户自己的 agent 经 openbean-mcp 回请求），要先打开「允许 Agent 写摘要、开始同步」。
+/// 也可以选用户装的 Claude Code 或 Codex（CLIBackend：每个请求跑一次命令行），
+/// 或者进阶的「经 MCP 的 agent」（AgentBridge：用户自己的 agent 经 openbean-mcp 回请求），后者要先打开「允许 Agent 写摘要、开始同步」。
 /// iOS 版可以选苹果端侧模型或云端服务：没选过时，端侧模型能用就用端侧，不能用就不整理（绝不默认连云端）。
 
 /// 整理时文字去哪里：设置页、心力模式引导页都从这里读，说法保持一致
@@ -26,6 +27,9 @@ struct LLMDisclosure: Equatable, Sendable {
             return String(localized: "Summaries are written by Apple's on-device model. Nothing leaves this iPhone.")
         case .agent:
             return String(localized: "Summaries and the diary are written by your own agent through MCP. Transcripts go to the agent and the model behind it.")
+        case .claudeCode, .codex:
+            let name = choice.cli?.name ?? ""
+            return String(localized: "Transcripts are sent to the model \(name) uses, with your account. Audio stays on this Mac.")
         case .service where !serviceReady || serviceName == nil:
             return String(localized: "No service is set up yet, so nothing is sent anywhere.")
         case .service where sendsTextOffDevice:
@@ -65,6 +69,12 @@ extension Settings {
         case .agent:
             // 不允许 agent 动作时 openbean-mcp 也不回请求：当作没有后端
             return agentActions ? AgentBridge(library: AppPaths.library) : nil
+        case .claudeCode, .codex:
+            #if os(macOS)
+            return llmChoice.cli.map { CLIBackend($0) }
+            #else
+            return nil
+            #endif
         case .service:
             #if os(macOS)
             // Mac 和以前一样：地址能解析就用（URL(string:) 能解析的都算）
@@ -84,6 +94,8 @@ extension Settings {
             return LLMDisclosure(choice: choice, sendsTextOffDevice: false, serviceName: nil)
         case .agent:
             return LLMDisclosure(choice: choice, sendsTextOffDevice: true, serviceName: nil, serviceReady: agentActions)
+        case .claudeCode, .codex:
+            return LLMDisclosure(choice: choice, sendsTextOffDevice: true, serviceName: choice.cli?.name)
         case .service:
             return LLMDisclosure(choice: choice, sendsTextOffDevice: LLMChoiceRule.sendsTextOffDevice(choice, endpoint: polishEndpoint),
                                  serviceName: LLMChoiceRule.serviceName(provider: cloudProvider, endpoint: polishEndpoint),
@@ -111,3 +123,30 @@ extension Settings {
     static func keyAccount(_ provider: String) -> String { "llmKey." + provider }
     #endif
 }
+
+#if os(macOS)
+/// Claude Code、Codex 不能用时给用户看的话（设置页的状态行、手动写摘要失败时都用这里的）
+enum CLIText {
+    static func problem(_ cli: AgentCLI, _ status: LLMService.Status) -> String {
+        switch status {
+        case .ok: return ""
+        case .unauthorized: return problem(cli, .notLoggedIn)
+        case .unreachable("not installed"): return problem(cli, .notInstalled)
+        case let .unreachable(why): return problem(cli, .failed(why))
+        }
+    }
+
+    static func problem(_ cli: AgentCLI, _ status: CLIStatus) -> String {
+        let name = cli.name, command = cli.command
+        switch status {
+        case .ready: return ""
+        case .notInstalled:
+            return String(localized: "OpenBean can't find the \(command) command in your shell. Install \(name), then check again.")
+        case .notLoggedIn:
+            return String(localized: "\(name) isn't signed in. Run \(command) once in Terminal to sign in.")
+        case let .failed(why):
+            return String(localized: "\(name) didn't answer: \(why)")
+        }
+    }
+}
+#endif

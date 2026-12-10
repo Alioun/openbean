@@ -71,8 +71,12 @@ final class LLMChoiceTests: XCTestCase {
                 XCTAssertEqual(LLMChoiceRule.resolve(stored: s, onDevice: a, isMac: true), .service)
             }
             XCTAssertEqual(LLMChoiceRule.resolve(stored: "agent", onDevice: a, isMac: true), .agent)
-            // iPhone 没有 agent：存着 agent 也按没选过算
-            XCTAssertNotEqual(LLMChoiceRule.resolve(stored: "agent", onDevice: a, isMac: false), .agent)
+            XCTAssertEqual(LLMChoiceRule.resolve(stored: "claudeCode", onDevice: a, isMac: true), .claudeCode)
+            XCTAssertEqual(LLMChoiceRule.resolve(stored: "codex", onDevice: a, isMac: true), .codex)
+            // iPhone 没有 agent、也不跑命令行：存着这些也按没选过算
+            for s in ["agent", "claudeCode", "codex"] {
+                XCTAssertFalse([.agent, .claudeCode, .codex].contains(LLMChoiceRule.resolve(stored: s, onDevice: a, isMac: false)))
+            }
         }
     }
 
