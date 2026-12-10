@@ -114,7 +114,7 @@ struct MainView: View {
         case .library: LibraryPage(model: model)
         case .dictation: DictationPage(model: model)
         case .recorder:
-            DeviceView(device: model.device, dictation: model.dictation, library: model.library, settings: model.settings)
+            DeviceView(device: model.device, dictation: model.dictation, library: model.library)
                 .navigationTitle("Recorder")
         case .settings: SettingsPage(model: model)
         }
@@ -236,7 +236,7 @@ struct DeviceFooter: View {
                     Circle().fill(device.isReady ? Color.green : Color.secondary.opacity(0.5)).frame(width: 7, height: 7)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(device.deviceName).font(.callout.weight(.medium)).lineLimit(1)
-                        Text(DeviceFooter.status(device, library)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(RecorderStatus.line(device, library)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
@@ -244,29 +244,39 @@ struct DeviceFooter: View {
             }
             .buttonStyle(.plain)
             .help("Show recorder details")
-            .accessibilityLabel(Text("\(device.deviceName), \(DeviceFooter.status(device, library))"))
+            .accessibilityLabel(Text("\(device.deviceName), \(RecorderStatus.line(device, library))"))
             .accessibilityHint(Text("Show recorder details"))
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 10)
     }
+}
 
-    static func status(_ device: DeviceController, _ library: LibraryStore) -> String {
+/// 录音豆的状态，一种说法：侧栏底部、录音豆页、菜单栏菜单和引导都用这一行
+@MainActor
+enum RecorderStatus {
+    static func line(_ device: DeviceController, _ library: LibraryStore) -> String {
         switch device.state {
         case .ready:
-            let b = device.battery.map { "\($0)%" } ?? ""
+            var parts = [String(localized: "Connected")]
+            if let b = device.battery { parts.append("\(b)%") }
             switch device.activity {
-            case .dictating: return String(localized: "Listening") + (b.isEmpty ? "" : " · \(b)")
+            case .dictating: parts.append(String(localized: "Voice typing"))
             case .syncing:
                 if case let .downloading(_, done, total, _, _) = library.sync {
-                    return String(localized: "Syncing \(done + 1) of \(total)")
+                    parts.append(String(localized: "Syncing \(done + 1) of \(total)"))
+                } else {
+                    parts.append(String(localized: "Syncing"))
                 }
-                return String(localized: "Syncing") + (b.isEmpty ? "" : " · \(b)")
-            case .idle: return b.isEmpty ? String(localized: "Connected") : String(localized: "Connected · \(b)")
+            case .idle:
+                if device.info?.recording == true { parts.append(String(localized: "Recording")) }
             }
+            return parts.joined(separator: " · ")
         case .connecting: return String(localized: "Connecting…")
         case .idle, .searching: return String(localized: "Searching…")
-        case .failed: return String(localized: "Not connected")
+        case .failed:
+            let n = String(localized: "Not connected")
+            return device.problem.map { "\(n) · \($0.title)" } ?? n
         }
     }
 }
@@ -470,14 +480,9 @@ struct LibraryPage: View {
 struct DictationHistoryView: View {
     let log: DictationLog
     let settings: Settings
-    let library: LibraryStore
     /// 打开这一页的设置（语音输入设置）
     var openSettings: () -> Void = {}
     @State private var confirmClear = false
-    /// 清理以前留在录音豆上的语音输入文件：确认框里列的条目，和删完的结果
-    @State private var leftover: [Recording] = []
-    @State private var confirmLeftover = false
-    @State private var leftoverResult: String?
 
     var body: some View {
         List {
@@ -520,54 +525,17 @@ struct DictationHistoryView: View {
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    // 以前留在录音豆上的语音输入文件（原来在录音库的「语音输入片段」筛选里）
-                    Button("Delete voice-typing files from recorder…") {
-                        Task {
-                            // 先读一遍设备列表，确认框里的条数和时长用最新的
-                            await library.refreshDeviceList()
-                            leftover = library.leftoverDictationFiles
-                            confirmLeftover = !leftover.isEmpty
-                        }
-                    }
-                    .disabled(library.leftoverDictationFiles.isEmpty || !library.recorderIdle)
-                    Divider()
-                    Button("Clear history…", role: .destructive) { confirmClear = true }
-                        .disabled(log.entries.isEmpty)
-                } label: {
-                    Label("More", systemImage: "ellipsis.circle")
-                }
-                .help("More")
+                Button("Clear history…", role: .destructive) { confirmClear = true }
+                    .disabled(log.entries.isEmpty)
             }
-        }
-        .confirmationDialog(leftoverTitle, isPresented: $confirmLeftover) {
-            Button("Delete from recorder", role: .destructive) {
-                let ids = leftover.map(\.id)
-                Task {
-                    let r = await library.deleteLeftoverDictation(ids)
-                    leftoverResult = String(localized: "Deleted \(r.deleted), failed \(r.failed).")
-                }
-            }
-        } message: {
-            Text("These files were never downloaded to this Mac. Some may have been continued by later voice typing, so they can be longer than one dictation. This cannot be undone.")
-        }
-        .alert("Voice-typing files", isPresented: Binding(
-            get: { leftoverResult != nil }, set: { if !$0 { leftoverResult = nil } }
-        )) {
-            Button("OK") { leftoverResult = nil }
-        } message: {
-            Text(leftoverResult ?? "")
         }
         .confirmationDialog("Clear all voice typing history?", isPresented: $confirmClear) {
             Button("Clear history", role: .destructive) { log.clear() }
+            Button("Cancel", role: .cancel) {}
+                .keyboardShortcut(.defaultAction)
         } message: {
             Text("This removes the text kept on this Mac. It does not change anything you already typed.")
         }
-    }
-
-    private var leftoverTitle: String {
-        let total = leftover.reduce(0) { $0 + $1.duration }
-        return String(localized: "Delete \(leftover.count) voice-typing files (\(LibraryStore.clock(total)) in total) from the recorder?")
     }
 
     /// 按天分组，和「今天」页同一个分天函数（一天从凌晨 4 点算）：凌晨 1 点的语音输入算前一天

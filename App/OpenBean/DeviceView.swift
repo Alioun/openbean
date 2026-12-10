@@ -8,8 +8,11 @@ struct DeviceView: View {
     let device: DeviceController
     let dictation: Dictation
     let library: LibraryStore
-    let settings: Settings
     @State private var confirmForget = false
+    /// 清理以前留在录音豆上的语音输入文件：确认框里列的条目，和删完的结果
+    @State private var leftover: [Recording] = []
+    @State private var confirmLeftover = false
+    @State private var leftoverResult: String?
 
     var body: some View {
         Form {
@@ -18,11 +21,10 @@ struct DeviceView: View {
                     BeanBadge(size: 44, color: device.isReady ? .accentColor : .secondary.opacity(0.5))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(device.deviceName).font(.title3.weight(.semibold))
-                        Text(stateText).foregroundStyle(.secondary)
+                        Text(RecorderStatus.line(device, library)).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Refresh") { Task { await device.refreshInfo() } }
-                        .disabled(!device.isReady || device.activity != .idle)
+                    if let i = device.info { recordButton(i) }
                 }
             }
 
@@ -53,24 +55,18 @@ struct DeviceView: View {
                     ProgressView(value: used / total) {
                         Text("\(bytes(used)) of \(bytes(total)) used")
                     }
-                }
-                Section("Recording") {
-                    LabeledContent("Status", value: activityText(i))
-                    // 一个按钮，跟着录音状态变；按完读一次设备信息，按钮上的字马上对得上
-                    if i.recording == true {
-                        Button("Stop recording") {
-                            Task { await device.stopRecording(); await device.refreshInfo() }
+                    // 以前留在录音豆上的语音输入文件（从没下载到这台 Mac）
+                    if !library.leftoverDictationFiles.isEmpty {
+                        Button("Delete voice-typing files…") {
+                            Task {
+                                // 先读一遍设备列表，确认框里的条数和时长用最新的
+                                await library.refreshDeviceList()
+                                leftover = library.leftoverDictationFiles
+                                confirmLeftover = !leftover.isEmpty
+                            }
                         }
-                        .disabled(!device.isReady)
-                    } else {
-                        Button("Start recording") {
-                            dictation.ignoreNextStart = true
-                            Task { await device.startRecording(); await device.refreshInfo() }
-                        }
-                        .disabled(!device.isReady)
+                        .disabled(!library.recorderIdle)
                     }
-                    Text("Records on the recorder without voice typing — for meetings and notes. Sync it to the library afterwards.")
-                        .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("About this recorder") {
                     LabeledContent("Firmware", value: i.firmware)
@@ -82,57 +78,69 @@ struct DeviceView: View {
 
             // 同步、清理的设置在设置页的这一类里
             Section {
-                LabeledContent("Automatic sync and deleting from the device") {
-                    Button("Recorder settings…") {
-                        AppModel.shared.nav.open(SettingsRoute(.recorder))
-                    }
+                LabeledContent("Automatic sync and deleting from the recorder") {
+                    Button("Recorder settings…") { AppModel.shared.nav.open(SettingsRoute(.recorder)) }
                 }
-            }
-
-            Section {
-                // 没连上时「忘记」不该是页面上最显眼的按钮（它解决不了连接问题），收成说明下面的一个链接
-                if device.isReady {
-                    Button("Forget this recorder…", role: .destructive) { confirmForget = true }
-                }
+                Button("Forget this recorder…", role: .destructive) { confirmForget = true }
             } footer: {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("OpenBean never pairs, unbinds, resets or updates the recorder. It deletes a recording from the recorder only when you ask and that recording is safely on this Mac, or, after voice typing, the file it created for that dictation (see above).")
-                        .font(.caption).foregroundStyle(.secondary)
-                    if !device.isReady {
-                        Button("Forget this recorder…") { confirmForget = true }
-                            .buttonStyle(.link).font(.caption)
-                    }
-                }
+                Text("OpenBean never pairs, unbinds, resets or updates the recorder.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
-        // 打开这页时读一次设备信息（和「刷新」一样），录音按钮按真实的录音状态显示
+        // 打开这页时读一次设备信息，录音按钮按真实的录音状态显示
         .task { await device.refreshInfo() }
         .confirmationDialog("Forget this recorder?", isPresented: $confirmForget) {
             Button("Forget", role: .destructive) { device.forget() }
+            Button("Cancel", role: .cancel) {}
+                .keyboardShortcut(.defaultAction)
         } message: {
             Text("OpenBean disconnects and searches again. Nothing on the recorder changes.")
         }
-    }
-
-    private var stateText: String {
-        switch device.state {
-        case .ready:
-            switch device.activity {
-            case .dictating: return String(localized: "Connected · voice typing")
-            case .syncing: return String(localized: "Connected · syncing")
-            case .idle: return String(localized: "Connected")
+        .confirmationDialog(leftoverTitle, isPresented: $confirmLeftover) {
+            Button("Delete from recorder", role: .destructive) {
+                let ids = leftover.map(\.id)
+                Task {
+                    let r = await library.deleteLeftoverDictation(ids)
+                    leftoverResult = String(localized: "Deleted \(r.deleted), failed \(r.failed).")
+                }
             }
-        case .connecting: return String(localized: "Connecting…")
-        case .idle, .searching:
-            return String(localized: "Searching… Take the recorder out of its case.")
-        case .failed: return String(localized: "Not connected · OpenBean keeps trying")
+            Button("Cancel", role: .cancel) {}
+                .keyboardShortcut(.defaultAction)
+        } message: {
+            Text("These files were never downloaded to this Mac. Some may have been continued by later voice typing, so they can be longer than one dictation. This cannot be undone.")
+        }
+        .alert("Voice-typing files", isPresented: Binding(
+            get: { leftoverResult != nil }, set: { if !$0 { leftoverResult = nil } }
+        )) {
+            Button("OK") { leftoverResult = nil }
+        } message: {
+            Text(leftoverResult ?? "")
         }
     }
 
-    private func activityText(_ i: DeviceInfo) -> String {
-        if device.activity == .dictating { return String(localized: "Voice typing") }
-        return i.recording == true ? String(localized: "Recording") : String(localized: "Not recording")
+    /// 一个按钮，跟着录音状态变；按完读一次设备信息，按钮上的字马上对得上
+    @ViewBuilder private func recordButton(_ i: DeviceInfo) -> some View {
+        Group {
+            if i.recording == true {
+                Button("Stop recording") {
+                    Task { await device.stopRecording(); await device.refreshInfo() }
+                }
+            } else {
+                Button("Start recording") {
+                    dictation.ignoreNextStart = true
+                    Task { await device.startRecording(); await device.refreshInfo() }
+                }
+                .help("Records on the recorder without voice typing, for meetings and notes. Sync it to Recordings afterwards.")
+            }
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(!device.isReady)
+    }
+
+    private var leftoverTitle: String {
+        let total = leftover.reduce(0) { $0 + $1.duration }
+        return String(localized: "Delete \(leftover.count) voice-typing files (\(LibraryStore.clock(total)) in total) from the recorder?")
     }
 
     private func battery(_ v: Int?, charging: Bool) -> String {

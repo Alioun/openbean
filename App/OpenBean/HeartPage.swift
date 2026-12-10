@@ -81,7 +81,7 @@ struct DictationPage: View {
 
     var body: some View {
         let nav = model.nav
-        DictationHistoryView(log: model.log, settings: model.settings, library: model.library) {
+        DictationHistoryView(log: model.log, settings: model.settings) {
             nav.open(SettingsRoute(.voiceTyping))
         }
         .navigationTitle("Voice typing")

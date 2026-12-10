@@ -78,7 +78,7 @@ final class StatusItemController: NSObject {
             actions.append(run)
             menu.addItem(i)
         }
-        text(Self.deviceLine(model))
+        text("\(d.deviceName) · \(RecorderStatus.line(d, model.library))")
         if let e = dict.lastError { text("⚠︎ \(e)") }
         if model.models.state != .ready { text(String(localized: "Speech models not downloaded")) }
         menu.addItem(.separator())
@@ -102,18 +102,5 @@ final class StatusItemController: NSObject {
     @objc private func run(_ sender: NSMenuItem) {
         guard actions.indices.contains(sender.tag) else { return }
         actions[sender.tag]()
-    }
-
-    static func deviceLine(_ model: AppModel) -> String {
-        let d = model.device
-        switch d.state {
-        case .idle, .searching:
-            return String(localized: "Looking for your recorder…")
-        case .connecting: return String(localized: "Connecting…")
-        case .ready:
-            let b = d.battery.map { String(localized: " · battery \($0)%") } ?? ""
-            return String(localized: "Recorder connected") + b
-        case let .failed(m): return String(localized: "Not connected: \(d.problem?.title ?? m)")
-        }
     }
 }

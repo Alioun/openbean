@@ -96,19 +96,15 @@ struct OnboardingView: View {
     private var recorder: some View {
         VStack(alignment: .leading, spacing: 18) {
             header("bean", "Connect your recorder",
-                   "Take the recorder out of its case. OpenBean finds it over Bluetooth — no pairing in System Settings needed. If macOS asks for Bluetooth access, allow it.")
+                   "Take the recorder out of its case, or press the button on the case. OpenBean finds it over Bluetooth without pairing in System Settings. If macOS asks for Bluetooth access, allow it.")
             HStack(spacing: 10) {
-                switch model.device.state {
-                case .ready:
+                if model.device.isReady {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                    Text("Connected to \(model.device.deviceName)")
-                case let .failed(e):
+                } else {
                     ProgressView().controlSize(.small)
-                    Text("Still looking… \(model.device.problem?.advice ?? e)").foregroundStyle(.secondary)
-                default:
-                    ProgressView().controlSize(.small)
-                    Text("Searching…").foregroundStyle(.secondary)
                 }
+                Text(RecorderStatus.line(model.device, model.library))
+                    .foregroundStyle(model.device.isReady ? .primary : .secondary)
             }
         }
     }
