@@ -83,7 +83,6 @@ struct TodayView: View {
         let today = boundary.day(of: Date())
         let day = model.nav.day.map { min($0, today) } ?? today
         let digest = DayDigest(day: day, boundary: boundary, library: library, log: model.log)
-        let firstRun = library.recordings.allSatisfy(\.isDictation) && model.log.entries.isEmpty
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 header(day: day, today: today)
@@ -92,9 +91,7 @@ struct TodayView: View {
                     HeartSyncStrip(progress: library.progress) { model.nav.open(SettingsRoute(.llmServer)) }
                     TodayDeviceLine(device: model.device, library: library) { model.nav.section = .recorder }
                 }
-                if firstRun {
-                    GettingStarted(model: model)
-                } else if digest.recordings.isEmpty {
+                if digest.recordings.isEmpty {
                     emptyDay(day: day, today: today)
                 } else {
                     attention(digest)
@@ -127,21 +124,15 @@ struct TodayView: View {
 
     private func header(day: Date, today: Date) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 10) {
-                Text(verbatim: day.formatted(.dateTime.year().month().day().weekday(.wide)) + " · "
-                     + String(localized: "starts at \(startLabel)"))
+            // 标题是「今天」「昨天」时补上日期；其他日子标题本身就是日期
+            if day >= boundary.day(today, offsetBy: -1) {
+                Text(day.formatted(.dateTime.year().month().day().weekday(.wide)))
                     .font(.callout).foregroundStyle(.secondary)
-                HeartOnBadge()
             }
             Text(title(day: day, today: today))
                 .font(.system(size: 28, weight: .bold))
                 .accessibilityAddTraits(.isHeader)
         }
-    }
-
-    private var startLabel: String {
-        Calendar.current.date(bySettingHour: boundary.startHour, minute: 0, second: 0, of: Date())!
-            .formatted(date: .omitted, time: .shortened)
     }
 
     @ToolbarContentBuilder private func toolbar(day: Date, today: Date) -> some ToolbarContent {
@@ -187,10 +178,10 @@ struct TodayView: View {
     @ViewBuilder private func attention(_ d: DayDigest) -> some View {
         let n = d.untranscribed.count
         if n > 0 {
-            TodayCallout(icon: "text.bubble", tint: .orange) {
+            TodayCallout(icon: "text.bubble", tint: .secondary) {
                 Text("\(n) recordings from this day aren't transcribed yet")
             } action: {
-                Button("Show") { model.nav.section = .library; library.filter = .untranscribed }
+                Button("Show recordings") { model.nav.section = .library; library.filter = .untranscribed }
             }
         }
     }
@@ -364,7 +355,8 @@ struct TodayRecordingBlock: View {
 
 // MARK: - 设备一行
 
-/// 「今天」顶上的设备一行：平时很淡（名字 · 电量）；有事（没连上、电量低、录音豆上有新录音、正在同步）才变成提示
+/// 「今天」顶上的设备一行：没事时不显示；有事（连不上、没连上而录音豆上有新录音、电量低、录音豆上有新录音）才变成提示。
+/// 同步进度在工具栏的同步按钮和四步条里，这里不再重复
 struct TodayDeviceLine: View {
     let device: DeviceController
     let library: LibraryStore
@@ -373,32 +365,15 @@ struct TodayDeviceLine: View {
     private var pending: [Recording] { library.recordings.filter { $0.onDevice && !$0.downloaded && !$0.isDictation } }
 
     var body: some View {
-        if case let .downloading(_, done, total, f, _) = library.sync {
-            TodayCallout(icon: "arrow.triangle.2.circlepath", tint: .accentColor) {
-                VStack(alignment: .leading, spacing: 6) {
-                    if let left = library.syncSecondsLeft {
-                        Text("Syncing \(done + 1) of \(total) — about \(SyncStatus.phrase(left)) left")
-                    } else {
-                        Text("Syncing \(done + 1) of \(total)")
-                    }
-                    ProgressView(value: f).controlSize(.small)
-                    WifiSuggestion(device: device, library: library)
-                }
-            } action: { EmptyView() }
+        if library.syncRunning || library.wifiRunning {
+            EmptyView()
         } else if !device.isReady {
-            let p = device.problem
-            TodayCallout(icon: p?.symbol ?? "antenna.radiowaves.left.and.right.slash", tint: .orange) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(p?.title ?? String(localized: "The recorder isn't connected")).fontWeight(.medium)
-                    Text(p?.advice ?? String(localized: "Take the recorder out of its case to connect."))
-                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    if !pending.isEmpty {
-                        Text("\(pending.count) new recordings are on the recorder. Sync them once it connects.")
-                            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            } action: {
-                Button("Recorder details", action: openRecorder)
+            // 只是没连上（录音豆在盒子里、在口袋里）是常态：有新录音等着、或者真连不上时才提示
+            if let p = device.problem {
+                notConnected(title: p.title, advice: p.advice, icon: p.symbol, tint: .orange)
+            } else if !pending.isEmpty {
+                notConnected(title: String(localized: "The recorder isn't connected"), advice: ConnectionProblem.connectHint,
+                             icon: "antenna.radiowaves.left.and.right.slash", tint: .secondary)
             }
         } else if !pending.isEmpty {
             TodayCallout(icon: "arrow.down.circle", tint: .accentColor) {
@@ -414,9 +389,21 @@ struct TodayDeviceLine: View {
             TodayCallout(icon: "battery.25percent", tint: .orange) {
                 Text("\(device.deviceName) battery is low (\(b)%). Put it back in its case to charge.")
             } action: { Button("Recorder details", action: openRecorder) }
-        } else {
-            // 没事：不显示（连接状态和电量在侧栏左下角）
-            EmptyView()
+        }
+    }
+
+    private func notConnected(title: String, advice: String, icon: String, tint: Color) -> some View {
+        TodayCallout(icon: icon, tint: tint) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).fontWeight(.medium)
+                Text(advice).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if !pending.isEmpty {
+                    Text("\(pending.count) new recordings are on the recorder. Sync them once it connects.")
+                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } action: {
+            Button("Recorder details", action: openRecorder)
         }
     }
 }
@@ -437,37 +424,5 @@ struct TodayCallout<Content: View, Action: View>: View {
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.quaternary.opacity(0.6)))
         .accessibilityElement(children: .contain)
-    }
-}
-
-// MARK: - 第一次用
-
-/// 还没有录音、也没用过语音输入时：三步入门（原来在概览里）
-struct GettingStarted: View {
-    let model: AppModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Getting started").font(.headline)
-            step(done: model.device.isReady, number: 1, title: "Connect your recorder",
-                 detail: "Take it out of its case. OpenBean finds it over Bluetooth.")
-            step(done: !model.log.entries.isEmpty, number: 2, title: "Try voice typing",
-                 detail: "Press the recorder's button, speak, then press it again. The text goes where your cursor is.")
-            step(done: !model.library.recordings.allSatisfy(\.isDictation), number: 3, title: "Sync your first recording",
-                 detail: "Recordings made on the recorder come to this Mac and are transcribed here.")
-        }
-    }
-
-    private func step(done: Bool, number: Int, title: LocalizedStringKey, detail: LocalizedStringKey) -> some View {
-        Label {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).fontWeight(.medium)
-                Text(detail).font(.callout).foregroundStyle(.secondary)
-            }
-        } icon: {
-            Image(systemName: done ? "checkmark.circle.fill" : "\(number).circle")
-                .foregroundStyle(done ? Color.green : Color.secondary)
-                .font(.title3)
-        }
     }
 }

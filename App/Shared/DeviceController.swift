@@ -527,7 +527,7 @@ enum ConnectionProblem: Equatable {
         switch self {
         case .bluetoothOff: return String(localized: "Turn on Bluetooth in Control Center or Settings. OpenBean connects as soon as it's on.")
         case .noPermission: return String(localized: "Allow Bluetooth for OpenBean in Settings → OpenBean.")
-        case .notFound: return String(localized: "Take the recorder out of its case, or press the button on the case to wake it. OpenBean keeps looking.")
+        case .notFound: return Self.connectHint
         case .lost: return String(localized: "Keep the recorder near this iPhone. OpenBean reconnects by itself, also in the background.")
         case .other: return String(localized: "OpenBean keeps trying. If it doesn't connect in a minute, put the recorder back in its case and take it out again.")
         }
@@ -535,12 +535,16 @@ enum ConnectionProblem: Equatable {
         switch self {
         case .bluetoothOff: return String(localized: "Turn on Bluetooth in Control Center or System Settings. OpenBean connects as soon as it's on.")
         case .noPermission: return String(localized: "Turn on OpenBean in System Settings → Privacy & Security → Bluetooth.")
-        case .notFound: return String(localized: "Take the recorder out of its case, or press the button on the case to wake it. OpenBean keeps looking.")
+        case .notFound: return Self.connectHint
         case .lost: return String(localized: "Keep the recorder near this Mac. OpenBean reconnects by itself.")
         case .other: return String(localized: "OpenBean keeps trying. If it doesn't connect in a minute, put the recorder back in its case and take it out again.")
         }
         #endif
     }
+
+    /// 怎么连上（各处同一句）：录音豆在盒子里不广播，拿出来或按一下盒子上的按钮才找得到；
+    /// 连上以后放回盒子也不断开，心力模式就在这时同步（PROTOCOL.md 里 01/04 那一节）
+    static var connectHint: String { String(localized: "Take the recorder out of its case, or press the button on the case, to connect.") }
 
     var symbol: String {
         switch self {

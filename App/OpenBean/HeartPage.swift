@@ -60,17 +60,6 @@ struct HeartOffView: View {
     }
 }
 
-/// 「今天」标题旁的小标识：心力模式开着
-struct HeartOnBadge: View {
-    var body: some View {
-        Label("Heart mode on", systemImage: "heart.fill")
-            .font(.caption.weight(.medium))
-            .foregroundStyle(Color.accentColor)
-            .padding(.horizontal, 8).padding(.vertical, 2)
-            .background(Capsule().fill(Color.accentColor.opacity(0.12)))
-    }
-}
-
 /// 模块页工具栏右上角的齿轮：打开设置页里这个模块的那一类
 struct ModuleSettingsButton: View {
     let nav: Navigator

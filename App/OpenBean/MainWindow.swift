@@ -271,7 +271,7 @@ struct DeviceFooter: View {
     }
 }
 
-/// 同步进度的说明（录音豆页的一节）。空闲时什么都不画：同步按钮只在工具栏里
+/// 同步进度的详情（工具栏同步按钮的弹出框，整个窗口唯一详细显示同步进度的地方）。空闲时什么都不画
 struct SyncStatus: View {
     let device: DeviceController
     let library: LibraryStore
