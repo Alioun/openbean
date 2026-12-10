@@ -32,6 +32,16 @@
         }
       }
     },
+    "%@ (not installed)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@（未安装）"
+          }
+        }
+      }
+    },
     "%@ / %@": {
       "localizations": {
         "zh-Hans": {
@@ -52,12 +62,72 @@
         }
       }
     },
+    "%@ didn't answer": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 没有回应"
+          }
+        }
+      }
+    },
+    "%@ didn't answer: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 没有回应：%2$@"
+          }
+        }
+      }
+    },
+    "%@ is ready": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 可以用了"
+          }
+        }
+      }
+    },
     "%@ is taken by another app": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ 已被别的 App 占用"
+          }
+        }
+      }
+    },
+    "%@ isn't installed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有安装 %@"
+          }
+        }
+      }
+    },
+    "%@ isn't signed in": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 还没登录"
+          }
+        }
+      }
+    },
+    "%@ isn't signed in. Run %@ once in Terminal to sign in.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 还没登录。在终端里运行一次 %2$@ 登录。"
           }
         }
       }
@@ -512,6 +582,16 @@
         }
       }
     },
+    "Agent over MCP (advanced)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经 MCP 的 agent（进阶）"
+          }
+        }
+      }
+    },
     "Agents aren't allowed to save summaries yet, so nothing is summarized.": {
       "localizations": {
         "zh-Hans": {
@@ -798,6 +878,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "检查录音豆上有没有新录音"
+          }
+        }
+      }
+    },
+    "Checking %@…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在检查 %@…"
           }
         }
       }
@@ -1188,6 +1278,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "拷贝 Claude Code 命令"
+          }
+        }
+      }
+    },
+    "Copy Codex command": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝 Codex 命令"
           }
         }
       }
@@ -2352,12 +2452,12 @@
         }
       }
     },
-    "Let your own AI agent (Claude Code, Claude Desktop, Cursor…) read your recordings: list them by date, read summaries and transcripts, and search what was said.": {
+    "Let your own AI agent (Claude Code, Codex, Claude Desktop, Cursor…) read your recordings: list them by date, read summaries and transcripts, and search what was said.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "让你自己的 AI agent（Claude Code、Claude Desktop、Cursor 等）读取你的录音：按日期列出、读摘要和转写、搜索说过的话。"
+            "value": "让你自己的 AI agent（Claude Code、Codex、Claude Desktop、Cursor 等）读取你的录音：按日期列出、读摘要和转写、搜索说过的话。"
           }
         }
       }
@@ -2452,12 +2552,12 @@
         }
       }
     },
-    "Needed when Summaries and diary above use your agent. It can then save summaries like the built-in ones, and ask OpenBean to sync the recorder.": {
+    "Needed when Summaries and diary above use Agent over MCP. It can then save summaries like the built-in ones, and ask OpenBean to sync the recorder.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "上面的「自动摘要与日记」选了 agent 时要打开。打开后 agent 能写摘要，和内置的摘要一样显示，还能让 OpenBean 同步录音豆。"
+            "value": "上面的「自动摘要与日记」选了经 MCP 的 agent 时要打开。打开后 agent 能写摘要，和内置的摘要一样显示，还能让 OpenBean 同步录音豆。"
           }
         }
       }
@@ -2952,6 +3052,16 @@
         }
       }
     },
+    "OpenBean can't find the %@ command in your shell. Install %@, then check again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBean 在你的 shell 里找不到 %1$@ 命令。装好 %2$@ 后再检查一次。"
+          }
+        }
+      }
+    },
     "OpenBean disconnects and searches again. Nothing on the recorder changes.": {
       "localizations": {
         "zh-Hans": {
@@ -3072,12 +3182,12 @@
         }
       }
     },
-    "Paste the configuration into your agent's mcpServers settings (Claude Desktop: Settings → Developer → Edit Config), or run the command in Terminal for Claude Code. It reads only, unless you allow summaries and sync above. It can't delete or record anything, and can't reach audio or voice typing. It runs only while an agent starts it. The transcripts and summaries it reads go to the agent you connect and the model behind it.": {
+    "Paste the configuration into your agent's mcpServers settings (Claude Desktop: Settings → Developer → Edit Config), or run the command for Claude Code or Codex in Terminal. It reads only, unless you allow summaries and sync above. It can't delete or record anything, and can't reach audio or voice typing. It runs only while an agent starts it. The transcripts and summaries it reads go to the agent you connect and the model behind it.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "把配置粘贴到 agent 的 mcpServers 设置里（Claude Desktop：设置 → 开发者 → 编辑配置）；Claude Code 则在终端里运行上面这行命令。除非你在上面允许它写摘要和同步，它只读。它不能删除或录音，也读不到音频和语音输入记录。只在 agent 启动它时运行。它读到的转写和摘要会交给你连接的那个 agent 和它背后的模型。"
+            "value": "把配置粘贴到 agent 的 mcpServers 设置里（Claude Desktop：设置 → 开发者 → 编辑配置）；Claude Code 或 Codex 则在终端里运行上面对应的命令。除非你在上面允许它写摘要和同步，它只读。它不能删除或录音，也读不到音频和语音输入记录。只在 agent 启动它时运行。它读到的转写和摘要会交给你连接的那个 agent 和它背后的模型。"
           }
         }
       }
@@ -3538,6 +3648,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "重试同步"
+          }
+        }
+      }
+    },
+    "Run %@ once in Terminal to sign in. Recordings are still synced and transcribed; the diary and conversation summaries are written once it works.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在终端里运行一次 %@ 登录。录音照常同步和转写；日记和对话段摘要等它能用了再补上。"
           }
         }
       }
@@ -4622,12 +4742,12 @@
         }
       }
     },
-    "Title, summary, key points and to-dos. Skipped while the LLM server or agent chosen below isn't available.": {
+    "Title, summary, key points and to-dos. Skipped while the model chosen below isn't available.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "生成标题、摘要、要点和待办。下面选的大模型服务或 agent 用不了时跳过。"
+            "value": "生成标题、摘要、要点和待办。下面选的模型用不了时跳过。"
           }
         }
       }
@@ -4808,6 +4928,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "转写文字会发送给 %@ 来写摘要，音频不会离开手机。"
+          }
+        }
+      }
+    },
+    "Transcripts are sent to the model %@ uses, with your account. Audio stays on this Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转写文字会用你的账号发给 %@ 用的模型。音频留在这台 Mac 上。"
           }
         }
       }
@@ -5182,12 +5312,12 @@
         }
       }
     },
-    "Writes today's diary and to-dos with your LLM server or your agent.": {
+    "Writes today's diary and to-dos with your LLM server, Claude Code or Codex.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用你的大模型服务或 agent 写当天的日记和待办。"
+            "value": "用你的大模型服务、Claude Code 或 Codex 写当天的日记和待办。"
           }
         }
       }
@@ -5268,16 +5398,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mac 会临时加入录音豆自己的 Wi‑Fi，断网几分钟，之后自动连回原来的网络。蓝牙已经收到的部分会保留。"
-          }
-        }
-      }
-    },
-    "Your agent (MCP)": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "你的 agent（MCP）"
           }
         }
       }
