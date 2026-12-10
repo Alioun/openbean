@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import OpenBeanLibrary
 @testable import OpenBeanMCP
 import XCTest
 
@@ -61,6 +62,51 @@ final class EndToEndTests: XCTestCase {
         XCTAssertEqual(msgs[3]["result"]?["isError"], true)
         XCTAssertEqual(msgs[4]["error"]?["code"], -32700)
         XCTAssertEqual(msgs[5]["result"], [:])
+    }
+
+    /// 写摘要：设置开着时写进临时库，关着时回工具错误、不写。--library 指向的库不属于哪个 App，不会去通知或启动 App
+    func testSaveSummaryHonoursTheSetting() throws {
+        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: binary.path), "没有编出 openbean-mcp：\(binary.path)")
+        for allowed in [false, true] {
+            let fx = try Fixture()
+            defer { fx.remove() }
+            let p = Process()
+            p.executableURL = binary
+            p.arguments = ["--library", fx.root.path]
+            var env = ProcessInfo.processInfo.environment
+            env["OPENBEAN_AGENT_ACTIONS"] = allowed ? "1" : "0"
+            env.removeValue(forKey: "OPENBEAN_LIBRARY")
+            p.environment = env
+            let stdin = Pipe(), stdout = Pipe()
+            p.standardInput = stdin
+            p.standardOutput = stdout
+            p.standardError = Pipe()
+            try p.run()
+            let lines = [
+                #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"e2e","version":"1"}}}"#,
+                #"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"save_summary","arguments":{"id":1002,"title":"买牛奶","summary":"提醒自己买牛奶。","key_points":["买牛奶"],"action_items":[]}}}"#,
+                #"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_recordings","arguments":{"needs_summary":true}}}"#,
+            ]
+            stdin.fileHandleForWriting.write(Data((lines.joined(separator: "\n") + "\n").utf8))
+            try stdin.fileHandleForWriting.close()
+            let output = stdout.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            XCTAssertEqual(p.terminationStatus, 0)
+            let msgs = try String(decoding: output, as: UTF8.self).split(separator: "\n").map { try XCTUnwrap(JSON.parse(String($0))) }
+            XCTAssertEqual(msgs.count, 3)
+            let save = try XCTUnwrap(msgs[1]["result"])
+            XCTAssertEqual(save["isError"], .bool(!allowed), save.serialized)
+            let summary = RecordingLibrary(folder: fx.folder).summary(1002).value
+            if allowed {
+                XCTAssertEqual(summary?.model, "agent: e2e")
+                XCTAssertEqual(save["structuredContent"]?["app_notified"], false)
+                XCTAssertEqual(msgs[2]["result"]?["structuredContent"]?["total"], 0)
+            } else {
+                XCTAssertNil(summary)
+                XCTAssertTrue(save["content"]?.array?.first?["text"]?.string?.contains("Settings") ?? false)
+                XCTAssertEqual(msgs[2]["result"]?["structuredContent"]?["total"], 1)
+            }
+        }
     }
 
     func testHelpAndBadOption() throws {

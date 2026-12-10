@@ -18,7 +18,8 @@ struct ToolError: Error {
     init(_ message: String) { self.message = message }
 }
 
-/// 五个只读工具：列出、取一条、取转写、搜索、某天概览
+/// 五个只读工具：列出、取一条、取转写、搜索、某天概览；
+/// 加上两个要用户在 App 里打开才能用的：写摘要、让 App 同步（AgentActions.swift）
 public final class LibraryTools: @unchecked Sendable {
     public let location: LibraryLocation
     let library: RecordingLibrary
@@ -29,11 +30,20 @@ public final class LibraryTools: @unchecked Sendable {
     let boundary: DayBoundary
     /// App 设置「允许 Agent 读取心力模式录音的原文」：每次调用时问一次（用户在 App 里改了不用重启 agent）
     let heartTranscriptsAllowed: () -> Bool
+    /// App 设置「允许 Agent 写摘要、开始同步」：同样每次调用时问一次
+    let agentActionsAllowed: () -> Bool
+    /// 把链接交给正在运行的 App（不启动它）
+    let deliver: (URL) -> AppDelivery
+    /// initialize 里客户端报的名字（Claude Code、Codex…），写进 agent 摘要的 model
+    public var clientName: String?
 
     public init(location: LibraryLocation, timeZone: TimeZone = .current, dayStartHour: Int = 4,
-                now: @escaping () -> Date = Date.init, heartTranscriptsAllowed: @escaping () -> Bool = { false }) {
+                now: @escaping () -> Date = Date.init, heartTranscriptsAllowed: @escaping () -> Bool = { false },
+                agentActionsAllowed: @escaping () -> Bool = { false }, deliver: @escaping (URL) -> AppDelivery = { _ in .notRunning }) {
         self.location = location
         self.heartTranscriptsAllowed = heartTranscriptsAllowed
+        self.agentActionsAllowed = agentActionsAllowed
+        self.deliver = deliver
         library = RecordingLibrary(folder: location.folder)
         self.timeZone = timeZone
         self.now = now
@@ -44,7 +54,8 @@ public final class LibraryTools: @unchecked Sendable {
         boundary = DayBoundary(startHour: dayStartHour, calendar: c)
     }
 
-    public static let names = ["list_recordings", "get_recording", "get_transcript", "search_recordings", "day_overview"]
+    public static let names = ["list_recordings", "get_recording", "get_transcript", "search_recordings", "day_overview",
+                               "save_summary", "sync_recorder"]
 
     /// 不认识的工具返回 nil（由协议层回 -32602）
     public func call(_ name: String, arguments: [String: JSON]) -> ToolResult? {
@@ -55,6 +66,8 @@ public final class LibraryTools: @unchecked Sendable {
         case "get_transcript": run = getTranscript
         case "search_recordings": run = searchRecordings
         case "day_overview": run = dayOverview
+        case "save_summary": run = saveSummary
+        case "sync_recorder": run = syncRecorder
         default: return nil
         }
         do {
@@ -62,6 +75,8 @@ public final class LibraryTools: @unchecked Sendable {
         } catch let e as ToolError {
             return .failure(e.message)
         } catch let e as RecordingLibrary.LibraryError {
+            return .failure(e.description)
+        } catch let e as RecordingLibrary.SummaryWriteError {
             return .failure(e.description)
         } catch {
             return .failure("Unexpected error: \(error)")
@@ -74,10 +89,11 @@ public final class LibraryTools: @unchecked Sendable {
         let dateHelp = "Local date (YYYY-MM-DD), or \"today\" / \"yesterday\". \(dayRule)"
         let id: JSON = ["type": "integer", "description": "Recording id, from list_recordings, search_recordings or day_overview."]
         let readOnly: JSON = ["readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false]
-        func tool(_ name: String, _ title: String, _ description: String, _ properties: [String: JSON], required: [String] = []) -> JSON {
+        func tool(_ name: String, _ title: String, _ description: String, _ properties: [String: JSON], required: [String] = [],
+                  annotations: JSON = readOnly) -> JSON {
             var schema: [String: JSON] = ["type": "object", "properties": .object(properties), "additionalProperties": false]
             if !required.isEmpty { schema["required"] = .array(required.map { .string($0) }) }
-            var a = readOnly.object!
+            var a = annotations.object!
             a["title"] = .string(title)
             return ["name": .string(name), "title": .string(title), "description": .string(description),
                     "inputSchema": .object(schema), "annotations": .object(a)]
@@ -91,6 +107,8 @@ public final class LibraryTools: @unchecked Sendable {
                  ["from": ["type": "string", "description": .string("First day to include. " + dateHelp)],
                   "to": ["type": "string", "description": .string("Last day to include. " + dateHelp)],
                   "query": ["type": "string", "description": "Only recordings whose title, summary or transcript contains this text (case-insensitive substring)."],
+                  "needs_summary": ["type": "boolean", "default": false,
+                                    "description": "Only recordings that have a transcript you can read but no summary yet: the ones to summarize with save_summary."],
                   "limit": ["type": "integer", "minimum": 1, "maximum": 100, "default": 20, "description": "Maximum number of recordings to return (default 20)."]]),
             tool("get_recording", "Get a recording",
                  "Get one recording: start time, duration, title, its LLM-written summary with key points and action items (if it has one), "
@@ -135,7 +153,7 @@ public final class LibraryTools: @unchecked Sendable {
                  + "the day's diary comes first: an overview, highlights, what was decided, to-dos and people mentioned, each pointing to the "
                  + "conversation it comes from (recording id and conversation index).",
                  ["date": ["type": "string", "description": .string("The day. " + dateHelp + " Default: today.")]]),
-        ]
+        ] + actionDefinitions(tool)
     }
 
     // MARK: - list_recordings
@@ -146,10 +164,13 @@ public final class LibraryTools: @unchecked Sendable {
         let limit = try int(a, "limit", default: 20, in: 1...100)
         var all = try library.recordings(in: range?.interval)
         if let query { all = all.filter { library.contains($0, query: query, transcript: transcriptVisible($0)) } }
+        let needsSummary = try bool(a, "needs_summary")
+        if needsSummary { all = all.filter(needsSummaryFilter) }
         let shown = Array(all.prefix(limit))
 
         var lines: [String] = []
-        let scope = [range?.label, query.map { "matching \"\($0)\"" }].compactMap { $0 }.joined(separator: ", ")
+        let scope = [range?.label, query.map { "matching \"\($0)\"" }, needsSummary ? "without a summary" : nil]
+            .compactMap { $0 }.joined(separator: ", ")
         if all.isEmpty {
             lines.append("No recordings\(scope.isEmpty ? "" : " " + scope). \(contextLine)")
             if try library.recordings().isEmpty { lines.append("The library has no recordings yet.") }
@@ -175,6 +196,7 @@ public final class LibraryTools: @unchecked Sendable {
         out["recordings"] = .array(items)
         if let range { out["from"] = .string(range.from); out["to"] = .string(range.to) }
         if let query { out["query"] = .string(query) }
+        if needsSummary { out["needs_summary"] = .bool(true) }
         return ToolResult(text: lines.joined(separator: "\n"), structured: .object(out), isError: false)
     }
 
@@ -634,6 +656,12 @@ public final class LibraryTools: @unchecked Sendable {
             throw ToolError("\(key) must be a number of seconds, 0 or more.")
         }
         return d
+    }
+
+    func bool(_ a: [String: JSON], _ key: String) throws -> Bool {
+        guard let v = a[key], v != .null else { return false }
+        guard case let .bool(b) = v else { throw ToolError("\(key) must be true or false.") }
+        return b
     }
 
     /// 整数参数；超出范围的夹到范围内

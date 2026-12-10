@@ -101,7 +101,9 @@ final class ServerTests: XCTestCase {
         for t in tools {
             XCTAssertEqual(t["inputSchema"]?["type"], "object")
             XCTAssertFalse(t["description"]?.string?.isEmpty ?? true)
-            XCTAssertEqual(t["annotations"]?["readOnlyHint"], true)
+            // 写摘要、同步两个工具不是只读的
+            let writes = ["save_summary", "sync_recorder"].contains(t["name"]?.string ?? "")
+            XCTAssertEqual(t["annotations"]?["readOnlyHint"], .bool(!writes))
             XCTAssertEqual(t["annotations"]?["openWorldHint"], false)
         }
         XCTAssertNil(r["result"]?["ttlMs"], "旧版本的 tools/list 不带缓存字段")

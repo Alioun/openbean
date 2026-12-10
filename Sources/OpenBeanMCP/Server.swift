@@ -18,6 +18,7 @@ public final class MCPServer {
     static let versionKey = "io.modelcontextprotocol/protocolVersion"
     static let capabilitiesKey = "io.modelcontextprotocol/clientCapabilities"
     static let serverInfoKey = "io.modelcontextprotocol/serverInfo"
+    static let clientInfoKey = "io.modelcontextprotocol/clientInfo"
 
     /// 工具清单不随运行变化，客户端可以缓存一小时
     static let cacheTTL = 3_600_000
@@ -39,7 +40,9 @@ public final class MCPServer {
         Transcripts are automatic speech recognition and can contain mis-heard words, especially names; summaries were written by an LLM. \
         Dates are the user's local dates (YYYY-MM-DD, or "today" / "yesterday"); a day starts at 4 AM by default, as in the OpenBean app, \
         so a recording made after midnight belongs to the day before. Every result says the time zone, today's date and when a day starts. \
-        Nothing here can change, delete or record anything.
+        If the user allows it in OpenBean's settings, you can also act as OpenBean's LLM: find recordings without a summary \
+        with list_recordings and needs_summary, read them, and save your summary with save_summary. sync_recorder asks OpenBean \
+        to sync new recordings. Nothing here can delete or record anything.
         """
 
     var serverInfo: JSON {
@@ -99,6 +102,7 @@ public final class MCPServer {
                 return Self.error(id: id, code: -32602, message: "Invalid params: _meta is missing \(Self.capabilitiesKey)")
             }
             modern = true
+            if let name = meta[Self.clientInfoKey]?["name"]?.string { tools.clientName = name }
         }
 
         let result: Result<[String: JSON], RPCError>
@@ -150,6 +154,7 @@ public final class MCPServer {
         }
         let v = Self.legacyVersions.contains(requested) ? requested : Self.legacyVersions[0]
         negotiatedVersion = v
+        if let name = params["clientInfo"]?["name"]?.string { tools.clientName = name }
         return .success(["protocolVersion": .string(v), "capabilities": capabilities, "serverInfo": serverInfo,
                          "instructions": .string(Self.instructions)])
     }

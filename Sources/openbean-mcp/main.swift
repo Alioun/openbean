@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// openbean-mcp：只读的 MCP 服务（stdio），让你自己的 agent 读本机的 OpenBean 录音库。
+// openbean-mcp：MCP 服务（stdio），让你自己的 agent 读本机的 OpenBean 录音库。
 // 由 agent 启动、经 stdin/stdout 按行收发 JSON-RPC，stdin 关闭就退出；日志只写 stderr。
-// 不碰蓝牙、不联网、不写任何文件、不提供音频，也不读语音输入记录（dictation.json）。
+// 不碰蓝牙、不联网、不提供音频，也不读语音输入记录（dictation.json）。
+// 用户在 App 里允许后，可以写摘要（summary.json）、请正在运行的 App 同步；从不启动 App。
 
+import AppKit
 import Foundation
 import OpenBeanLibrary
 import OpenBeanMCP
 
 let usage = """
-    openbean-mcp — read-only MCP server (stdio) for the OpenBean recording library
+    openbean-mcp — MCP server (stdio) for the OpenBean recording library
 
     Usage: openbean-mcp [--dev | --library <path>]
 
@@ -53,17 +55,16 @@ func appVersion() -> String {
 
 let location = LibraryLocation.resolve(path: path, dev: dev, environment: ProcessInfo.processInfo.environment,
                                        executable: Bundle.main.executableURL)
-/// App 的偏好设置（App 存在自己的域里：正式版 dev.openbean.app，开发版 dev.openbean.app.dev；
-/// --library 指定的库用所在 .app 的域，不在 .app 里就没有）
-let appDefaults: UserDefaults? = {
-    let domain: String?
+/// 这个库属于哪个 App（正式版 dev.openbean.app，开发版 dev.openbean.app.dev；
+/// --library 指定的库算所在 .app 的，不在 .app 里就没有）。App 的偏好设置存在同名的域里
+let appBundleID: String? = {
     switch location.flavor {
-    case .release: domain = "dev.openbean.app"
-    case .dev: domain = "dev.openbean.app.dev"
-    case .custom: domain = Bundle.main.executableURL.flatMap(LibraryLocation.enclosingBundleIdentifier)
+    case .release: return "dev.openbean.app"
+    case .dev: return "dev.openbean.app.dev"
+    case .custom: return Bundle.main.executableURL.flatMap(LibraryLocation.enclosingBundleIdentifier)
     }
-    return domain.flatMap { UserDefaults(suiteName: $0) }
 }()
+let appDefaults: UserDefaults? = appBundleID.flatMap { UserDefaults(suiteName: $0) }
 
 /// 一天从几点开始：和 App 设置里的一样。环境变量 OPENBEAN_DAY_START_HOUR 优先；读不到就用 4
 func dayStartHour() -> Int {
@@ -85,10 +86,39 @@ func heartTranscriptsAllowed() -> Bool {
     return ModeDefaults(defaults: d).heartAgentTranscripts
 }
 
-let tools = LibraryTools(location: location, dayStartHour: dayStartHour(), heartTranscriptsAllowed: heartTranscriptsAllowed)
+/// 「允许 Agent 写摘要、开始同步」（App 设置 → For agents，默认关）。和上面一样每次调用时读；环境变量 OPENBEAN_AGENT_ACTIONS=1/0 优先
+func agentActionsAllowed() -> Bool {
+    if let v = ProcessInfo.processInfo.environment["OPENBEAN_AGENT_ACTIONS"] { return v == "1" || v.lowercased() == "true" }
+    guard let d = appDefaults else { return false }
+    d.synchronize()
+    return d.bool(forKey: ModeKeys.agentActions)
+}
+
+/// 把链接交给已经在运行的 App。没在运行就什么都不做：从这里启动的 App 会继承 agent 的环境变量（里面可能有 API Key）
+func deliverToApp(_ url: URL) -> AppDelivery {
+    guard let id = appBundleID,
+          let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first(where: { !$0.isTerminated }),
+          let bundle = app.bundleURL else { return .notRunning }
+    let config = NSWorkspace.OpenConfiguration()
+    config.activates = false
+    config.addsToRecentItems = false
+    let done = DispatchSemaphore(value: 0)
+    var failure: String?
+    // 指定那个正在运行的 App：正式版和开发版都认 openbean://，按链接前缀交给系统可能落到另一个
+    NSWorkspace.shared.open([url], withApplicationAt: bundle, configuration: config) { _, error in
+        failure = error?.localizedDescription
+        done.signal()
+    }
+    guard done.wait(timeout: .now() + 5) == .success else { return .failed("no answer within 5 seconds") }
+    return failure.map(AppDelivery.failed) ?? .delivered
+}
+
+let tools = LibraryTools(location: location, dayStartHour: dayStartHour(), heartTranscriptsAllowed: heartTranscriptsAllowed,
+                         agentActionsAllowed: agentActionsAllowed, deliver: deliverToApp)
 let server = MCPServer(tools: tools, version: appVersion())
 log("\(appVersion()), library \(location.folder.path) (\(location.flavor.rawValue)), day starts at \(dayStartHour()):00, "
-    + "Heart mode transcripts \(heartTranscriptsAllowed() ? "shared" : "private")"
+    + "Heart mode transcripts \(heartTranscriptsAllowed() ? "shared" : "private"), "
+    + "agent summaries and sync \(agentActionsAllowed() ? "allowed" : "off")"
     + (RecordingLibrary(folder: location.folder).exists ? "" : " — not found yet"))
 
 // 客户端提前关了管道时，写 stdout 不要被 SIGPIPE 直接杀掉，按出错退出
