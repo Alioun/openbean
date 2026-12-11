@@ -44,6 +44,11 @@ final class RecordingGuardTests: XCTestCase {
         XCTAssertFalse(RelinkPolicy.shouldRelink(requestedStream: false, connected: true))
     }
 
+    func testRelinkBudgetsCoverScanFallback() {
+        // 等重连的时间要盖住一次直连超时（8 秒）+ 扫描（6 秒）+ 重试间隔
+        XCTAssertGreaterThan(RelinkPolicy.waitForLink, 8 + 6 + 0.5 + 2)
+    }
+
     func testUnknownStatusStartsButNeverStopsTheFile() {
         XCTAssertEqual(P.afterCheck(recordOnlyRunning: false, recorderRecording: nil), .start)
         XCTAssertFalse(P.mayStopFile(pausedByApp: true, startedByApp: true, recordingBeforeStart: nil))

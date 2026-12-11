@@ -155,6 +155,14 @@ final class OnDeviceLLMTests: XCTestCase {
         XCTAssertEqual(n, OnDeviceLLM.documentedContextSize)
     }
 
+    /// 设置页只对用户自己能解决的原因显示按钮
+    func testWhichReasonsTheUserCanFix() {
+        XCTAssertTrue(OnDeviceAvailability.appleIntelligenceOff.userCanFix)
+        XCTAssertTrue(OnDeviceAvailability.modelNotReady.userCanFix)
+        XCTAssertFalse(OnDeviceAvailability.deviceNotEligible.userCanFix)
+        XCTAssertFalse(OnDeviceAvailability.unsupportedOS.userCanFix)
+    }
+
     /// 回复结构都能翻成 Foundation Models 的生成格式（不需要模型可用）
     func testReplyShapesBuildGenerationSchemas() throws {
         #if canImport(FoundationModels)

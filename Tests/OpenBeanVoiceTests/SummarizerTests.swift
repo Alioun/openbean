@@ -131,9 +131,14 @@ final class SummarizerTests: XCTestCase {
         XCTAssertTrue(Summarizer.languageLine(for: "我們這個會開得還不錯，問題都記錄了").contains("Traditional"))
     }
 
-    func testCapAfterMerge() {
-        let s = Summarizer.capped(RecordingSummary(title: "t", summary: "s", keyPoints: (0..<20).map { "k\($0)" },
-                                                   actionItems: (0..<45).map { "a\($0)" }))
+    func testMergedSummaryIsCappedWhenTheModelListsTooMuch() async throws {
+        let points = (0..<20).map { "\"k\($0)\"" }.joined(separator: ",")
+        let actions = (0..<45).map { "\"a\($0)\"" }.joined(separator: ",")
+        let stub = try StubServer { _ in #"{"title":"t","summary":"s","key_points":["# + points + #"],"action_items":["# + actions + "]}" }
+        defer { stub.stop() }
+        // 小预算切成多块，走合并
+        let lines = (0..<120).map { TimedLine(start: Double($0) * 5, text: "第\($0)句，关于项目进度和下一步的安排。") }
+        let s = try await Summarizer(service: LLMService(endpoint: stub.url), budget: 400, timeout: 10).summarize(lines)
         XCTAssertEqual(s.keyPoints.count, 8)
         XCTAssertEqual(s.actionItems.count, 10)
         XCTAssertEqual(s.actionItems.first, "a0")
@@ -162,6 +167,9 @@ final class SummarizerTests: XCTestCase {
             .summarize([TimedLine(start: 0, text: String(repeating: "今天讲一下 cloud code 怎么用，comit 之前要先测试。", count: 3))])
         XCTAssertEqual(s.title, "Claude Code 用法")
         XCTAssertEqual(s.keyPoints, ["commit 之前先测试"])
+        // 转写里只有 cloud code：请求里出现 Claude Code，说明词表进了提示词
+        let sent = String(describing: stub.requests.first ?? [:])
+        XCTAssertTrue(sent.contains("Claude Code") && sent.contains("commit"), "the glossary reaches the prompt")
         XCTAssertTrue(Summarizer.termsLine(["Claude Code = cloud code", "录音豆"]).contains("Claude Code, 录音豆"))
         XCTAssertEqual(Summarizer.termsLine([]), "")
     }
