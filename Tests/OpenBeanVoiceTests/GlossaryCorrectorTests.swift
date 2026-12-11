@@ -210,10 +210,12 @@ final class GlossaryCorrectorTests: XCTestCase {
         let c = GlossaryCorrector(terms: terms)
         let s = "我觉得这个整体的速度还是可以的，准确度其实也还不错，录音逗配合 open bean 很方便。"
         _ = c.correct(s)
-        let t0 = Date()
+        // 量本线程的 CPU 时间，不量墙钟：机器忙时线程排不上队不算耗时。
+        // 调试构建平时约 7 ms 一句，上限留到 50 ms，只抓数量级的退化
+        let t0 = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
         for _ in 0..<100 { _ = c.correct(s) }
-        let ms = Date().timeIntervalSince(t0) * 1000 / 100
+        let ms = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - t0) / 1e6 / 100
         print("每句耗时 \(String(format: "%.3f", ms)) ms（205 个词条）")
-        XCTAssertLessThan(ms, 20)
+        XCTAssertLessThan(ms, 50)
     }
 }
