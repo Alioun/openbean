@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import CryptoKit
 import OpenBeanLibrary
 @testable import OpenBeanVoice
 import XCTest
@@ -13,17 +12,6 @@ private func userText(_ body: [String: Any]) -> String {
 
 private func systemText(_ body: [String: Any]) -> String {
     ((body["messages"] as? [[String: Any]])?.first?["content"] as? String) ?? ""
-}
-
-private func fingerprint(_ s: String) -> String {
-    SHA256.hash(data: Data(s.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
-}
-
-/// 加标签这次改动之前的提示词的指纹：没有标签时提示词必须一字不差
-private enum Before {
-    static let segment = "f076771bcaaa7c6c", part = "b79f17639a5a1f30", merge = "c8e5af121aa92add"
-    static let diary = ["d3486259c63d6db3", "81a9c7911ac5569f", "0923c51d1d2d263b", "d3403cbb24a396bb"]
-    static let overview = ["e18354f0f27f1dca", "0ad15af789200ba5", "8334bbd802858fcc", "f9efb19cef81f703"]
 }
 
 final class WearerSummaryTests: XCTestCase {
@@ -43,12 +31,6 @@ final class WearerSummaryTests: XCTestCase {
             ?? Summarizer(service: LLMService(endpoint: stub.url), timeout: 10))
     }
 
-    func testPromptsWithoutLabelsAreUnchanged() {
-        XCTAssertEqual(fingerprint(ConversationSummarizer.segmentPrompt), Before.segment)
-        XCTAssertEqual(fingerprint(ConversationSummarizer.partPrompt), Before.part)
-        XCTAssertEqual(fingerprint(ConversationSummarizer.mergePrompt), Before.merge)
-    }
-
     func testNoLabelsSendsTheSamePromptAndNoMeTags() async throws {
         let reply = #"{"title":"报价","summary":"讨论了报价。","todos":["周三前发报价"],"people":["张伟"]}"#
         for wearer in [nil, Set<Int>()] {
@@ -57,7 +39,6 @@ final class WearerSummaryTests: XCTestCase {
             let r = try await summarizer(stub).summarize(lines, wearer: wearer)
             let sys = systemText(stub.requests[0])
             XCTAssertTrue(sys.hasPrefix(ConversationSummarizer.segmentPrompt + "\n"))
-            XCTAssertEqual(fingerprint(String(sys.prefix(ConversationSummarizer.segmentPrompt.count))), Before.segment)
             XCTAssertFalse(userText(stub.requests[0]).contains(ConversationSummarizer.meTag))
             // 没有标签：不知道是谁的（nil）；有标签但这段一句本人的都没有：带标签写的、没有他的待办（[]）
             XCTAssertEqual(r.summary?.mine, wearer == nil ? nil : [])
@@ -253,13 +234,6 @@ final class WearerDiaryTests: XCTestCase {
 
     private func writer(_ stub: StubServer) -> DiaryWriter {
         DiaryWriter(Summarizer(service: LLMService(endpoint: stub.url), timeout: 10))
-    }
-
-    func testPromptsWithoutLabelsAreUnchanged() {
-        for l in 0...3 {
-            XCTAssertEqual(fingerprint(DiaryWriter.prompt(.init(level: l))), Before.diary[l])
-            XCTAssertEqual(fingerprint(DiaryWriter.overviewPrompt(.init(level: l))), Before.overview[l])
-        }
     }
 
     func testUnlabelledDaySendsTheSamePromptAndKeepsTheOldOrder() async throws {

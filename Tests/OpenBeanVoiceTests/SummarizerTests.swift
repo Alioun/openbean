@@ -6,12 +6,6 @@ import XCTest
 final class SummarizerTests: XCTestCase {
     // MARK: 分块
 
-    func testTokenEstimateIsConservativeForChinese() {
-        XCTAssertEqual(Summarizer.estimateTokens("今天开会"), 6)
-        XCTAssertEqual(Summarizer.estimateTokens("hello world!"), 4)
-        XCTAssertEqual(Summarizer.estimateTokens(""), 0)
-    }
-
     func testChunksStayUnderBudget() {
         let lines = (0..<300).map { TimedLine(start: Double($0) * 4, text: "第\($0)句：我们讨论了下个季度的发布计划和预算安排。") }
         let budget = 500

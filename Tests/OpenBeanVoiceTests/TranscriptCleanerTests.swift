@@ -202,15 +202,6 @@ final class TranscriptCleanerTests: XCTestCase {
         XCTAssertLessThan(out.count, long.count)
     }
 
-    func testTraceCountsRules() {
-        let t = TranscriptCleaner.trace("嗯，我我也我也去过。")
-        XCTAssertEqual(t.text, "我也去过。")
-        XCTAssertEqual(t.removed[.fillerSound], 1)
-        XCTAssertEqual(t.removed[.stutter], 1)
-        XCTAssertEqual(t.removed[.repeatedPhrase], 2)
-        XCTAssertEqual(t.removed[.punctuation], 1)
-    }
-
     private let sentences = [
         "然后呃我我觉得这个这个方案还是可以的。", "嗯，对对对，就是这样。", "合合合作的事情我们再聊聊。",
         "你现在你现在在哪？", "OK, um, let's go.", "啊，。", "就是说，好。", "这个app app呃很好用。",

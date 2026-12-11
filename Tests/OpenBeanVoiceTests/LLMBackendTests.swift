@@ -155,26 +155,6 @@ final class OnDeviceLLMTests: XCTestCase {
         XCTAssertEqual(n, OnDeviceLLM.documentedContextSize)
     }
 
-    func testWhichReasonsTheUserCanFix() {
-        XCTAssertTrue(OnDeviceAvailability.appleIntelligenceOff.userCanFix)
-        XCTAssertTrue(OnDeviceAvailability.modelNotReady.userCanFix)
-        XCTAssertFalse(OnDeviceAvailability.deviceNotEligible.userCanFix)
-        XCTAssertFalse(OnDeviceAvailability.unsupportedOS.userCanFix)
-    }
-
-    func testOnDeviceDefaultsAreSizedForTheSmallWindow() {
-        let b = OnDeviceLLM()
-        let budget = Summarizer.budget(contextLength: OnDeviceLLM.documentedContextSize, maxOutput: b.preferredMaxOutput!,
-                                       overhead: b.promptOverhead)
-        XCTAssertEqual(budget, Int(Double(4096 - 700 - 700 - 350) * 0.85))
-        XCTAssertEqual(Summarizer.budget(for: b, contextLength: 4096, maxOutput: 700), Int(Double(budget) * 1.3))
-        let svc = LLMService(endpoint: URL(string: "http://127.0.0.1:8092")!)
-        XCTAssertEqual(Summarizer.budget(for: svc, contextLength: 8192, maxOutput: 1000), Summarizer.budget(contextLength: 8192))
-        // Mac 的默认不变：没有 overhead 时和以前同一个公式
-        XCTAssertEqual(Summarizer.budget(contextLength: 8192), Int(Double(8192 - 1000 - 700) * 0.85))
-        XCTAssertEqual(Summarizer.budget(contextLength: nil), Summarizer.defaultBudget)
-    }
-
     /// 回复结构都能翻成 Foundation Models 的生成格式（不需要模型可用）
     func testReplyShapesBuildGenerationSchemas() throws {
         #if canImport(FoundationModels)

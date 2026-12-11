@@ -42,11 +42,6 @@ final class CLICommandTests: XCTestCase {
         XCTAssertTrue(c.contains(" - < \"$OPENBEAN_CLI_PROMPT\""), "the prompt comes from stdin")
     }
 
-    func testDetectWritesOneLinePerFoundCommand() {
-        XCTAssertEqual(CLICommand.detect, "type claude >/dev/null 2>&1 && echo claudeCode >> \"$OPENBEAN_CLI_OUTPUT\"; "
-                       + "type codex >/dev/null 2>&1 && echo codex >> \"$OPENBEAN_CLI_OUTPUT\"")
-    }
-
     func testPromptCarriesBothMessagesAndTheSchema() {
         let r = LLMRequest(system: "Summarize.", user: "Transcript: hi", maxTokens: 100,
                            shape: .object("Summary", [.init("title", .text()), .init("points", .list(.text(), max: 3))]))

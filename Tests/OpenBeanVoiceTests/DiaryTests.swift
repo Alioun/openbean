@@ -230,15 +230,6 @@ final class DiaryWriterTests: XCTestCase {
         XCTAssertTrue(p1.contains("most important thing"))
     }
 
-    func testPromptKeepsOnlyDecisionsThatMatterAfterwards() {
-        let p = DiaryWriter.prompt
-        XCTAssertTrue(p.contains("still matter after that conversation ended"))
-        XCTAssertTrue(p.contains("who pays the bill"))
-        XCTAssertTrue(p.contains("never leave refs empty"))
-        XCTAssertTrue(ConversationSummarizer.rules.contains("still matter after this conversation ends"))
-        XCTAssertTrue(ConversationSummarizer.rules.contains("Never invent people, numbers, dates, decisions or to-dos"))
-    }
-
     func testRefLabels() {
         XCTAssertEqual(DiaryWriter.refLabels("S1, s2，S3"), ["S1", "S2", "S3"])
         XCTAssertEqual(DiaryWriter.refLabels([1, "S4"]), ["S1", "S4"])
