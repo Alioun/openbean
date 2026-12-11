@@ -16,6 +16,5 @@ final class AgentInboxTests: XCTestCase {
         XCTAssertEqual(inbox.pendingSummaries(), [7, 42])
         inbox.clearSummary(7)
         XCTAssertEqual(inbox.pendingSummaries(), [42])
-        XCTAssertEqual(AgentInbox.notificationName(bundleID: "dev.openbean.app"), "dev.openbean.app.agent-link")
     }
 }

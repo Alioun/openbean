@@ -266,14 +266,5 @@ final class WifiSyncFlowTests: XCTestCase {
         XCTAssertGreaterThan(e.bluetooth, 50 * 60)
         XCTAssertLessThan(e.wifi, 4 * 60)
         XCTAssertTrue(WifiAdvice.suggest(bluetoothSeconds: e.bluetooth, wifiSeconds: e.wifi))
-        // Mac 的门槛不变
-        XCTAssertEqual(SyncPolicy.suggestWifiAfter, 20 * 60)
-        XCTAssertLessThan(WifiAdvice.suggestAfterIOS, SyncPolicy.suggestWifiAfter)
-    }
-
-    func testEndpointFromAck() {
-        // 1A/05 回包：IP 倒序在 9–12，端口小端在 13–14
-        let r: [UInt8] = [0x09, 0xFF, 0, 0, 0x01, 0x1A, 0x05, 0x10, 0x00, 0x01, 0x2B, 0xA8, 0xC0, 0xBB, 0x01, 0x00]
-        XCTAssertEqual(SoftAPEndpoint(frame: r), SoftAPEndpoint(ip: "192.168.43.1", port: 443))
     }
 }

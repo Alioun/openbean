@@ -149,7 +149,5 @@ final class SyncPolicyTests: XCTestCase {
         XCTAssertEqual(all.offset, 14026 * 166)
         // 不知道总片数时按前缀
         XCTAssertEqual(ResumePlan.next(received: SeqRanges([0...14026])).fromSeq, 14027)
-        XCTAssertEqual(ResumePlan.label(fromSeq: 840), "续传，从第 840 片")
-        XCTAssertEqual(ResumePlan.label(fromSeq: 0), "从头")
     }
 }

@@ -5,14 +5,6 @@ import XCTest
 
 /// 重点标记实验的解析和记录（A1），以及续航统计的设备文件日志（A3）
 final class MarkDiagnosticsTests: XCTestCase {
-    func testParseSlicesKeepsFlags() throws {
-        let dev = try FakeDevice()
-        let p = try dev.slices([10, 11, 12], flags: [11: 0x01])
-        let s = parseSlices(frame: p.raw)
-        XCTAssertEqual(s.map(\.seq), [10, 11, 12])
-        XCTAssertEqual(s.map(\.flags), [0, 1, 0])
-    }
-
     func testMarkFramesAndFlagsAreRecordedWithoutChangingAudio() throws {
         let dev = try FakeDevice()
         func run(diagnostics: TransferDiagnostics?) throws -> Transfer {

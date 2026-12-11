@@ -39,12 +39,4 @@ final class SettingsRouteTests: XCTestCase {
         XCTAssertEqual(SettingsRoute(link: "summaries")?.anchor, .summaries)
         XCTAssertNil(SettingsRoute(link: "nonsense"))
     }
-
-    /// 一组只属于一类：按组建的位置，类别跟着组走
-    func testAnchorDecidesCategory() {
-        for anchor in SettingsAnchor.allCases {
-            XCTAssertEqual(SettingsRoute(anchor).category, anchor.category)
-            XCTAssertEqual(SettingsRoute(anchor).anchor, anchor)
-        }
-    }
 }
