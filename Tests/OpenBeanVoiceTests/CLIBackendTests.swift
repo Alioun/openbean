@@ -300,7 +300,8 @@ final class CLIBackendProcessTests: XCTestCase {
         }
         XCTAssertLessThan(Date().timeIntervalSince(t0), 10)
         let child = try XCTUnwrap(Int32(String(contentsOf: pidFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
-        try await Task.sleep(for: .seconds(1))
+        // 被杀的子进程要等 launchd 回收才消失，忙的时候不止一秒：最多等 10 秒
+        for _ in 0..<100 where kill(child, 0) == 0 { try await Task.sleep(for: .milliseconds(100)) }
         XCTAssertEqual(kill(child, 0), -1, "the background child was killed too")
     }
 
