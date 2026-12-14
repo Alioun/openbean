@@ -1,9 +1,9 @@
 # OpenBean
 
-**Use your soundcore Work (D3200) recorder on your own Mac — locally, without the vendor app or any cloud.**
+**Use your soundcore Work (D3200) recorder on your Mac without the vendor app or a cloud account.**
 
 OpenBean is an open-source macOS app and local driver for the soundcore Work clip-on recorder. It talks to the
-recorder over Bluetooth LE and Wi‑Fi, decrypts its recordings and transcribes everything on your Mac, offline.
+recorder over Bluetooth LE and Wi‑Fi, decrypts its recordings and transcribes them on your Mac during sync.
 
 [中文说明](README.zh-CN.md) · [Download](https://github.com/imraywang/openbean/releases/latest) · [User guide](docs/GUIDE.md) · [Protocol](docs/PROTOCOL.md)
 
@@ -53,10 +53,10 @@ Heart mode page once Heart mode is on. The sidebar has these pages:
 
 Keyboard shortcuts are in the [user guide](docs/GUIDE.md#the-main-window).
 
-Speech recognition runs on your Mac. Voice typing uses Apple dictation for the live preview and SenseVoice-Small
+Automatic speech recognition runs on your Mac. Voice typing uses Apple dictation for the live preview and SenseVoice-Small
 for the final text. Recordings use SenseVoice-Small by default. For summaries, the diary and voice-typing
 clean-up, you can choose a local model server such as llama.cpp, Ollama or LM Studio, or a cloud service.
-**Cloud services receive transcript text. Audio stays on your Mac.**
+These services receive text. **Only a [manual cloud transcription](docs/GUIDE.md#cloud-transcription) sends audio.**
 
 Details — notes and templates, the word list, the diary, automation links, the MCP tools — are in the
 [user guide](docs/GUIDE.md).
@@ -67,6 +67,8 @@ The download is 0.5.0. These are in the source and will be in the next release:
 
 - **German and English recordings.** [Install Parakeet](docs/GUIDE.md#recording-languages) to transcribe both
   languages in one recording on your Mac.
+- **Cloud transcription on Mac.** Choose **Transcribe in the cloud…** to send one recording to Deepgram EU,
+  the OpenAI API or Codex. Compare the preview with the current transcript before deciding which one to keep.
 - **The diary is about you.** Turn on *Recognise my voice* (Settings → Heart mode, off by default) and OpenBean
   learns your voice from two days of recordings, marks the sentences you said, and writes the diary around them:
   highlights say who said them, and to-dos are split into yours and other people's. The voiceprint is computed and

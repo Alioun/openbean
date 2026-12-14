@@ -78,10 +78,12 @@ public enum MarkPlacement {
     }
 
     /// 标记那句和前后各 `around` 句（不跨出 `within`，一般是所在的那段对话）
-    public static func quote(_ texts: [String], line i: Int, within: Range<Int>? = nil, around: Int = 1) -> [String] {
+    public static func quote(_ texts: [String], line i: Int, within: Range<Int>? = nil, around: Int = 1,
+                             excluding: Set<Int> = []) -> [String] {
         let bounds = (within ?? 0..<texts.count).clamped(to: 0..<texts.count)
-        guard bounds.contains(i) else { return [] }
+        guard bounds.contains(i), !excluding.contains(i) else { return [] }
         let lo = max(bounds.lowerBound, i - around), hi = min(bounds.upperBound, i + around + 1)
-        return texts[lo..<hi].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        return (lo..<hi).filter { !excluding.contains($0) }
+            .map { texts[$0].trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @testable import OpenBeanVoice
+import OpenBeanKit
 import XCTest
 
 final class CLICommandTests: XCTestCase {
@@ -279,6 +280,110 @@ final class CLIBackendProcessTests: XCTestCase {
             XCTAssertTrue(error is CLIFailure, "\(error)")
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: ran.path), "codex exec never starts")
+    }
+
+    private func codexRecording(seconds: Int = 1) throws -> URL {
+        let url = bin.appendingPathComponent("recording.ogg")
+        let frames: [[UInt8]] = Array(repeating: [0xf8, 0xff, 0xfe], count: 50 * seconds)
+        try Data(OggOpus.mux(frames: frames)).write(to: url)
+        return url
+    }
+
+    private var audioHandshake: String {
+        #"""
+        set -eu
+        case "$*" in
+          *"mcp list"*) echo '[{"name":"example","enabled":true}]'; exit 0 ;;
+          app-server*) ;;
+          *) exit 2 ;;
+        esac
+        for flag in features.shell_tool=false features.hooks=false features.plugins=false mcp_servers.example.enabled=false; do
+          case "$*" in *"$flag"*) ;; *) exit 3 ;; esac
+        done
+        echo 'shell greeting'
+        IFS= read -r first
+        echo '{"id":1,"result":{}}'
+        IFS= read -r initialized
+        IFS= read -r list
+        echo '{"id":2,"result":{"data":[{"model":"gpt-6.3-astra","inputModalities":["text","audio"]}]}}'
+        IFS= read -r start
+        for field in '"ephemeral":true' '"sandbox":"read-only"' '"approvalPolicy":"never"'; do
+          case "$start" in *"$field"*) ;; *) exit 4 ;; esac
+        done
+        echo '{"id":3,"result":{"modelProvider":"first","model":"gpt-6.3-astra","thread":{"id":"fixture"}}}'
+        IFS= read -r turn
+        case "$turn" in *'data:audio/wav;base64,UklGR'*) ;; *) exit 5 ;; esac
+        case "$turn" in *'recording.ogg'*) exit 6 ;; esac
+        echo '{"id":4,"result":{"turn":{"id":"one"}}}'
+        """# + "\n"
+    }
+
+    func testCodexAudioAcceptsOnlyTheCompletedTurn() async throws {
+        try fake("codex", audioHandshake + #"""
+        echo '{"method":"item/completed","params":{"threadId":"fixture","turnId":"one","item":{"type":"agentMessage","phase":"commentary","text":"ignored"}}}'
+        echo '{"method":"item/completed","params":{"threadId":"fixture","turnId":"one","item":{"type":"agentMessage","phase":"final_answer","text":"Hallo, hello."}}}'
+        echo '{"method":"item/completed","params":{"threadId":"other","turnId":"one","item":{"type":"agentMessage","text":"ignored"}}}'
+        echo '{"method":"turn/completed","params":{"threadId":"fixture","turn":{"id":"one","status":"completed"}}}'
+        """#)
+        let output = try await CodexAudioTranscriber.transcribe(url: codexRecording(), backend: backend(.codex)) { _ in }
+        XCTAssertEqual(output.map(\.text), ["Hallo, hello."])
+        XCTAssertEqual(output.first?.start, 0)
+        XCTAssertEqual(try XCTUnwrap(output.last?.end), 1, accuracy: 0.05)
+    }
+
+    func testCodexAudioRejectsAPartialAnswerAndUnsupportedModels() async throws {
+        let failed = audioHandshake + #"""
+        echo '{"method":"item/completed","params":{"threadId":"fixture","turnId":"one","item":{"type":"agentMessage","text":"partial"}}}'
+        echo '{"method":"turn/completed","params":{"threadId":"fixture","turn":{"id":"one","status":"failed"}}}'
+        """#
+        let unsupported = audioHandshake.replacingOccurrences(of: #"["text","audio"]"#, with: #"["text"]"#)
+        for script in [failed, unsupported] {
+            try fake("codex", script)
+            do {
+                _ = try await CodexAudioTranscriber.transcribe(url: codexRecording(), backend: backend(.codex)) { _ in }
+                XCTFail("No transcript should be available")
+            } catch {
+                XCTAssertEqual(error as? CloudTranscriptionError, .codexUnavailable)
+            }
+        }
+    }
+
+    func testCodexAudioCancellationClosesTheStream() async throws {
+        try fake("codex", audioHandshake + "exec sleep 60\n")
+        let url = try codexRecording()
+        let cli = backend(.codex)
+        let task = Task { try await CodexAudioTranscriber.transcribe(url: url, backend: cli) { _ in } }
+        try await Task.sleep(for: .milliseconds(500))
+        task.cancel()
+        let result = await task.result
+        XCTAssertThrowsError(try result.get()) { XCTAssertTrue($0 is CancellationError) }
+    }
+
+    func testCodexProviderSwitchStopsBeforeSendingAnotherSlice() async throws {
+        let script = audioHandshake.replacingOccurrences(of: #"IFS= read -r start"#, with: #"""
+        IFS= read -r start
+        if [ -e "$OPENBEAN_CLI_WORK/started" ]; then
+          touch "$(dirname "$0")/second"
+          echo '{"id":3,"result":{"modelProvider":"second","model":"gpt-6.3-astra","thread":{"id":"fixture"}}}'
+          if IFS= read -r next; then touch "$(dirname "$0")/leaked"; fi
+          exit 0
+        fi
+        touch "$OPENBEAN_CLI_WORK/started"
+        """#)
+        try fake("codex", script + #"""
+        touch "$(dirname "$0")/first"
+        echo '{"method":"item/completed","params":{"threadId":"fixture","turnId":"one","item":{"type":"agentMessage","text":"First"}}}'
+        echo '{"method":"turn/completed","params":{"threadId":"fixture","turn":{"id":"one","status":"completed"}}}'
+        """#)
+        do {
+            _ = try await CodexAudioTranscriber.transcribe(url: codexRecording(seconds: 41), backend: backend(.codex)) { _ in }
+            XCTFail("Changing the configured provider should discard the partial result")
+        } catch {
+            XCTAssertEqual(error as? CloudTranscriptionError, .codexProviderChanged)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: bin.appendingPathComponent("first").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: bin.appendingPathComponent("second").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: bin.appendingPathComponent("leaked").path))
     }
 
     func testTimeoutKillsTheWholeProcessGroup() async throws {

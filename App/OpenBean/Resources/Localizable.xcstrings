@@ -142,6 +142,26 @@
         }
       }
     },
+    "%@ receives each sentence for clean-up and transcripts for summaries and the diary. These features only send text.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "润色时，OpenBean 把每句话发送给 %@。写摘要和日记时发送转写稿。这些功能只发送文字。"
+          }
+        }
+      }
+    },
+    "%@ sends transcript text to its model using your account. Summaries and the diary never send audio.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 会用你的账号将转写文字发送给它使用的模型。写摘要和日记时不会发送音频。"
+          }
+        }
+      }
+    },
     "%@ unavailable": {
       "localizations": {
         "zh-Hans": {
@@ -542,12 +562,32 @@
         }
       }
     },
+    "API Zero Data Retention does not apply. Turning off model training still allows the provider to retain audio and text.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API 的零数据保留政策不适用。即使关闭模型训练，服务商仍可能保留音频和文字。"
+          }
+        }
+      }
+    },
     "API key": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "API Key"
+          }
+        }
+      }
+    },
+    "About %@ at %@ per minute. The provider bills your API account separately. Actual charges may vary.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按每分钟 %2$@ 估算，费用约为 %1$@。服务商向你的 API 账号单独收费，实际费用可能有差异。"
           }
         }
       }
@@ -858,6 +898,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "取消"
+          }
+        }
+      }
+    },
+    "Cancelling stops further uploads. The provider may still charge for audio it received.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消后不再上传。服务商仍可能对已收到的音频收费。"
           }
         }
       }
@@ -1202,6 +1252,36 @@
         }
       }
     },
+    "Codex account and data controls": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex 账号和数据控制"
+          }
+        }
+      }
+    },
+    "Codex couldn't transcribe this recording. Check the Codex installation, audio support, sign-in and usage limits.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex 无法转写这条录音。请检查 Codex 是否已安装、是否支持音频、账号是否已登录，以及是否还有可用额度。"
+          }
+        }
+      }
+    },
+    "Codex uses the account and provider configured on this Mac. Each audio segment counts toward your plan. A provider with separate billing may charge for usage.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex 使用这台 Mac 上设置的账号和服务商。每段音频都会占用套餐额度。如果服务商单独计费，可能会产生费用。"
+          }
+        }
+      }
+    },
     "Connect to Wi‑Fi to download the speech model, or turn off Wi‑Fi only.": {
       "localizations": {
         "zh-Hans": {
@@ -1442,6 +1522,36 @@
         }
       }
     },
+    "Couldn't remove the saved key. Check Keychain access.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法移除已保存的密钥。请检查钥匙串的访问权限。"
+          }
+        }
+      }
+    },
+    "Couldn't save the key. Check Keychain access.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存密钥。请检查钥匙串的访问权限。"
+          }
+        }
+      }
+    },
+    "Couldn't save the transcript. Check available disk space and try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存转写稿。请检查磁盘可用空间后重试。"
+          }
+        }
+      }
+    },
     "Couldn't start listening to the recorder. Try again in a moment.": {
       "localizations": {
         "zh-Hans": {
@@ -1518,6 +1628,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "定了的事"
+          }
+        }
+      }
+    },
+    "Deepgram data policy": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deepgram 数据政策"
+          }
+        }
+      }
+    },
+    "Deepgram processes audio in the EU. OpenBean opts out of model training on every request. Deepgram keeps usage data and discards the audio and transcript after responding.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deepgram 在欧盟境内处理音频。OpenBean 每次请求都拒绝将数据用于训练模型。Deepgram 会保留用量信息，在返回结果后丢弃音频和转写稿。"
           }
         }
       }
@@ -1798,6 +1928,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "日记已更新"
+          }
+        }
+      }
+    },
+    "Discard": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放弃"
           }
         }
       }
@@ -2302,6 +2442,26 @@
         }
       }
     },
+    "I checked my Codex provider and accept its retention policy": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我已核实 Codex 的服务商，并接受其数据保留政策"
+          }
+        }
+      }
+    },
+    "I checked my OpenAI project's retention settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我已检查 OpenAI 项目的数据保留设置"
+          }
+        }
+      }
+    },
     "In Heart mode only the diary is written, unless “Also write a note for each recording” is on in Heart mode.": {
       "localizations": {
         "zh-Hans": {
@@ -2652,6 +2812,16 @@
         }
       }
     },
+    "New from %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 的新转写稿"
+          }
+        }
+      }
+    },
     "New paragraph after a pause of": {
       "localizations": {
         "zh-Hans": {
@@ -2798,6 +2968,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有识别到语音。"
+          }
+        }
+      }
+    },
+    "No speech found. Check the recording before sending it again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未检测到语音。请先检查录音，再重新发送。"
           }
         }
       }
@@ -3112,6 +3292,26 @@
         }
       }
     },
+    "OpenAI data controls": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI 数据控制"
+          }
+        }
+      }
+    },
+    "OpenAI lists no audio or transcript retention for this endpoint. Formal Zero Data Retention requires OpenAI approval. OpenBean can't verify your project settings.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "据 OpenAI 说明，此接口不保留音频或转写稿。正式启用零数据保留需要 OpenAI 批准。OpenBean 无法核实你的项目设置。"
+          }
+        }
+      }
+    },
     "OpenBean": {
       "localizations": {
         "zh-Hans": {
@@ -3382,6 +3582,16 @@
         }
       }
     },
+    "Previous": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原转写稿"
+          }
+        }
+      }
+    },
     "Previous day": {
       "localizations": {
         "zh-Hans": {
@@ -3418,6 +3628,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "隐私"
+          }
+        }
+      }
+    },
+    "Provider": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务商"
           }
         }
       }
@@ -3672,6 +3892,36 @@
         }
       }
     },
+    "Remove saved key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除已保存的密钥"
+          }
+        }
+      }
+    },
+    "Remove saved key…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除已保存的密钥…"
+          }
+        }
+      }
+    },
+    "Remove the saved %@ API key?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除已保存的 %@ API 密钥？"
+          }
+        }
+      }
+    },
     "Removes filler words, fixes likely homophones using your word list and keeps your wording.": {
       "localizations": {
         "zh-Hans": {
@@ -3688,6 +3938,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "重命名"
+          }
+        }
+      }
+    },
+    "Replace transcript": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替换转写稿"
           }
         }
       }
@@ -3782,6 +4042,36 @@
         }
       }
     },
+    "Save this key in Keychain after transcription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转写成功后将密钥保存到钥匙串"
+          }
+        }
+      }
+    },
+    "Save transcript": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存转写稿"
+          }
+        }
+      }
+    },
+    "Saving the new transcript applies your summary and diary settings.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存后，OpenBean 会根据你的设置处理摘要和日记。"
+          }
+        }
+      }
+    },
     "Search titles and transcripts": {
       "localizations": {
         "zh-Hans": {
@@ -3808,6 +4098,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择一条录音"
+          }
+        }
+      }
+    },
+    "Send the full recording to %@ for a preview. This includes any dictation captured in Heart mode. Sync and voice typing keep audio on this Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将整条录音发送给 %@，预览转写结果。录音里也可能有心力模式录下的语音输入内容。同步和语音输入时，音频只留在这台 Mac 上。"
+          }
+        }
+      }
+    },
+    "Send to %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送给 %@"
           }
         }
       }
@@ -4052,16 +4362,6 @@
         }
       }
     },
-    "Speech is recognised on this Mac, offline.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "语音在本机离线识别。"
-          }
-        }
-      }
-    },
     "Speech models": {
       "localizations": {
         "zh-Hans": {
@@ -4272,6 +4572,16 @@
         }
       }
     },
+    "Sync and voice typing recognise speech on this Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步和语音输入在本机识别语音。"
+          }
+        }
+      }
+    },
     "Sync downloads recordings from your recorder.": {
       "localizations": {
         "zh-Hans": {
@@ -4452,12 +4762,22 @@
         }
       }
     },
-    "Text is sent to %@: each sentence for clean-up, and transcripts when it writes summaries and the diary. Audio and speech recognition stay on this Mac.": {
+    "The API key was rejected. Check the key and its permissions.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "文字会发送到 %@：润色时是每句话，写摘要和日记时是转写稿。录音和语音识别仍在这台 Mac 上。"
+            "value": "服务商拒绝了 API 密钥。请检查密钥及其权限。"
+          }
+        }
+      }
+    },
+    "The Codex provider changed. OpenBean stopped before sending audio to the new provider. Check its retention policy before trying again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex 的服务商已更改。OpenBean 已停止转写，未向新服务商发送音频。请先核实新服务商的数据保留政策，再重试。"
           }
         }
       }
@@ -4548,6 +4868,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wi‑Fi 连接断了。已收到的部分留着，蓝牙会从那里接着传。"
+          }
+        }
+      }
+    },
+    "The audio couldn't be read. Check the recording on this Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取音频。请检查这台 Mac 上的录音。"
           }
         }
       }
@@ -4682,6 +5012,46 @@
         }
       }
     },
+    "The provider is unavailable. Check your connection and try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接服务商。请检查网络连接后重试。"
+          }
+        }
+      }
+    },
+    "The provider rejected the request. Check your account and billing.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务商拒绝了请求。请检查账号和付费状态。"
+          }
+        }
+      }
+    },
+    "The provider returned an unreadable transcript. Try again later.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取服务商返回的转写稿。请稍后重试。"
+          }
+        }
+      }
+    },
+    "The provider's request limit was reached. Try again later.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已达到服务商的请求上限。请稍后重试。"
+          }
+        }
+      }
+    },
     "The recorder didn't delete the recording. Try again in a moment.": {
       "localizations": {
         "zh-Hans": {
@@ -4732,6 +5102,16 @@
         }
       }
     },
+    "The recording changed. Close this window and try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音已发生变化。请关闭此窗口后重试。"
+          }
+        }
+      }
+    },
     "These files were never downloaded to this Mac. Later voice typing may have added to some of them. This can't be undone.": {
       "localizations": {
         "zh-Hans": {
@@ -4772,6 +5152,16 @@
         }
       }
     },
+    "This deletes the Keychain copy on this Mac. OpenBean can't recover it. The key stays active with the provider.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这会删除这台 Mac 钥匙串里的密钥，OpenBean 无法恢复它。密钥在服务商那里仍然有效。"
+          }
+        }
+      }
+    },
     "This note was edited after OpenBean wrote it.": {
       "localizations": {
         "zh-Hans": {
@@ -4808,6 +5198,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "这条录音太短，没有可摘要的内容。"
+          }
+        }
+      }
+    },
+    "This recording is unavailable for cloud transcription.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这条录音现在无法使用云端转写。"
           }
         }
       }
@@ -4858,6 +5258,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "录音"
+          }
+        }
+      }
+    },
+    "Timestamps are approximate.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时间戳为估算值。"
           }
         }
       }
@@ -4962,6 +5372,26 @@
         }
       }
     },
+    "Transcribe in the cloud": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端转写"
+          }
+        }
+      }
+    },
+    "Transcribe in the cloud…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端转写…"
+          }
+        }
+      }
+    },
     "Transcribe now": {
       "localizations": {
         "zh-Hans": {
@@ -5002,12 +5432,12 @@
         }
       }
     },
-    "Transcribing on this Mac…": {
+    "Transcribing with %@…": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在本机转写…"
+            "value": "正在用 %@ 转写…"
           }
         }
       }
@@ -5032,12 +5462,42 @@
         }
       }
     },
+    "Transcript from %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 的转写稿"
+          }
+        }
+      }
+    },
     "Transcript text": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "转写文字"
+          }
+        }
+      }
+    },
+    "Transcription cancelled.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消转写。"
+          }
+        }
+      }
+    },
+    "Transcription failed. Check your connection and try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转写失败。请检查网络连接后重试。"
           }
         }
       }
@@ -5058,16 +5518,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "转写文字会发送给 %@ 来写摘要，音频不会离开手机。"
-          }
-        }
-      }
-    },
-    "Transcripts are sent to the model %@ uses, with your account. Audio stays on this Mac.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "转写文字会用你的账号发给 %@ 用的模型。音频留在这台 Mac 上。"
           }
         }
       }
@@ -5192,12 +5642,12 @@
         }
       }
     },
-    "Use your soundcore Work recorder on this Mac, with no vendor app and no cloud.": {
+    "Use your soundcore Work recorder on this Mac without the vendor app or a cloud account.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 Mac 上直接使用你的 soundcore Work 录音豆，不需要官方 App，也不经过云端。"
+            "value": "在这台 Mac 上使用 soundcore Work 录音豆，无需官方 App 或云端账号。"
           }
         }
       }

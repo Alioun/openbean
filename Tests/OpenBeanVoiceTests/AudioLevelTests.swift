@@ -1,10 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @testable import OpenBeanVoice
+import AVFoundation
 import XCTest
 
 /// 电平归一化：纯计算的部分用合成信号测；识别部分要本机模型和中文语音「婷婷」，缺了就跳过。
 final class AudioLevelTests: XCTestCase {
+    func testReadKeepsTheEntireLastBufferWhenTheFormatAlreadyMatches() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1))
+        let count = 48_000 + 7_040
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)))
+        buffer.frameLength = buffer.frameCapacity
+        let samples = try XCTUnwrap(buffer.floatChannelData)[0]
+        samples.initialize(repeating: 0, count: count)
+        samples[count - 1] = 0.5
+        do {
+            let file = try AVAudioFile(forWriting: url, settings: format.settings)
+            try file.write(from: buffer)
+        }
+        let actual = try AudioFile16k.samples(url)
+        XCTAssertEqual(actual.count, count)
+        XCTAssertEqual(actual.last, 0.5)
+    }
+
     /// 指定 RMS（dBFS）的正弦波，模拟说话；noise 是同样方式的「底噪」
     private func tone(_ db: Float, seconds: Double, freq: Float = 220) -> [Float] {
         let amp = AudioLevel.linear(db) * Float(2).squareRoot()

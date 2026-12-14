@@ -58,6 +58,22 @@ final class VoiceTypingTests: XCTestCase {
         XCTAssertEqual(log.voiceTypingLines(source: .normal, spans: spans, recordingStart: start), [])
     }
 
+    func testShortDictationExcludesTheEntireGroupAndNeverAppearsInDiaryQuotes() {
+        let log = VoiceTypingLog(intervals: [.init(start: at(17), end: at(22))])
+        let groups = [L(start: 0, end: 5, text: "Before"), L(start: 5, end: 35, text: "Includes dictation"),
+                      L(start: 35, end: 40, text: "After")]
+        let spans = groups.map { (start: $0.start, end: $0.end) }
+        XCTAssertEqual(log.voiceTypingLines(spans, recordingStart: start), [])
+        let skip = log.voiceTypingLines(spans, recordingStart: start, anyOverlap: true)
+        XCTAssertEqual(skip, [1])
+        let file = ConversationFile.build(groups, recordingStart: start, wallApprox: false,
+                                          marks: [2, 18, 38], voiceTyping: skip)
+        XCTAssertEqual(file.segments.flatMap(\.spokenLines), [0, 2])
+        let marks = DiaryMark.collect(recording: 1, recordingStart: start, conversations: file.segments,
+                                      spans: spans, texts: groups.map(\.text))
+        XCTAssertEqual(marks.map(\.quote), [["Before"], [], ["After"]])
+    }
+
     func testEmptyLogSkipsNothing() {
         XCTAssertEqual(VoiceTypingLog().voiceTypingLines([(0, 1)], recordingStart: start), [])
     }

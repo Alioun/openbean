@@ -358,7 +358,7 @@ public struct DiaryMark: Codable, Sendable, Hashable {
             c.marks.map { m in
                 var quote: [String] = []
                 if spans.count == texts.count, let i = MarkPlacement.line(for: m, spans: spans), c.lines.contains(i) {
-                    quote = MarkPlacement.quote(texts, line: i, within: c.lines)
+                    quote = MarkPlacement.quote(texts, line: i, within: c.lines, excluding: Set(c.voiceTyping))
                 }
                 return DiaryMark(ref: ConversationRef(recording: recording, index: c.index), at: m,
                                  wall: recordingStart.addingTimeInterval(m), wallApprox: c.wallApprox, quote: quote)

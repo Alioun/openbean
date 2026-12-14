@@ -273,7 +273,11 @@ final class NoteService {
     private func runSummary(_ id: UInt32, manual: Bool) async {
         defer { summarizing[id] = nil }
         guard let library, let r = library.recordings.first(where: { $0.id == id }), canSummarize(r) else { return }
-        let lines = library.transcript(id).map { TimedLine(start: $0.start, text: $0.text) }
+        let segments = library.transcript(id)
+        let skip = ConversationStore.voiceTypingLines(id: id, source: r.source ?? .normal, segments: segments)
+        let lines = segments.indices.filter { !skip.contains($0) }.map {
+            TimedLine(start: segments[$0].start, text: segments[$0].text)
+        }
         guard let backend else { fail(id, manual, Self.noBackendMessage(settings.llmChoice)); return }
         let status = await backend.check()
         guard status == .ok else {

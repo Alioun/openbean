@@ -329,7 +329,7 @@ private struct LLMServerSection: View {
             }
             if isCloud, let host = url?.host {
                 Label {
-                    Text("Text is sent to \(host): each sentence for clean-up, and transcripts when it writes summaries and the diary. Audio and speech recognition stay on this Mac.")
+                    Text("\(host) receives each sentence for clean-up and transcripts for summaries and the diary. These features only send text.")
                 } icon: {
                     Image(systemName: "icloud").foregroundStyle(.orange)
                 }

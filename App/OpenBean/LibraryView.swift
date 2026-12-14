@@ -15,6 +15,7 @@ struct RecordingList: View {
     @Binding var query: String
     @State private var confirmDelete: Recording?
     @State private var confirmDeleteLocal: Recording?
+    @State private var cloudRecording: Recording?
     @State private var deleteError: String?
 
     private var items: [Recording] { library.visible.filter { library.matches($0, query: query) } }
@@ -34,6 +35,7 @@ struct RecordingList: View {
                                     .padding(.horizontal, -6).padding(.vertical, -3))
                                 .contextMenu {
                                     RecordingMenu(recording: r, library: library,
+                                                  transcribeInCloud: { cloudRecording = r },
                                                   deleteLocal: { confirmDeleteLocal = r },
                                                   deleteFromRecorder: { confirmDelete = r })
                                 }
@@ -44,6 +46,7 @@ struct RecordingList: View {
             .listStyle(.inset)
             .onAppear { if let id = selection { proxy.scrollTo(id, anchor: .center) } }
         }
+        .sheet(item: $cloudRecording) { CloudTranscriptionSheet(recording: $0, library: library) }
         .confirmationDialog("Delete this recording from the recorder?",
                             isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }),
                             presenting: confirmDelete) { r in
@@ -205,6 +208,7 @@ struct RecordingRow: View {
 struct RecordingMenu: View {
     let recording: Recording
     let library: LibraryStore
+    let transcribeInCloud: () -> Void
     /// 「删除本机副本…」：录音豆上已经没有这条时由列表弹确认框
     let deleteLocal: () -> Void
     /// 「从录音豆删除…」：由列表弹确认框
@@ -215,7 +219,8 @@ struct RecordingMenu: View {
         }
         if recording.downloaded {
             Button(recording.transcribed ? "Transcribe again" : "Transcribe") { Task { await library.transcribe(recording.id) } }
-                .disabled(recording.audioRemoved)
+                .disabled(recording.audioRemoved || library.transcribing[recording.id] != nil)
+            CloudTranscriptionButton(recording: recording, library: library, action: transcribeInCloud)
             if library.notes.canSummarize(recording) {
                 Button(library.notes.summary(recording.id) != nil ? "Summarise again" : "Summarise") { library.notes.summarize(recording.id) }
                     .disabled(library.notes.summarizing[recording.id] != nil)
@@ -235,6 +240,19 @@ struct RecordingMenu: View {
     }
 }
 
+private struct CloudTranscriptionButton: View {
+    let recording: Recording
+    let library: LibraryStore
+    let action: () -> Void
+
+    var body: some View {
+        if !recording.isDictation {
+            Button("Transcribe in the cloud…", action: action)
+                .disabled(!library.canRequestCloudTranscript(for: recording))
+        }
+    }
+}
+
 // MARK: - 详情
 
 struct RecordingDetail: View {
@@ -244,6 +262,7 @@ struct RecordingDetail: View {
     @State private var title = ""
     @State private var player = PlayerModel()
     @State private var confirmWifi = false
+    @State private var cloudRecording: Recording?
     @State private var saveNote = false
     @State private var editingTitle = false
     @FocusState private var titleFocused: Bool
@@ -266,6 +285,7 @@ struct RecordingDetail: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .toolbar { toolbar }
+        .sheet(item: $cloudRecording) { CloudTranscriptionSheet(recording: $0, library: library) }
         .onAppear {
             title = recording.title ?? ""
             if recording.downloaded { player.load(library.audioURL(recording.id)) }
@@ -425,6 +445,7 @@ struct RecordingDetail: View {
                         Button("Transcribe again") { Task { await library.transcribe(recording.id) } }
                             .disabled(recording.audioRemoved || library.transcribing[recording.id] != nil)
                     }
+                    CloudTranscriptionButton(recording: recording, library: library) { cloudRecording = recording }
                     if library.notes.summary(recording.id) != nil {
                         Button("Summarise again") { library.notes.summarize(recording.id) }
                             .disabled(!library.notes.canSummarize(recording) || library.notes.summarizing[recording.id] != nil)
@@ -455,7 +476,7 @@ struct RecordingDetail: View {
         if segs.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 if library.transcribing[recording.id] != nil {
-                    Text("Transcribing on this Mac…").foregroundStyle(.secondary)
+                    Text("Transcribing…").foregroundStyle(.secondary)
                 } else {
                     Text(recording.transcribed ? "No speech found." : "Not transcribed yet.").foregroundStyle(.secondary)
                     if !recording.transcribed {

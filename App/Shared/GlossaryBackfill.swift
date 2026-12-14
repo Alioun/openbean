@@ -94,7 +94,9 @@ final class GlossaryBackfill {
             // 正在转写的这条会用最新的词表，不用管
             if library.transcribing[id] != nil { skipped += 1; continue }
             let url = library.transcriptURL(id)
-            guard let n = await Task.detached(priority: .utility, operation: { Self.rewrite(url, with: corrector) }).value else {
+            guard let n = await TranscriptCorrection.rewrite(url, priority: .utility, editSegments: {
+                TranscriptCorrection.apply(corrector, to: &$0)
+            }) else {
                 skipped += 1
                 continue
             }
@@ -104,21 +106,10 @@ final class GlossaryBackfill {
                 library.transcriptRewritten(id)
             }
         }
+        guard !Task.isCancelled else { return }
         UserDefaults.standard.set(hash, forKey: Self.hashKey)
         Log.write(String(format: "词表回填：%d 条录音，%d 条有变化，共改了 %d 句%@，用时 %.1f 秒",
                          ids.count, touched, changedLines, skipped > 0 ? "（跳过 \(skipped) 条）" : "",
                          Date().timeIntervalSince(t0)))
     }
-
-    /// 重新应用词表到一个转写文件；返回变了几句（0 = 没变、没写），读不了返回 nil
-    nonisolated static func rewrite(_ url: URL, with corrector: GlossaryCorrector) -> Int? {
-        guard let d = try? Data(contentsOf: url),
-              var segs = try? JSONDecoder().decode([TranscriptSegment].self, from: d) else { return nil }
-        let n = TranscriptCorrection.apply(corrector, to: &segs)
-        if n > 0, let out = try? JSONEncoder().encode(segs) {
-            guard (try? out.write(to: url, options: .atomic)) != nil else { return nil }
-        }
-        return n
-    }
 }
-

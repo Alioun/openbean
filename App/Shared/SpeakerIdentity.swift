@@ -229,21 +229,21 @@ final class SpeakerIdentity {
         failed = []
         guard let library else { return }
         let ids = library.recordings.map(\.id)
-        let urls = ids.map { library.transcriptURL($0) }
         Task { [weak self] in
-            let changed = await Task.detached(priority: .userInitiated) { () -> [Int] in
-                var out: [Int] = []
-                for (k, url) in urls.enumerated() {
-                    guard let d = try? Data(contentsOf: url),
-                          var segs = try? JSONDecoder().decode([TranscriptSegment].self, from: d),
-                          segs.contains(where: { $0.isWearer != nil || $0.wearerShare != nil }) else { continue }
-                    for i in segs.indices { segs[i].clearWearer() }
-                    if let e = try? JSONEncoder().encode(segs), (try? e.write(to: url, options: .atomic)) != nil { out.append(k) }
+            var changed: [UInt32] = []
+            for id in ids {
+                guard let library = self?.library else { return }
+                let count = await TranscriptCorrection.rewrite(library.transcriptURL(id), priority: .userInitiated) { segs in
+                    var count = 0
+                    for i in segs.indices where segs[i].isWearer != nil || segs[i].wearerShare != nil || segs[i].wearerScore != nil {
+                        segs[i].clearWearer()
+                        count += 1
+                    }
+                    return count
                 }
-                return out
-            }.value
-            guard let library = self?.library else { return }
-            library.clearSpeakerScans(changed.map { ids[$0] })
+                if let count, count > 0 { changed.append(id) }
+            }
+            self?.library?.clearSpeakerScans(changed)
             Log.write("认出我的声音：已忘掉声纹，清掉了 \(changed.count) 条录音的标签")
         }
     }

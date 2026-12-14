@@ -11,6 +11,9 @@ public struct TranscriptSegment: Codable, Hashable, Sendable {
     public var text: String
     /// 识别器的原文，只有词表改过这句时才有；再次应用词表一律从它算
     public var raw: String?
+    /// Cloud providers can group several utterances in one time range. A brief dictation
+    /// anywhere in that range makes the whole group unsuitable for a Heart mode summary.
+    public var cloudTranscribed: Bool?
     /// 认佩戴者（「认出我的声音」开着才有，见 SpeakerID）：这句里佩戴者窗口的占比（0…1）
     public var wearerShare: Double?
     /// 这句窗口和声纹余弦的中位数
@@ -69,6 +72,30 @@ public enum TranscriptCorrection {
             }
         }
         return changed
+    }
+
+    /// Background edits must preserve any newer text, timestamps and speaker labels.
+    /// The edit runs again if a library writer changes the file while it is being decoded.
+    @MainActor public static func rewrite(_ url: URL, priority: TaskPriority,
+                                          editSegments: @escaping @Sendable (inout [TranscriptSegment]) -> Int) async -> Int? {
+        while !Task.isCancelled {
+            let edit = await Task.detached(priority: priority) { () -> (original: Data, output: Data, count: Int)? in
+                guard let data = try? Data(contentsOf: url),
+                      var segs = try? JSONDecoder().decode([TranscriptSegment].self, from: data) else { return nil }
+                let count = editSegments(&segs)
+                guard count > 0 else { return (data, data, 0) }
+                guard let output = try? JSONEncoder().encode(segs) else { return nil }
+                return (data, output, count)
+            }.value
+            guard let edit, !Task.isCancelled, let latest = try? Data(contentsOf: url) else { return nil }
+            // A speaker scan, glossary edit or cloud preview can change this file.
+            // Retry on that version, then commit on the library's main actor without a suspension.
+            guard latest == edit.original else { continue }
+            guard edit.count > 0 else { return 0 }
+            guard (try? edit.output.write(to: url, options: .atomic)) != nil else { return nil }
+            return edit.count
+        }
+        return nil
     }
 
     /// 应用词表的规则版本：纠正规则改了就加 1，让已有转写重算一遍

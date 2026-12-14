@@ -141,8 +141,9 @@ final class DiaryService {
         let todo = library.conversations.conversations(id).filter { force || $0.kind == nil || (labelsNewer && self.labelsNewer(r, $0)) }
         guard !todo.isEmpty else { return }
         guard let backend else { throw URLError(.badURL) }
-        guard await backend.check() == .ok else { throw URLError(.cannotConnectToHost) }
+        // Keep the text and the indices of excluded dictations from the same transcript.
         let segs = library.transcript(id)
+        guard await backend.check() == .ok else { throw URLError(.cannotConnectToHost) }
         let summarizer = ConversationSummarizer(await notes.summarizer(backend))
         let t0 = Date()
         var calls = 0, dropped = 0, droppedMine = 0, labelled = 0, unverified = 0
@@ -208,10 +209,12 @@ final class DiaryService {
     func recordingSummary(_ id: UInt32, force: Bool) async throws -> RecordingSummary {
         try await summarize(id, force: force, backend: notes?.backend)
         guard let library, let notes, let backend = notes.backend else { throw URLError(.badURL) }
-        let parts = library.conversations.conversations(id).compactMap(\.summary)
+        let conversations = library.conversations.conversations(id)
+        let parts = conversations.compactMap(\.summary)
             .map { RecordingSummary(title: $0.title, summary: $0.summary, keyPoints: $0.keyPoints, actionItems: $0.todos) }
         guard !parts.isEmpty else { throw Summarizer.Failure.tooShort }
-        let sample = String(library.transcript(id).map(\.text).joined().prefix(4000))
+        let segs = library.transcript(id)
+        let sample = String(conversations.flatMap { $0.spokenTexts(in: segs) }.joined().prefix(4000))
         let merger = await notes.summarizer(backend)
         return try await LLMPurpose.$current.withValue("recording summary \(id) (merging its conversations)") {
             try await merger.merge(parts, languageSample: sample).0
@@ -374,6 +377,23 @@ final class DiaryService {
             problems[key] = Self.problem(st)
             return .failed
         }
+        // Collect quotes before awaiting the backend. A new transcript can replace these lines while we wait.
+        // 当天的重点标记：每个标记的时刻、所在的段和前后的原话（代码摘，不经大模型）
+        let marks = Dictionary(grouping: included, by: { $0.0.id }).flatMap { id, items -> [DiaryMark] in
+            let t = library.transcript(id)
+            return DiaryMark.collect(recording: id, recordingStart: items[0].0.start, conversations: items.map(\.1),
+                                     spans: t.map { ($0.start, $0.end) }, texts: t.map(\.text))
+        }.sorted { $0.wall < $1.wall }
+        var sample = ""
+        let inputs = included.map { r, c in
+            let texts = c.spokenTexts(in: library.transcript(r.id))
+            if sample.count < 4000 { sample += texts.joined().prefix(4000 - sample.count) }
+            let ref = ConversationRef(recording: r.id, index: c.index)
+            return DiaryWriter.Input(ref: ref, wallStart: c.wallStart, wallEnd: c.wallEnd,
+                                     kind: c.kind, summary: c.summary, chars: texts.reduce(0) { $0 + $1.count },
+                                     marks: marks.filter { $0.ref == ref }.map { $0.quote.joined(separator: " ") }
+                                         .filter { !$0.isEmpty }, wearerShare: shares[ref])
+        }
         let target = DiaryTarget(settings)
         guard let backend = target.backend, await backend.check() == .ok else {
             Log.write("日记 \(key)：服务不可用，下次再试")
@@ -383,24 +403,6 @@ final class DiaryService {
         working.insert(key)
         defer { working.remove(key) }
         let t0 = Date()
-        // 当天的重点标记：每个标记的时刻、所在的段和前后的原话（代码摘，不经大模型）
-        let marks = Dictionary(grouping: included, by: { $0.0.id }).flatMap { id, items -> [DiaryMark] in
-            let t = library.transcript(id)
-            return DiaryMark.collect(recording: id, recordingStart: items[0].0.start, conversations: items.map(\.1),
-                                     spans: t.map { ($0.start, $0.end) }, texts: t.map(\.text))
-        }.sorted { $0.wall < $1.wall }
-        let inputs = included.map { r, c in
-            DiaryWriter.Input(ref: ConversationRef(recording: r.id, index: c.index), wallStart: c.wallStart, wallEnd: c.wallEnd,
-                              kind: c.kind, summary: c.summary,
-                              chars: library.transcript(r.id)[c.lines.clamped(to: 0..<library.transcript(r.id).count)].reduce(0) { $0 + $1.text.count },
-                              marks: marks.filter { $0.ref.recording == r.id && $0.ref.index == c.index }.map { $0.quote.joined(separator: " ") }
-                                  .filter { !$0.isEmpty },
-                              wearerShare: shares[ConversationRef(recording: r.id, index: c.index)])
-        }
-        let sample = String(included.flatMap { r, c in
-            let t = library.transcript(r.id)
-            return t[c.lines.clamped(to: 0..<t.count)].map(\.text)
-        }.joined().prefix(4000))
         let out: DiaryWriter.Output
         do {
             let writer = DiaryWriter(await notes.summarizer(backend))

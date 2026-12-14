@@ -115,9 +115,14 @@ public enum CLICommand {
     /// - --ephemeral：不存会话；--skip-git-repo-check、-C：在空的临时目录里跑；--color never：输出不带颜色码。
     /// 不认识的配置项 Codex 只警告不报错，旧版本照样能跑。
     public static func codexArguments(mcpServers: [String]) -> [String] {
-        var args = ["exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "--color", "never", "--json",
+        let args = ["exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "--color", "never", "--json",
                     "-C", "\"$\(workVar)\"", "-o", "\"$\(lastMessageVar)\"",
                     "-c", "'approval_policy=\"never\"'", "-c", "'web_search=\"disabled\"'"]
+        return args + codexToolRestrictions(mcpServers: mcpServers) + ["-"]
+    }
+
+    static func codexToolRestrictions(mcpServers: [String]) -> [String] {
+        var args: [String] = []
         for f in ["shell_tool", "unified_exec", "code_mode_host", "plugins", "apps", "browser_use", "computer_use",
                   "image_generation", "view_image", "multi_agent", "hooks", "memories"] {
             args += ["-c", "features.\(f)=false"]
@@ -125,7 +130,7 @@ public enum CLICommand {
         for name in mcpServers where validServerName(name) {
             args += ["-c", "mcp_servers.\(name).enabled=false"]
         }
-        return args + ["-"]
+        return args
     }
 
     /// Codex 只接受字母、数字、_ 和 - 组成的服务名；别的字符拼进命令前就挡掉

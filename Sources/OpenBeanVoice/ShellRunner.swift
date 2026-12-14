@@ -57,7 +57,48 @@ public struct ShellRunner: Sendable {
         return status
     }
 
-    static func spawn(_ argv: [String], environment: [String: String]) throws -> pid_t {
+    /// Run a line-oriented client over an isolated duplex stream. A closed CLI must
+    /// report an error to the caller instead of delivering SIGPIPE to the app.
+    func exchange<T: Sendable>(_ command: String, environment extra: [String: String], timeout: TimeInterval,
+                               operation: @escaping @Sendable (FileHandle) throws -> T) async throws -> T {
+        try Task.checkCancellation()
+        var sockets: [Int32] = [-1, -1]
+        guard socketpair(AF_UNIX, SOCK_STREAM, 0, &sockets) == 0 else { throw Failure.spawn(errno) }
+        let parent = FileHandle(fileDescriptor: sockets[0], closeOnDealloc: true)
+        let child = FileHandle(fileDescriptor: sockets[1], closeOnDealloc: true)
+        var on: Int32 = 1
+        guard setsockopt(parent.fileDescriptor, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout.size(ofValue: on))) == 0
+        else { throw Failure.spawn(errno) }
+        let env = ProcessInfo.processInfo.environment.merging(extra) { $1 }
+        let pid = try Self.spawn(launcher + [command], environment: env, stream: child.fileDescriptor)
+        try? child.close()
+        let group = ProcessGroup(pid: pid, grace: killGrace)
+        let timer = Task {
+            try await Task.sleep(for: .seconds(timeout))
+            shutdown(parent.fileDescriptor, SHUT_RDWR)
+            group.terminate(timedOut: true)
+        }
+        let result: Result<T, Error> = await withTaskCancellationHandler {
+            let reply: Result<T, Error> = await withCheckedContinuation { continuation in
+                Thread.detachNewThread {
+                    continuation.resume(returning: Result { try operation(parent) })
+                }
+            }
+            shutdown(parent.fileDescriptor, SHUT_RDWR)
+            if case .failure = reply { group.terminate(timedOut: false) }
+            _ = await Self.waitForExit(pid)
+            return reply
+        } onCancel: {
+            shutdown(parent.fileDescriptor, SHUT_RDWR)
+            group.terminate(timedOut: false)
+        }
+        timer.cancel()
+        try Task.checkCancellation()
+        if group.timedOut { throw URLError(.timedOut) }
+        return try result.get()
+    }
+
+    static func spawn(_ argv: [String], environment: [String: String], stream: Int32? = nil) throws -> pid_t {
         var attr: posix_spawnattr_t?
         posix_spawnattr_init(&attr)
         defer { posix_spawnattr_destroy(&attr) }
@@ -73,8 +114,13 @@ public struct ShellRunner: Sendable {
         var actions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&actions)
         defer { posix_spawn_file_actions_destroy(&actions) }
-        posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
-        posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0)
+        if let stream {
+            posix_spawn_file_actions_adddup2(&actions, stream, STDIN_FILENO)
+            posix_spawn_file_actions_adddup2(&actions, stream, STDOUT_FILENO)
+        } else {
+            posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
+            posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0)
+        }
         posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0)
 
         let cArgs = argv.map { strdup($0) } + [nil]

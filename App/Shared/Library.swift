@@ -76,6 +76,10 @@ final class LibraryStore {
         return p.isEmpty ? nil : p.reduce(0.0) { $0 + estimate(durationMs: $1.durationMs, rate: bluetoothRate) }
     }
     private(set) var transcribing: [UInt32: Double] = [:]
+    #if os(macOS)
+    // A preview leaves the existing transcript available for glossary edits and backfill.
+    private(set) var cloudProgress: [UInt32: Double] = [:]
+    #endif
     private var transcripts: [UInt32: [TranscriptSegment]] = [:]
     @ObservationIgnored private var markCache: [UInt32: [Double]] = [:]
     /// 录音库的筛选（侧栏「录音」下面的二级项）：全部，和三种「要处理的」
@@ -1138,6 +1142,51 @@ final class LibraryStore {
     }
 
     // MARK: 转写
+
+    #if os(macOS)
+    func canRequestCloudTranscript(for recording: Recording) -> Bool {
+        guard !Flavor.isFake, let current = recordings.first(where: { $0.id == recording.id }),
+              current.downloaded, !current.audioRemoved, !current.isDictation,
+              current.start == recording.start, current.syncedAt == recording.syncedAt,
+              transcribing[current.id] == nil, cloudProgress[current.id] == nil,
+              notes.summarizing[current.id] == nil else { return false }
+        return FileManager.default.fileExists(atPath: audioURL(current.id).path)
+    }
+
+    /// Only the recording sheet requests a preview. Sync and voice typing never enter this path.
+    func cloudTranscript(for recording: Recording, provider: CloudTranscriptionProvider,
+                         apiKey: String) async throws -> CloudTranscriptDraft {
+        guard canRequestCloudTranscript(for: recording) else { throw CloudDraftError.changed }
+        let id = recording.id
+        cloudProgress[id] = 0
+        defer { cloudProgress[id] = nil }
+        let draft = try await CloudTranscriptDraft.prepare(
+            recordingID: id, audioURL: audioURL(id), transcriptURL: transcriptURL(id),
+            glossary: { AppPaths.readGlossary() }
+        ) { url in
+            try await CloudTranscriber.transcribe(url: url, provider: provider, apiKey: apiKey) { fraction in
+                Task { @MainActor in
+                    guard let current = self.cloudProgress[id] else { return }
+                    self.cloudProgress[id] = max(current, fraction)
+                }
+            }
+        }
+        try Task.checkCancellation()
+        return draft
+    }
+
+    func applyCloudTranscript(_ draft: CloudTranscriptDraft) throws {
+        let id = draft.recordingID
+        guard let recording = recordings.first(where: { $0.id == id }), canRequestCloudTranscript(for: recording),
+              transcript(id) == draft.original else { throw CloudDraftError.changed }
+        transcripts[id] = try draft.save(glossary: AppPaths.readGlossary())
+        // Speaker windows refer to the old sentence indices. Recompute them from the audio on this Mac.
+        update(id) { $0.transcribed = true; $0.speakerScan = nil }
+        conversations.refresh(id)
+        speakers.startBackfill()
+        notes.afterTranscription(id)
+    }
+    #endif
 
     func transcribe(_ id: UInt32) async {
         guard transcribing[id] == nil, FileManager.default.fileExists(atPath: audioURL(id).path) else { return }

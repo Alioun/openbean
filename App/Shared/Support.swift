@@ -88,11 +88,11 @@ enum Keychain {
         return String(data: d, encoding: .utf8)
     }
 
-    static func set(_ value: String, for account: String) {
+    static func set(_ value: String, for account: String, replacing: Bool = true) {
         #if DEMO || DEBUG || os(iOS)
         if Flavor.isFake { return }
         #endif
-        SecItemDelete(query(account) as CFDictionary)
+        if replacing { SecItemDelete(query(account) as CFDictionary) }
         guard !value.isEmpty else { return }
         var q = query(account)
         q[kSecValueData as String] = Data(value.utf8)

@@ -29,7 +29,7 @@ struct LLMDisclosure: Equatable, Sendable {
             return String(localized: "Summaries and the diary are written by your own agent through MCP. Transcripts go to the agent and the model behind it.")
         case .claudeCode, .codex:
             let name = choice.cli?.name ?? ""
-            return String(localized: "Transcripts are sent to the model \(name) uses, with your account. Audio stays on this Mac.")
+            return String(localized: "\(name) sends transcript text to its model using your account. Summaries and the diary never send audio.")
         case .service where !serviceReady || serviceName == nil:
             return String(localized: "No service is set up yet, so nothing is sent anywhere.")
         case .service where sendsTextOffDevice:

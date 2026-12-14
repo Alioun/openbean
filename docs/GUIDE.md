@@ -127,12 +127,49 @@ use Parakeet on your Mac. Both models transcribe speech locally.
 3. Open **Settings** and select **General** to check the model under **Recordings**.
 4. To replace an existing transcript, open a recording that still has local audio and choose **Transcribe again**.
 
-OpenBean uses Parakeet for all subsequent recording transcriptions, including Heart mode. Voice typing still uses SenseVoice.
+OpenBean uses Parakeet for local recording transcriptions, including Heart mode. Voice typing still uses SenseVoice.
 To switch back for recordings, move the `parakeet` folder out of the models folder printed by the installer.
 
 The [sherpa-onnx project](https://github.com/k2-fsa/sherpa-onnx) converted
 [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) to 8-bit ONNX.
 NVIDIA licenses the weights under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+## Cloud transcription
+
+Sync, voice typing and **Transcribe again** keep audio on your Mac. To compare a recording with a cloud transcript,
+use a Mac build that includes **Transcribe in the cloud…**. This option requires the audio on your Mac.
+
+1. In **Recordings**, right-click the recording or open its **More** menu. Choose **Transcribe in the cloud…**.
+2. Select a provider. Deepgram EU and the OpenAI API each need their own API key. You can save or remove each
+   key in Keychain. Prices are estimates. [API billing](https://help.openai.com/en/articles/9039756) is separate
+   from a ChatGPT subscription. Codex uses the account and provider configured in your Mac's Codex CLI.
+3. Check the provider's data policy. **Send** uploads the full recording, including any dictation captured in
+   Heart mode. Cancelling stops further work. The provider can still charge for audio it received.
+4. Compare the new text with **Previous**. **Discard** leaves the library unchanged. **Replace transcript** or
+   **Save transcript** applies your personal word list locally and uses your existing summary and diary settings.
+   Those settings can send transcript text to a separate service with its own retention policy. OpenBean leaves
+   out any cloud transcript segment that overlaps a logged Heart mode dictation. This can omit nearby speech.
+
+All three options request German and English. OpenBean keeps your personal word list and voiceprint out of
+the transcription request.
+
+- **Deepgram EU** uses [Nova-3 multilingual](https://developers.deepgram.com/docs/multilingual-code-switching)
+  and word timings. OpenBean uses the EU endpoint and sets `mip_opt_out=true` on every request.
+  [Deepgram](https://developers.deepgram.com/trust-security/your-data) discards the audio and transcript after
+  responding. It retains request and usage metadata.
+- **OpenAI API** uses [gpt-transcribe](https://developers.openai.com/api/docs/models/gpt-transcribe) on the global
+  API endpoint. OpenBean splits audio near quiet moments on your Mac. The timestamps mark those slices.
+  [OpenAI](https://developers.openai.com/api/docs/guides/your-data) lists no abuse monitoring or application state
+  retention for `/v1/audio/transcriptions`. Formal Zero Data Retention requires approval and the correct
+  [project settings](https://platform.openai.com/settings/organization/data-controls/data-retention).
+  OpenBean cannot verify those settings. Check them before sending audio.
+- **Codex** uses the [Codex CLI](https://developers.openai.com/codex/auth/) and an audio-capable
+  `gpt-6.3-astra` model. Check the CLI account and provider first, including any custom gateway.
+  Subscription limits or provider charges apply. OpenBean sends each short audio segment in a separate
+  temporary session. Timestamps are approximate. Long recordings can use many requests.
+  **API Zero Data Retention does not apply to a Codex subscription.** Turning off
+  [model training](https://help.openai.com/en/articles/7730893) still allows data retention.
+  OpenBean stops if the CLI cannot transcribe audio. It never switches providers automatically.
 
 ## Clean transcripts
 

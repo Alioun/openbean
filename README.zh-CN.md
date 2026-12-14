@@ -2,7 +2,7 @@
 
 **让 soundcore Work（D3200）录音豆脱离官方 App 和云端，在你自己的 Mac 上本地使用。**
 
-OpenBean 是录音豆的开源 macOS App 和本地驱动：通过蓝牙和 Wi‑Fi 连接设备、解密录音，全部在本机离线转写。
+OpenBean 是录音豆的开源 macOS App 和本地驱动。通过蓝牙和 Wi‑Fi 连接设备、解密录音，同步时在本机离线转写。
 
 [English](README.md) · [下载](https://github.com/imraywang/openbean/releases/latest) · [使用指南（英文）](docs/GUIDE.md) · [协议文档](docs/PROTOCOL.md)
 
@@ -40,9 +40,9 @@ OpenBean 常驻菜单栏。左键点豆子图标打开主窗口，右键出菜�
 - **录音豆**：电量、存储、固件、同步选项，以及只录音不听写的「开始录音」。
 - **设置**：录音库文件夹、笔记、给 agent 用（MCP）、语音模型、更新。
 
-语音识别始终在本机进行。语音输入用 Apple 设备端听写做实时预览，用 SenseVoice-Small 定稿。录音默认用 SenseVoice-Small 转写。
+自动转写在本机进行。语音输入用 Apple 设备端听写做实时预览，用 SenseVoice-Small 定稿。录音默认用 SenseVoice-Small 转写。
 摘要、日记和语音输入的润色是可选的。你可以选择本机的 OpenAI 兼容大模型服务（llama.cpp、Ollama、LM Studio），也可以用云端服务。
-**用云端服务时，转写文字会发给该服务；音频不会离开你的 Mac。**
+这些功能只会发送文字。**只有手动选择[云端转写](docs/GUIDE.md#cloud-transcription)并确认发送，才会上传录音。**
 
 笔记模板、个人词表、日记、自动化链接、MCP 工具等细节见[使用指南](docs/GUIDE.md)。
 
@@ -51,6 +51,7 @@ OpenBean 常驻菜单栏。左键点豆子图标打开主窗口，右键出菜�
 下载到的是 0.5.0。下面这些已经在源码里，下个版本带上：
 
 - **德语和英语录音**。在 Mac 上[安装 Parakeet](docs/GUIDE.md#recording-languages) 后，同一条录音里可以交替说德语和英语。
+- **Mac 版云端转写**。选择「云端转写…」，将一条录音发送给 Deepgram EU、OpenAI API 或 Codex。先对照新旧转写稿，再决定是否替换。
 - **日记围绕你来写**。在心力模式设置里打开「认出我的声音」（默认关），OpenBean 用两天的录音学会你的声音，
   标出哪些句子是你说的，再围绕这些话写日记：要点标明是谁说的，待办分成你的和别人的。声纹在本机计算、只存在本机，不外发。
 - **日记里的「要点」**：长长的一天里值得记住的事实、数字和想法，每条都能点回原对话。

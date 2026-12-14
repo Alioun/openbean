@@ -139,6 +139,12 @@ public enum AudioFile16k {
                 done = true
             }
             if inBuf.frameLength == 0 { break }
+            // 同格式也走转换器时，最后一块可能只返回前 4096 帧。
+            if file.processingFormat == target {
+                let samples = UnsafeBufferPointer(start: inBuf.floatChannelData![0], count: Int(inBuf.frameLength))
+                try body(Array(samples), min(Double(file.framePosition) / total, 1))
+                continue
+            }
             let cap = AVAudioFrameCount(Double(inBuf.frameLength) * 16000 / file.processingFormat.sampleRate) + 64
             let outBuf = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: cap)!
             var fed = false

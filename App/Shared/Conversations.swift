@@ -42,9 +42,10 @@ final class ConversationStore {
     /// 按当前转写重算这一条并写盘（转写完成、词表回填之后调用）。很快：几千句也只是一遍线性扫描加一次哈希
     func refresh(_ id: UInt32) {
         guard let library, let r = library.recordings.first(where: { $0.id == id }), !r.isDictation, r.transcribed else { return }
-        let lines = library.transcript(id).map { ConversationFile.Line(start: $0.start, end: $0.end, text: $0.text) }
+        let segs = library.transcript(id)
+        let lines = segs.map { ConversationFile.Line(start: $0.start, end: $0.end, text: $0.text) }
         let previous = cache[id] ?? ConversationFile.read(Self.url(id))
-        let skip = Self.voiceTypingLines(id: id, source: r.source ?? .normal, lines: lines)
+        let skip = Self.voiceTypingLines(id: id, source: r.source ?? .normal, segments: segs)
         let f = ConversationFile.build(lines, recordingStart: r.start,
                                        wallApprox: ConversationFile.likelyPaused(start: r.start, end: r.end, duration: r.duration),
                                        previous: previous, marks: library.marks(id), voiceTyping: skip)
@@ -53,10 +54,11 @@ final class ConversationStore {
     }
 
     /// 心力模式录音里落在语音输入时间段（Library/voice-typing.json）里的句子。录音开始时刻 = 文件号（设备时钟的 Unix 秒）
-    nonisolated static func voiceTypingLines(id: UInt32, source: RecordingSource, lines: [ConversationFile.Line]) -> Set<Int> {
+    nonisolated static func voiceTypingLines(id: UInt32, source: RecordingSource, segments: [TranscriptSegment]) -> Set<Int> {
         guard source == .heart else { return [] }
         return VoiceTypingLog.read(VoiceTypingLog.url(library: AppPaths.library))
-            .voiceTypingLines(lines.map { ($0.start, $0.end) }, recordingStart: Date(timeIntervalSince1970: TimeInterval(id)))
+            .voiceTypingLines(segments.map { ($0.start, $0.end) }, recordingStart: Date(timeIntervalSince1970: TimeInterval(id)),
+                              anyOverlap: segments.contains { $0.cloudTranscribed == true })
     }
 
     /// 写回一段的段摘要。等大模型的时候转写可能变了：段号和这段的指纹都还对得上才写，返回写没写
@@ -154,7 +156,7 @@ final class ConversationStore {
         }
         guard let d = try? Data(contentsOf: tURL), let segs = try? JSONDecoder().decode([TranscriptSegment].self, from: d) else { return nil }
         let lines = segs.map { ConversationFile.Line(start: $0.start, end: $0.end, text: $0.text) }
-        let skip = voiceTypingLines(id: id, source: source, lines: lines)
+        let skip = voiceTypingLines(id: id, source: source, segments: segs)
         // 内容没变、只是文件时间旧了（比如转写被原样重写）：原样再写一遍，下次启动就不用再读转写
         if let old, old.isCurrent(transcriptHash: ConversationFile.fingerprint(lines), voiceTyping: skip) { return old }
         let marks = RecordingMarks.read(AppPaths.library.appendingPathComponent(String(id))
@@ -165,6 +167,10 @@ final class ConversationStore {
 }
 
 extension Conversation {
+    func spokenTexts(in segments: [TranscriptSegment]) -> [String] {
+        spokenLines.compactMap { segments.indices.contains($0) ? segments[$0].text : nil }
+    }
+
     /// 「09:12–09:40」；时间只是近似时前面加「约」
     var clockRange: String {
         let f = Date.FormatStyle(date: .omitted, time: .shortened)
