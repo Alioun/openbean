@@ -202,12 +202,6 @@ final class NoteService {
     /// 写进摘要、日记记录的模型名
     var modelName: String { backend?.modelName ?? settings.polishModel }
 
-    /// 大模型服务现在连得上（日记没写成时分清原因用）
-    func serviceReachable() async -> Bool {
-        guard let backend else { return false }
-        return await backend.check() == .ok
-    }
-
     /// 转写后写完（或没写成）日记时报给心力模式的四步条
     @ObservationIgnored var onDiaryResult: ((UInt32, SyncRun.DiaryResult) -> Void)?
 
@@ -241,7 +235,7 @@ final class NoteService {
         enqueue { [weak self] in
             guard let self else { return }
             if self.settings.summarizeRecordings { await self.runSummary(id, manual: false) }
-            else if self.settings.mode.writesDiary { _ = await self.diary.summarizeConversations(id, force: false) }
+            else if self.settings.mode.writesDiary { _ = await self.diary.summarizeConversations(id, force: false, backend: self.backend) }
             if self.settings.mode.writesRecordingNotes { _ = self.writeNote(id, mode: .auto) }
             if self.settings.mode.writesDiary { self.onDiaryResult?(id, await self.diary.refreshDays(touching: id)) }
         }
@@ -254,7 +248,7 @@ final class NoteService {
         guard hasNote || settings.mode.writesDiary else { return }
         enqueue { [weak self] in
             guard let self else { return }
-            if self.settings.mode.writesDiary { _ = await self.diary.summarizeConversations(id, force: false) }
+            if self.settings.mode.writesDiary { _ = await self.diary.summarizeConversations(id, force: false, backend: self.backend) }
             if hasNote { _ = self.writeNote(id, mode: .refresh) }
             if self.settings.mode.writesDiary { await self.diary.refreshDays(touching: id) }
         }

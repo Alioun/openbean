@@ -88,7 +88,7 @@ struct TodayView: View {
                 header(day: day, today: today)
                 // 设备状态和同步进度是「现在」的事：只在看今天时显示
                 if day == today {
-                    HeartSyncStrip(progress: library.progress) { model.nav.open(SettingsRoute(.llmServer)) }
+                    HeartSyncStrip(progress: library.progress) { model.nav.open(SettingsRoute($0)) }
                     TodayDeviceLine(device: model.device, library: library) { model.nav.section = .recorder }
                 }
                 if digest.recordings.isEmpty {

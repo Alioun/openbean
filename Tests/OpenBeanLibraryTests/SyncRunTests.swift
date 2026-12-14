@@ -53,7 +53,7 @@ final class SyncRunTests: XCTestCase {
         r.recordDownloaded(1)
         r.downloadEnded()
         r.recordTranscribed(1, ok: true)
-        r.recordDiary(1, .serviceUnavailable)
+        r.recordDiary(1, .unavailable(.server))
         r.recordCleanUp(1, .deleted)
         XCTAssertEqual(r.progress(.diary), P(step: .diary, state: .skipped, done: 0, total: 1, note: .llmUnreachable))
         XCTAssertTrue(r.settled)
@@ -63,9 +63,32 @@ final class SyncRunTests: XCTestCase {
         var r = makeRun([1, 2])
         r.recordDownloaded(1)
         r.recordTranscribed(1, ok: true)
-        r.recordDiary(1, .serviceUnavailable)
+        r.recordDiary(1, .unavailable(.server))
         XCTAssertEqual(r.progress(.diary).note, .llmUnreachable)
         XCTAssertEqual(r.progress(.diary).state, .running)
+    }
+
+    func testDiaryKeepsTheUnavailableProviderWhileRunningAndAfterSync() {
+        let cases: [(SyncRun.DiaryIssue, SettingsAnchor)] = [
+            (.noAgent, .agents), (.agentNotAllowed, .agents),
+            (.codex, .summaries), (.claudeCode, .summaries), (.server, .llmServer),
+        ]
+        for (issue, anchor) in cases {
+            var r = makeRun([1, 2], options: .init(deletesFromRecorder: false))
+            for id: UInt32 in [1, 2] {
+                r.recordDownloaded(id)
+                r.recordTranscribed(id, ok: true)
+            }
+            r.downloadEnded()
+            r.recordDiary(1, .combined([.failed, .unavailable(issue), .written]))
+            XCTAssertEqual(r.progress(.diary), P(step: .diary, state: .running, done: 1, total: 2, note: .diaryUnavailable(issue)))
+            r.recordDiary(2, .written)
+            XCTAssertTrue(r.markFinishedIfSettled())
+            let diary = r.progress(.diary)
+            XCTAssertEqual(diary, P(step: .diary, state: .skipped, done: 1, total: 2, note: .diaryUnavailable(issue)))
+            guard case let .diaryUnavailable(cause) = diary.note else { return XCTFail("缺少跳过日记的原因") }
+            XCTAssertEqual(cause.settingsAnchor, anchor)
+        }
     }
 
     func testCleanUpOffInSettings() {

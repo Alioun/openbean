@@ -76,6 +76,36 @@ final class SyncProgress {
 
 // 心力模式的四步条和结束时的说明。iOS 的心力豆说法在 App/Mobile（HeartBeanText），Mac 一律叫录音豆
 enum SyncRunText {
+    #if os(macOS)
+    private static func diaryStatus(_ issue: SyncRun.DiaryIssue, skipped: Bool) -> String {
+        switch issue {
+        case .server:
+            return skipped ? String(localized: "Skipped: LLM server not reachable") : String(localized: "LLM server not reachable")
+        case .noAgent:
+            return skipped ? String(localized: "Skipped: no MCP agent connected") : String(localized: "No MCP agent connected")
+        case .agentNotAllowed:
+            return skipped ? String(localized: "Skipped: agents can't save summaries") : String(localized: "Agents can't save summaries")
+        case .codex, .claudeCode:
+            let name = issue == .codex ? "Codex" : "Claude Code"
+            return skipped ? String(localized: "Skipped: \(name) unavailable") : String(localized: "\(name) unavailable")
+        }
+    }
+
+    static func diaryMessage(_ issue: SyncRun.DiaryIssue) -> String {
+        switch issue {
+        case .server:
+            return String(localized: "The LLM server isn't reachable, so the diary was skipped. It's written once the server is back.")
+        case .noAgent:
+            return String(localized: "The diary was skipped because no MCP agent was connected. Ask your agent to use the write_heart_diary prompt.")
+        case .agentNotAllowed:
+            return String(localized: "The diary was skipped because agents aren't allowed to save summaries. Check Settings → AI & agents.")
+        case .codex, .claudeCode:
+            let name = issue == .codex ? "Codex" : "Claude Code"
+            return String(localized: "The diary was skipped because \(name) was unavailable. Check Settings → AI & agents.")
+        }
+    }
+    #endif
+
     static func title(_ s: SyncRun.Step) -> String {
         switch s {
         case .download: return String(localized: "Download")
@@ -102,7 +132,11 @@ enum SyncRunText {
             #else
             case .deviceBusy: return String(localized: "Waiting until the recorder is free")
             #endif
+            #if os(macOS)
+            case let .diaryUnavailable(issue): return diaryStatus(issue, skipped: false)
+            #else
             case .llmUnreachable: return String(localized: "LLM server not reachable")
+            #endif
             default:
                 if let t = p.total, t > 0 { return String(localized: "\(p.done) of \(t)") }
                 return String(localized: "Working…")
@@ -123,7 +157,11 @@ enum SyncRunText {
         case .skipped:
             switch p.note {
             case .settingOff: return String(localized: "Off in settings")
+            #if os(macOS)
+            case let .diaryUnavailable(issue): return diaryStatus(issue, skipped: true)
+            #else
             case .llmUnreachable: return String(localized: "Skipped: LLM server not reachable")
+            #endif
             default: return String(localized: "Nothing new")
             }
         case .failed:
@@ -144,7 +182,8 @@ enum SyncRunText {
         if d > 0 { parts.append(HeartBeanText.deleted(d)) }
         if k > 0 { parts.append(HeartBeanText.kept(k)) }
         #else
-        if d > 0 { parts.append(String(localized: "Deleted \(d) recordings from the recorder.")) }
+        if d == 1 { parts.append(String(localized: "Deleted 1 recording from the recorder.")) }
+        else if d > 1 { parts.append(String(localized: "Deleted \(d) recordings from the recorder.")) }
         if k > 0 { parts.append(String(localized: "\(k) stayed on the recorder because they couldn't be checked against the copy on this Mac.")) }
         #endif
         if d > 0 { parts.append(retention(r.options.audioRetention)) }
@@ -179,11 +218,11 @@ enum SyncRunText {
     static func collapsed(_ r: SyncRun) -> String {
         var parts = [String(localized: "Synced at \((r.finishedAt ?? r.startedAt).formatted(date: .omitted, time: .shortened))")]
         let n = r.progress(.download).done
-        parts.append(String(localized: "\(n) recordings"))
+        parts.append(n == 1 ? String(localized: "1 recording") : String(localized: "\(n) recordings"))
         let diary = r.progress(.diary)
         switch (diary.state, diary.note) {
         case (.done, _): parts.append(String(localized: "Diary updated"))
-        case (.skipped, .llmUnreachable?): parts.append(String(localized: "Diary skipped"))
+        case (.skipped, .diaryUnavailable?): parts.append(String(localized: "Diary skipped"))
         case (.failed, _): parts.append(String(localized: "Diary not written"))
         default: break
         }
@@ -199,12 +238,20 @@ enum SyncRunText {
     static func notificationBody(_ r: SyncRun) -> String {
         var parts: [String] = []
         let t = r.progress(.transcribe)
-        if t.state == .done { parts.append(String(localized: "\(t.done) recordings synced and transcribed.")) }
-        else { parts.append(String(localized: "\(r.progress(.download).done) recordings synced.")) }
+        if t.state == .done {
+            parts.append(t.done == 1 ? String(localized: "1 recording synced and transcribed.")
+                                     : String(localized: "\(t.done) recordings synced and transcribed."))
+        } else {
+            let n = r.progress(.download).done
+            parts.append(n == 1 ? String(localized: "1 recording synced.") : String(localized: "\(n) recordings synced."))
+        }
         let diary = r.progress(.diary)
         switch (diary.state, diary.note) {
         case (.done, _): parts.append(String(localized: "Today's diary is updated."))
         case (.skipped, .llmUnreachable?): parts.append(String(localized: "The LLM server isn't reachable. The diary is written once it's back."))
+        #if os(macOS)
+        case let (.skipped, .diaryUnavailable(issue)?): parts.append(diaryMessage(issue))
+        #endif
         case (.failed, _): parts.append(String(localized: "The diary couldn't be written. OpenBean tries again later."))
         default: break
         }

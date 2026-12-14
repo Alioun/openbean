@@ -224,7 +224,7 @@
 "Replace with a new version": "用新版本替换",
 "Retry": "重试",
 "Retry sync": "重试同步",
-"Runs on this Mac with SenseVoice": "用 SenseVoice 在本机转写",
+"Runs on this Mac with %@": "用 %@ 在本机转写",
 "Save a note for each recording to a folder": "为每条录音在文件夹里保存一份笔记",
 "Save as a new note": "另存为新笔记",
 "Save note to folder": "保存笔记到文件夹",
@@ -899,5 +899,18 @@
 "Run %@ once in Terminal to sign in. Recordings are still synced and transcribed; the diary and conversation summaries are written once it works.": "在终端里运行一次 %@ 登录。录音照常同步和转写；日记和对话段摘要等它能用了再补上。",
 "Title, summary, key points and to-dos. Skipped while the model chosen below isn't available.": "生成标题、摘要、要点和待办。下面选的模型用不了时跳过。",
 "Transcripts are sent to the model %@ uses, with your account. Audio stays on this Mac.": "转写文字会用你的账号发给 %@ 用的模型。音频留在这台 Mac 上。",
-"Writes today's diary and to-dos with your LLM server, Claude Code or Codex.": "用你的大模型服务、Claude Code 或 Codex 写当天的日记和待办。"
+"Writes today's diary and to-dos with your LLM server, Claude Code or Codex.": "用你的大模型服务、Claude Code 或 Codex 写当天的日记和待办。",
+"%@ unavailable": "%@ 不可用",
+"1 recording": "1 条录音",
+"1 recording synced and transcribed.": "同步并转写了 1 条录音。",
+"1 recording synced.": "同步了 1 条录音。",
+"Agents can't save summaries": "未允许 agent 写摘要",
+"Deleted 1 recording from the recorder.": "已从录音豆删除 1 条录音。",
+"No MCP agent connected": "没有 agent 通过 MCP 连接",
+"Skipped: %@ unavailable": "跳过：%@ 不可用",
+"Skipped: agents can't save summaries": "跳过：未允许 agent 写摘要",
+"Skipped: no MCP agent connected": "跳过：没有 agent 通过 MCP 连接",
+"The diary was skipped because %@ was unavailable. Check Settings → AI & agents.": "%@ 不可用，所以跳过了日记。请检查「设置 → AI 和 agent」。",
+"The diary was skipped because agents aren't allowed to save summaries. Check Settings → AI & agents.": "还没允许 agent 写摘要，所以跳过了日记。请检查「设置 → AI 和 agent」。",
+"The diary was skipped because no MCP agent was connected. Ask your agent to use the write_heart_diary prompt.": "没有 agent 通过 MCP 连接，所以跳过了日记。请让你的 agent 使用 write_heart_diary 提示词。"
 }

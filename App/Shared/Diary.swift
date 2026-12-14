@@ -110,8 +110,8 @@ final class DiaryService {
 
     /// 给这条录音还没有段摘要的段写段摘要（force：全部重写）。全部写完返回 true；服务不可用或出错返回 false（写日志）
     @discardableResult
-    func summarizeConversations(_ id: UInt32, force: Bool, labelsNewer: Bool = false) async -> Bool {
-        do { try await summarize(id, force: force, labelsNewer: labelsNewer); return true } catch {
+    func summarizeConversations(_ id: UInt32, force: Bool, backend: (any LLMBackend)?, labelsNewer: Bool = false) async -> Bool {
+        do { try await summarize(id, force: force, backend: backend, labelsNewer: labelsNewer); return true } catch {
             if let deferred = error as? Deferred {
                 Log.write("段摘要 \(id)：上次的回复不能用，\(deferred.text)")
             } else {
@@ -136,11 +136,11 @@ final class DiaryService {
     @ObservationIgnored private var lastSegmentState: RetryLedger.State = .allowed
 
     /// labelsNewer：也重写标签比摘要新的段（只有手动写某天的日记时）
-    private func summarize(_ id: UInt32, force: Bool, labelsNewer: Bool = false) async throws {
+    private func summarize(_ id: UInt32, force: Bool, backend: (any LLMBackend)?, labelsNewer: Bool = false) async throws {
         guard let library, let notes, let r = library.recordings.first(where: { $0.id == id }), r.transcribed, !r.isDictation else { return }
         let todo = library.conversations.conversations(id).filter { force || $0.kind == nil || (labelsNewer && self.labelsNewer(r, $0)) }
         guard !todo.isEmpty else { return }
-        guard let backend = notes.backend else { throw URLError(.badURL) }
+        guard let backend else { throw URLError(.badURL) }
         guard await backend.check() == .ok else { throw URLError(.cannotConnectToHost) }
         let segs = library.transcript(id)
         let summarizer = ConversationSummarizer(await notes.summarizer(backend))
@@ -206,7 +206,7 @@ final class DiaryService {
 
     /// 开着日记时整条录音的摘要：以段摘要为准。一段直接用；多段时用合并提示词合成一份（一次调用）
     func recordingSummary(_ id: UInt32, force: Bool) async throws -> RecordingSummary {
-        try await summarize(id, force: force)
+        try await summarize(id, force: force, backend: notes?.backend)
         guard let library, let notes, let backend = notes.backend else { throw URLError(.badURL) }
         let parts = library.conversations.conversations(id).compactMap(\.summary)
             .map { RecordingSummary(title: $0.title, summary: $0.summary, keyPoints: $0.keyPoints, actionItems: $0.todos) }
@@ -229,17 +229,30 @@ final class DiaryService {
         keys.formUnion(daysReferencing(id))
         var results: [SyncRun.DiaryResult] = []
         for k in keys.sorted() { results.append(await refreshDay(k)) }
-        if results.contains(.serviceUnavailable) { return .serviceUnavailable }
-        if results.contains(.failed) { return .failed }
-        return .written
+        return .combined(results)
+    }
+
+    /// 请求和失败后的检查用同一个后端，避免等待期间切换设置后报错对象变了
+    private struct DiaryTarget {
+        let backend: (any LLMBackend)?
+        let issue: SyncRun.DiaryIssue
+
+        @MainActor init(_ settings: Settings) {
+            backend = settings.llmBackend
+            switch settings.llmChoice {
+            case .agent: issue = backend == nil ? .agentNotAllowed : .noAgent
+            case .codex: issue = .codex
+            case .claudeCode: issue = .claudeCode
+            case .service, .onDevice, .none: issue = .server
+            }
+        }
     }
 
     /// 没写成时分清是服务不通还是别的原因，并记下这天的问题（心力模式页显示）
-    private func failure(_ key: String, state: RetryLedger.State? = nil) async -> SyncRun.DiaryResult {
-        let reachable = await notes?.serviceReachable() == true
-        if !reachable {
+    private func failure(_ key: String, target: DiaryTarget, state: RetryLedger.State? = nil) async -> SyncRun.DiaryResult {
+        if await target.backend?.check() != .ok {
             problems[key] = DayProblem(kind: .unreachable, failures: 0, reason: "unreachable")
-            return .serviceUnavailable
+            return .unavailable(target.issue)
         }
         let st = state ?? lastSegmentState
         problems[key] = Self.problem(st) ?? DayProblem(kind: .retrying(at: Date()), failures: 0, reason: "unusable")
@@ -325,9 +338,10 @@ final class DiaryService {
         let stale = force ? Set(included.filter { labelsNewer($0.0, $0.1) }.map(\.0.id)) : []
         if !stale.isEmpty { Log.write("日记 \(key)：\(stale.count) 条录音有段的本人标签比段摘要新，重写这些段") }
         for id in Set(included.filter { $0.1.kind == nil }.map(\.0.id)).union(stale).sorted() {
-            guard await summarizeConversations(id, force: false, labelsNewer: stale.contains(id)) else {
+            let target = DiaryTarget(settings)
+            guard await summarizeConversations(id, force: false, backend: target.backend, labelsNewer: stale.contains(id)) else {
                 Log.write("日记 \(key)：段摘要没写完，下次再试")
-                return await failure(key)
+                return await failure(key, target: target)
             }
         }
         included = gather(boundary.interval(of: day0))
@@ -360,10 +374,11 @@ final class DiaryService {
             problems[key] = Self.problem(st)
             return .failed
         }
-        guard let backend = notes.backend, await backend.check() == .ok else {
+        let target = DiaryTarget(settings)
+        guard let backend = target.backend, await backend.check() == .ok else {
             Log.write("日记 \(key)：服务不可用，下次再试")
             problems[key] = DayProblem(kind: .unreachable, failures: 0, reason: "unreachable")
-            return .serviceUnavailable
+            return .unavailable(target.issue)
         }
         working.insert(key)
         defer { working.remove(key) }
@@ -395,9 +410,9 @@ final class DiaryService {
             if RetryLedger.counts(error) {
                 ledger.failed(dk, signature: sig, reason: RetryLedger.reason(error))
                 saveLedger()
-                return await failure(key, state: ledger.state(dk, signature: sig))
+                return await failure(key, target: target, state: ledger.state(dk, signature: sig))
             }
-            return await failure(key)
+            return await failure(key, target: target)
         }
         if ledger.entries[dk] != nil { ledger.succeeded(dk); saveLedger() }
         problems[key] = nil

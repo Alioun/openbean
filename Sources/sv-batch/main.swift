@@ -30,7 +30,7 @@ guard args.count == 3, ["off", "file", "stream"].contains(level) else {
     FileHandle.standardError.write(Data("用法：sv-batch [--level off|file|stream] [--no-fallback] [--stats] [--glossary <词表>] <模型目录> <文件列表> <输出.jsonl>\n".utf8))
     exit(2)
 }
-let recognizer = try SentenceRecognizer(modelsDir: URL(fileURLWithPath: args[0]), minSilence: 0.6)
+let recognizer = try SentenceRecognizer.forRecording(modelsDir: URL(fileURLWithPath: args[0]))
 recognizer.fallbackWhenEmpty = fallback
 let files = try String(contentsOfFile: args[1], encoding: .utf8).split(separator: "\n").map(String.init)
 var seen = Set<String>()
@@ -59,16 +59,16 @@ for f in files where !seen.contains(f) {
             recognizer.adaptiveGain = nil
             recognizer.vadGainDb = 0
             var sents: [SentenceRecognizer.Sentence] = []
-            switch level {
-            case "file":
+            if level == "file" {
                 recognizer.vadGainDb = st.gain
                 row["gain_db"] = Double(st.gain)
-                sents = recognizer.accept(s)
-            case "stream":
+            } else if level == "stream" {
                 recognizer.adaptiveGain = AdaptiveGain()
-                for i in stride(from: 0, to: s.count, by: 1600) { sents += recognizer.accept(Array(s[i..<min(i + 1600, s.count)])) }
-            default:
-                sents = recognizer.accept(s)
+            }
+            // 识别器只保留最近 60 秒的原始音频，分块送入才能保留长录音的开头。
+            let chunk = level == "stream" ? 1600 : 48000
+            for i in stride(from: 0, to: s.count, by: chunk) {
+                sents += recognizer.accept(Array(s[i..<min(i + chunk, s.count)]))
             }
             sents += recognizer.flush()
             row["ms"] = Date().timeIntervalSince(t) * 1000

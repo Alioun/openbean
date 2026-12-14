@@ -1236,7 +1236,7 @@ final class LibraryStore {
     }
 }
 
-/// 离线转写一个音频文件：解码 → 16 kHz → 测音量定增益 → VAD 切句 → SenseVoice
+/// 离线转写一个音频文件：解码 → 16 kHz → 测音量定增益 → VAD 切句 → 逐句识别
 enum FileTranscriber {
     /// 转写结果；speaker：顺手算的声纹窗口和这段的主声音（没开「认出我的声音」时为 nil）
     struct Output {
@@ -1251,7 +1251,7 @@ enum FileTranscriber {
     /// - speaker：给了就每句交给它算窗口（句子的原始采样，转写已经解码好的）
     static func transcribe(url: URL, models: URL, glossary: GlossaryCorrector, speaker: SpeakerScanner?,
                            progress: (Double) -> Void) throws -> Output {
-        let recognizer = try SentenceRecognizer(modelsDir: models, minSilence: 0.6)
+        let recognizer = try SentenceRecognizer.forRecording(modelsDir: models)
         recognizer.keepSamples = speaker != nil
         // 整个文件都在手里：先走一遍测音量，小声的录音给 VAD 一个固定增益（不然整段会被当成静音）
         let level = try AudioFile16k.stats(url)

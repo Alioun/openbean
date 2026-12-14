@@ -30,8 +30,8 @@ public struct SyncRun: Equatable, Sendable {
         case settingOff
         /// 没有要做的
         case nothingNew
-        /// 大模型服务连不上：日记等服务恢复后补写
-        case llmUnreachable
+        case diaryUnavailable(DiaryIssue)
+        public static let llmUnreachable = Self.diaryUnavailable(.server)
         /// 让给了语音输入，结束后接着下
         case pausedForVoiceTyping
         /// 还有 n 条没下完（下次同步再试）
@@ -78,14 +78,31 @@ public struct SyncRun: Equatable, Sendable {
         }
     }
 
+    /// 记下这次写日记时不可用的后端，之后改设置也不影响这次同步的说明
+    public enum DiaryIssue: Equatable, Sendable {
+        case server, noAgent, agentNotAllowed, codex, claudeCode
+
+        public var settingsAnchor: SettingsAnchor {
+            switch self {
+            case .server: return .llmServer
+            case .noAgent, .agentNotAllowed: return .agents
+            case .codex, .claudeCode: return .summaries
+            }
+        }
+    }
+
     /// 日记这一步对一条录音的结果（DiaryService.refreshDays 汇总出来的）
     public enum DiaryResult: Equatable, Sendable {
         /// 写了（或输入没变、不用重写；或这条没有要进日记的话）
         case written
-        /// 大模型服务连不上 / 拒绝了 API key
-        case serviceUnavailable
+        case unavailable(DiaryIssue)
         /// 服务通，但没写成
         case failed
+
+        public static func combined(_ results: [Self]) -> Self {
+            for case let .unavailable(issue) in results { return .unavailable(issue) }
+            return results.contains(.failed) ? .failed : .written
+        }
     }
 
     /// 设备端删除对一条录音的结果
@@ -233,11 +250,12 @@ public struct SyncRun: Equatable, Sendable {
         guard options.autoTranscribe else { return StepProgress(step: .diary, state: .skipped, note: .nothingNew) }
         let ids = transcribedOK
         let results = ids.compactMap { diary[$0] }
+        let result = DiaryResult.combined(results)
         if diarySettled {
             if ids.isEmpty { return StepProgress(step: .diary, state: .skipped, note: .nothingNew) }
-            if results.contains(.serviceUnavailable) {
+            if case let .unavailable(issue) = result {
                 return StepProgress(step: .diary, state: .skipped, done: results.filter { $0 == .written }.count,
-                                    total: ids.count, note: .llmUnreachable)
+                                    total: ids.count, note: .diaryUnavailable(issue))
             }
             let bad = results.filter { $0 == .failed }.count
             if bad > 0 { return StepProgress(step: .diary, state: .failed, done: ids.count - bad, total: ids.count, note: .failedCount(bad)) }
@@ -245,9 +263,9 @@ public struct SyncRun: Equatable, Sendable {
         }
         if ids.isEmpty { return StepProgress(step: .diary, state: .waiting) }
         // 服务不通：一条报了就先显示出来，不等其他的
-        if results.contains(.serviceUnavailable) {
+        if case let .unavailable(issue) = result {
             return StepProgress(step: .diary, state: .running, done: results.count, total: transcribeSettled ? ids.count : nil,
-                                note: .llmUnreachable)
+                                note: .diaryUnavailable(issue))
         }
         return StepProgress(step: .diary, state: .running, done: results.count, total: transcribeSettled ? ids.count : nil)
     }

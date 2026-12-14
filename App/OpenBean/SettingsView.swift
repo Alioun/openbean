@@ -421,7 +421,7 @@ private struct GeneralSettings: View {
             Section {
                 Toggle(isOn: $settings.autoTranscribe) {
                     Text("Transcribe recordings after download")
-                    Text("Runs on this Mac with SenseVoice")
+                    Text("Runs on this Mac with \(SentenceRecognizer.recordingModel(in: AppPaths.models).rawValue)")
                 }
                 Toggle(isOn: $settings.cleanTranscripts) {
                     Text("Clean up filler words in transcripts")

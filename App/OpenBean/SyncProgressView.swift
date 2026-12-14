@@ -11,8 +11,7 @@ import SwiftUI
 
 struct HeartSyncStrip: View {
     let progress: SyncProgress
-    /// 「大模型服务设置…」：设置页「AI 和 agent」里的大模型服务
-    var openLLMSettings: () -> Void = {}
+    var openSettings: (SettingsAnchor) -> Void = { _ in }
 
     var body: some View {
         if let run = progress.run, !progress.dismissed {
@@ -68,13 +67,18 @@ struct HeartSyncStrip: View {
 
     @ViewBuilder private func notes(_ run: SyncRun) -> some View {
         let diary = run.progress(.diary)
-        if diary.note == .llmUnreachable {
+        if case let .diaryUnavailable(issue) = diary.note {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
-                Text("The LLM server isn't reachable, so the diary was skipped. It's written once the server is back.")
+                Text(verbatim: SyncRunText.diaryMessage(issue))
                     .font(.callout).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
-                Button("LLM server settings…", action: openLLMSettings).buttonStyle(.link).font(.callout)
+                Button {
+                    openSettings(issue.settingsAnchor)
+                } label: {
+                    if issue == .server { Text("LLM server settings…") } else { Text("AI & agents settings…") }
+                }
+                .buttonStyle(.link).font(.callout)
             }
         }
         if let line = SyncRunText.cleanUpSummary(run) {
@@ -105,9 +109,9 @@ private struct StepCell: View {
     }
 
     private var tint: Color {
-        switch progress.state {
-        case .failed: return .red
-        case .skipped where progress.note == .llmUnreachable: return .orange
+        switch (progress.state, progress.note) {
+        case (.failed, _): return .red
+        case (.skipped, .diaryUnavailable?): return .orange
         default: return .secondary
         }
     }
@@ -123,7 +127,7 @@ private struct StepCell: View {
             }
         case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
         case .skipped:
-            Image(systemName: "minus.circle").foregroundStyle(progress.note == .llmUnreachable ? Color.orange : Color.secondary)
+            Image(systemName: "minus.circle").foregroundStyle(tint)
         case .failed: Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.red)
         }
     }
@@ -155,7 +159,7 @@ enum DemoSyncRun {
             r.recordDiary(1, .written)
         case "llm-down":
             fullyTranscribed()
-            for id: UInt32 in [1, 2, 3] { r.recordDiary(id, .serviceUnavailable) }
+            for id: UInt32 in [1, 2, 3] { r.recordDiary(id, .unavailable(.server)) }
             r.recordCleanUp(1, .deleted)
         case "cleanup-busy":
             fullyTranscribed()

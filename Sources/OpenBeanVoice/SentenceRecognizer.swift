@@ -3,12 +3,12 @@
 import CSherpaOnnx
 import Foundation
 
-/// 第二遍识别（进程内）：Silero VAD 按停顿切句，每句交给 SenseVoice 定稿。
+/// 第二遍识别（进程内）：Silero VAD 按停顿切句，每句交给离线模型定稿。
 /// 输入 16 kHz 单声道 Float 采样；不是线程安全的，调用方保证串行。
 ///
 /// 小声说话：Silero VAD 会把很轻的人声当成静音，整段什么也切不出来。两道补救（见 AudioLevel.swift）：
 /// - 给 VAD 的音频先乘增益：整个文件可用时调用方测完设 `vadGainDb`；实时听写设 `adaptiveGain`，边听边估；
-///   增益只影响切句，SenseVoice 识别的仍是原始音频；
+///   增益只影响切句，识别用的仍是原始音频；
 /// - `flush()` 时这次一句也没切出来、音频不超过 60 秒、又不是纯静音：整段直接识别一次（`usedFallback`）。
 public final class SentenceRecognizer {
     public struct Sentence: Sendable {
@@ -47,40 +47,94 @@ public final class SentenceRecognizer {
     private var fed = 0
     private var emitted = 0
 
-    /// - Parameters:
-    ///   - modelsDir: 含 `sensevoice/model.int8.onnx`、`sensevoice/tokens.txt`、`vad/silero_vad.onnx`
-    ///   - minSilence: 停顿多久算一句结束（秒）
-    public init(modelsDir: URL, minSilence: Float = 0.5, threads: Int32 = 4) throws {
-        let sv = modelsDir.appendingPathComponent("sensevoice")
-        let vadPath = modelsDir.appendingPathComponent("vad/silero_vad.onnx").path
-        for p in [sv.appendingPathComponent("model.int8.onnx").path, sv.appendingPathComponent("tokens.txt").path, vadPath]
-        where !FileManager.default.fileExists(atPath: p) {
-            throw VoiceError.missingModel(p)
+    public enum Model: String, Sendable {
+        case senseVoice = "SenseVoice"
+        case parakeet = "Parakeet"
+    }
+
+    /// Mac 录音优先用 Parakeet。目录存在但文件不全时直接报错。
+    public static func recordingModel(in modelsDir: URL) -> Model {
+        #if os(macOS)
+        var isDirectory: ObjCBool = false
+        if FileManager.default.fileExists(atPath: modelsDir.appendingPathComponent("parakeet").path,
+                                          isDirectory: &isDirectory), isDirectory.boolValue {
+            return .parakeet
+        }
+        #endif
+        return .senseVoice
+    }
+
+    public static func forRecording(modelsDir: URL) throws -> SentenceRecognizer {
+        try SentenceRecognizer(modelsDir: modelsDir, model: recordingModel(in: modelsDir), minSilence: 0.6)
+    }
+
+    /// 实时听写用 SenseVoice，minSilence 是句间停顿的秒数。
+    public convenience init(modelsDir: URL, minSilence: Float = 0.5, threads: Int32 = 4) throws {
+        try self.init(modelsDir: modelsDir, model: .senseVoice, minSilence: minSilence, threads: threads)
+    }
+
+    private init(modelsDir: URL, model: Model, minSilence: Float, threads: Int32 = 4) throws {
+        func file(_ relativePath: String) throws -> String {
+            let url = modelsDir.appendingPathComponent(relativePath)
+            guard let info = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  info.isRegularFile == true, let size = info.fileSize, size > 0 else {
+                throw VoiceError.missingModel(url.path)
+            }
+            return url.path
         }
 
-        // C 结构体里的字符串指针只需在 Create 调用期间有效
-        let r: OpaquePointer? = sv.appendingPathComponent("model.int8.onnx").path.withCString { model in
-            sv.appendingPathComponent("tokens.txt").path.withCString { tokens in
-                "zh".withCString { lang in
-                    "greedy_search".withCString { method in
-                        "cpu".withCString { provider in
-                            var c = SherpaOnnxOfflineRecognizerConfig()
-                            c.feat_config.sample_rate = 16000
-                            c.feat_config.feature_dim = 80
-                            c.model_config.sense_voice.model = model
-                            c.model_config.sense_voice.language = lang
-                            c.model_config.sense_voice.use_itn = 1
-                            c.model_config.tokens = tokens
-                            c.model_config.num_threads = threads
-                            c.model_config.provider = provider
-                            c.decoding_method = method
-                            return SherpaOnnxCreateOfflineRecognizer(&c)
+        let vadPath = try file("vad/silero_vad.onnx")
+        let directory = model.rawValue.lowercased()
+        let tokensPath = try file("\(directory)/tokens.txt")
+        var c = SherpaOnnxOfflineRecognizerConfig()
+        c.feat_config.sample_rate = 16000
+        c.feat_config.feature_dim = 80
+        c.model_config.num_threads = threads
+
+        // 所有字符串的 withCString 都要包住 Create 调用。
+        func create() -> OpaquePointer? {
+            tokensPath.withCString { tokens in
+                "greedy_search".withCString { method in
+                    "cpu".withCString { provider in
+                        c.model_config.tokens = tokens
+                        c.model_config.provider = provider
+                        c.decoding_method = method
+                        return SherpaOnnxCreateOfflineRecognizer(&c)
+                    }
+                }
+            }
+        }
+
+        let r: OpaquePointer?
+        switch model {
+        case .senseVoice:
+            r = try file("\(directory)/model.int8.onnx").withCString { path in
+                "auto".withCString { lang in
+                    c.model_config.sense_voice.model = path
+                    c.model_config.sense_voice.language = lang
+                    c.model_config.sense_voice.use_itn = 1
+                    return create()
+                }
+            }
+        case .parakeet:
+            let encoder = try file("\(directory)/encoder.int8.onnx")
+            let decoder = try file("\(directory)/decoder.int8.onnx")
+            let joiner = try file("\(directory)/joiner.int8.onnx")
+            r = encoder.withCString { enc in
+                decoder.withCString { dec in
+                    joiner.withCString { join in
+                        "nemo_transducer".withCString { type in
+                            c.model_config.transducer.encoder = enc
+                            c.model_config.transducer.decoder = dec
+                            c.model_config.transducer.joiner = join
+                            c.model_config.model_type = type
+                            return create()
                         }
                     }
                 }
             }
         }
-        guard let r else { throw VoiceError.initFailed("SenseVoice") }
+        guard let r else { throw VoiceError.initFailed(model.rawValue) }
         recognizer = r
 
         self.vadPath = vadPath
@@ -110,7 +164,7 @@ public final class SentenceRecognizer {
         }
     }
 
-    /// 开始新的一次听写：时间轴从 0 重新算（SenseVoice 模型不用重新加载）
+    /// 开始新的一次听写：时间轴从 0 重新算（识别模型不用重新加载）
     public func reset() {
         if let v = Self.makeVAD(path: vadPath, minSilence: minSilence) {
             SherpaOnnxDestroyVoiceActivityDetector(vad)
@@ -237,7 +291,7 @@ public enum VoiceError: Error, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case let .missingModel(p): return "缺少模型文件 \(p)，先运行 Scripts/fetch-deps.sh"
+        case let .missingModel(p): return "缺少模型文件 \(p)"
         case let .initFailed(w): return "\(w) 初始化失败"
         }
     }

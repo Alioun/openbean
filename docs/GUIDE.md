@@ -116,6 +116,24 @@ ignoring case, spaces and hyphens (`cloud code`, `cloudcode`, `Cloud-Code`); ali
 match those characters exactly. Lines without `=` work as before, and only the left-hand terms are given to clean-up.
 Pick aliases you never say on purpose: a bare `cloud` would turn every real "cloud" into "Claude".
 
+## Recording languages
+
+SenseVoice detects Mandarin, Cantonese, English, Japanese and Korean. For German and English in the same recording,
+use Parakeet on your Mac. Both models transcribe speech locally.
+
+1. Use a [build from source](../README.md#build-from-source) that supports Parakeet. Version 0.5.0 predates this option.
+2. Run `Scripts/install-parakeet.sh` in the repository for **OpenBean**, or `Scripts/install-parakeet.sh --dev` for **OpenBean Dev**.
+   The script downloads 488 MB and checks the archive before installation.
+3. Open **Settings** and select **General** to check the model under **Recordings**.
+4. To replace an existing transcript, open a recording that still has local audio and choose **Transcribe again**.
+
+OpenBean uses Parakeet for all subsequent recording transcriptions, including Heart mode. Voice typing still uses SenseVoice.
+To switch back for recordings, move the `parakeet` folder out of the models folder printed by the installer.
+
+The [sherpa-onnx project](https://github.com/k2-fsa/sherpa-onnx) converted
+[NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) to 8-bit ONNX.
+NVIDIA licenses the weights under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
 ## Clean transcripts
 
 Recording transcripts are shown clean by default: filler sounds (呃, 嗯, standalone 啊 / 哦, um, uh), stutters

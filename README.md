@@ -53,10 +53,10 @@ Heart mode page once Heart mode is on. The sidebar has these pages:
 
 Keyboard shortcuts are in the [user guide](docs/GUIDE.md#the-main-window).
 
-Speech recognition always runs on your Mac (Apple on-device dictation for the live preview, SenseVoice-Small for the
-final text). Summaries, the diary and voice-typing clean-up are optional and use an OpenAI-compatible LLM service you
-choose — a local one such as llama.cpp, Ollama or LM Studio, or a cloud service. **With a cloud service, transcript
-text is sent to it; audio never leaves your Mac.**
+Speech recognition runs on your Mac. Voice typing uses Apple dictation for the live preview and SenseVoice-Small
+for the final text. Recordings use SenseVoice-Small by default. For summaries, the diary and voice-typing
+clean-up, you can choose a local model server such as llama.cpp, Ollama or LM Studio, or a cloud service.
+**Cloud services receive transcript text. Audio stays on your Mac.**
 
 Details — notes and templates, the word list, the diary, automation links, the MCP tools — are in the
 [user guide](docs/GUIDE.md).
@@ -65,6 +65,8 @@ Details — notes and templates, the word list, the diary, automation links, the
 
 The download is 0.5.0. These are in the source and will be in the next release:
 
+- **German and English recordings.** [Install Parakeet](docs/GUIDE.md#recording-languages) to transcribe both
+  languages in one recording on your Mac.
 - **The diary is about you.** Turn on *Recognise my voice* (Settings → Heart mode, off by default) and OpenBean
   learns your voice from two days of recordings, marks the sentences you said, and writes the diary around them:
   highlights say who said them, and to-dos are split into yours and other people's. The voiceprint is computed and

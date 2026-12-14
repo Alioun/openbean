@@ -142,6 +142,16 @@
         }
       }
     },
+    "%@ unavailable": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 不可用"
+          }
+        }
+      }
+    },
     "%@, %@": {
       "localizations": {
         "zh-Hans": {
@@ -412,6 +422,36 @@
         }
       }
     },
+    "1 recording": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 条录音"
+          }
+        }
+      }
+    },
+    "1 recording synced and transcribed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步并转写了 1 条录音。"
+          }
+        }
+      }
+    },
+    "1 recording synced.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步了 1 条录音。"
+          }
+        }
+      }
+    },
     "A day starts at": {
       "localizations": {
         "zh-Hans": {
@@ -608,6 +648,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "现在不允许 agent 写摘要。请在「设置 → AI 和 agent」里打开。"
+          }
+        }
+      }
+    },
+    "Agents can't save summaries": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未允许 agent 写摘要"
           }
         }
       }
@@ -1632,6 +1682,16 @@
         }
       }
     },
+    "Deleted 1 recording from the recorder.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从录音豆删除 1 条录音。"
+          }
+        }
+      }
+    },
     "Deleted recordings can't be recovered. A recording is only deleted when the copy on this Mac is complete and checked against the recorder.": {
       "localizations": {
         "zh-Hans": {
@@ -2618,6 +2678,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "后一天（⌘→）"
+          }
+        }
+      }
+    },
+    "No MCP agent connected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有 agent 通过 MCP 连接"
           }
         }
       }
@@ -3662,12 +3732,12 @@
         }
       }
     },
-    "Runs on this Mac with SenseVoice": {
+    "Runs on this Mac with %@": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用 SenseVoice 在本机转写"
+            "value": "用 %@ 在本机转写"
           }
         }
       }
@@ -3922,12 +3992,42 @@
         }
       }
     },
+    "Skipped: %@ unavailable": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳过：%@ 不可用"
+          }
+        }
+      }
+    },
     "Skipped: LLM server not reachable": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "跳过：大模型服务连不上"
+          }
+        }
+      }
+    },
+    "Skipped: agents can't save summaries": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳过：未允许 agent 写摘要"
+          }
+        }
+      }
+    },
+    "Skipped: no MCP agent connected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳过：没有 agent 通过 MCP 连接"
           }
         }
       }
@@ -4518,6 +4618,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "日记没写成。OpenBean 稍后会再试。"
+          }
+        }
+      }
+    },
+    "The diary was skipped because %@ was unavailable. Check Settings → AI & agents.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 不可用，所以跳过了日记。请检查「设置 → AI 和 agent」。"
+          }
+        }
+      }
+    },
+    "The diary was skipped because agents aren't allowed to save summaries. Check Settings → AI & agents.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没允许 agent 写摘要，所以跳过了日记。请检查「设置 → AI 和 agent」。"
+          }
+        }
+      }
+    },
+    "The diary was skipped because no MCP agent was connected. Ask your agent to use the write_heart_diary prompt.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有 agent 通过 MCP 连接，所以跳过了日记。请让你的 agent 使用 write_heart_diary 提示词。"
           }
         }
       }

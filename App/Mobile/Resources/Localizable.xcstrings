@@ -362,6 +362,36 @@
         }
       }
     },
+    "1 recording": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 条录音"
+          }
+        }
+      }
+    },
+    "1 recording synced and transcribed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步并转写了 1 条录音。"
+          }
+        }
+      }
+    },
+    "1 recording synced.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步了 1 条录音。"
+          }
+        }
+      }
+    },
     "127.0.0.1 and localhost mean this iPhone, which has no model server. Use the address of the computer on your network, such as http://192.168.1.20:11434.": {
       "localizations": {
         "zh-Hans": {
