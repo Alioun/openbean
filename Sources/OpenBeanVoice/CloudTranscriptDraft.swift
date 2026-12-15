@@ -7,7 +7,7 @@ public enum CloudDraftError: Error, Equatable {
     case changed, cannotSave
 }
 
-/// A cloud result is only a preview. Neither a request nor closing the preview writes to the library.
+/// A request never writes to the library. Sync may only save a first transcript.
 public struct CloudTranscriptDraft: Sendable {
     public let recordingID: UInt32
     public let original: [TranscriptSegment]
@@ -42,16 +42,19 @@ public struct CloudTranscriptDraft: Sendable {
         catch { throw CloudDraftError.changed }
     }
 
-    public static func prepare(recordingID: UInt32, audioURL: URL, transcriptURL: URL, glossary: @Sendable () -> [String],
+    public static func prepare(recordingID: UInt32, audioURL: URL, transcriptURL: URL, onlyIfMissing: Bool = false,
+                               glossary: @Sendable () -> [String],
                                transcribe: @Sendable (URL) async throws -> [TranscriptSegment]) async throws -> Self {
         let version = try AudioVersion(audioURL)
         try Task.checkCancellation()
+        if onlyIfMissing, try read(transcriptURL) != nil { throw CloudDraftError.changed }
         var segments = try await transcribe(audioURL)
         try Task.checkCancellation()
         guard !segments.isEmpty else { throw CloudTranscriptionError.noSpeech }
         // A word list edit can update the existing transcript during the upload.
         // Compare with the version the user sees when the preview opens.
         let data = try read(transcriptURL)
+        if onlyIfMissing, data != nil { throw CloudDraftError.changed }
         let original: [TranscriptSegment]
         do { original = try data.map { try JSONDecoder().decode([TranscriptSegment].self, from: $0) } ?? [] }
         catch { throw CloudDraftError.changed }
@@ -71,7 +74,7 @@ public struct CloudTranscriptDraft: Sendable {
         }
     }
 
-    /// Only call after the user has reviewed and accepted this particular result.
+    /// Replacing an existing transcript requires explicit approval in the preview.
     public func save(glossary: [String]) throws -> [TranscriptSegment] {
         var saved = segments
         if glossary != previewGlossary {

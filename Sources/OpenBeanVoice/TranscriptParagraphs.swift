@@ -12,7 +12,7 @@ public enum TranscriptParagraphs {
         var chars = segments[0].text.count
         for i in 1..<segments.count {
             let pause = segments[i].start - segments[i - 1].end
-            if pause > gap || chars >= maxChars {
+            if pause > gap || chars >= maxChars || segments[i].speakerLabel != segments[i - 1].speakerLabel {
                 out.append(start..<i)
                 start = i
                 chars = 0
@@ -26,8 +26,16 @@ public enum TranscriptParagraphs {
     /// 两句拼在一段里时中间要不要空格：前一句以拉丁字母、数字或西文标点结尾，后一句以拉丁字母或数字开头时才加
     public static func joiner(after previous: String, before next: String) -> String {
         guard let a = previous.unicodeScalars.last, let b = next.unicodeScalars.first else { return "" }
-        let latinEnd = a.isASCII && (CharacterSet.alphanumerics.contains(a) || ".,!?;:)\"'".unicodeScalars.contains(a))
-        let latinStart = b.isASCII && CharacterSet.alphanumerics.contains(b)
+        let latinEnd = a.isASCII && (CharacterSet.alphanumerics.contains(a) || ".,!?;:)]\"'".unicodeScalars.contains(a))
+        let latinStart = b.isASCII && (CharacterSet.alphanumerics.contains(b) || b == "[")
         return latinEnd && latinStart ? " " : ""
+    }
+}
+
+public extension TranscriptSegment {
+    /// Keep a cue visible even if the recording contains no words at that moment.
+    func annotatedText(_ words: String) -> String {
+        guard let sound, !sound.isEmpty else { return words }
+        return words.isEmpty ? "[\(sound)]" : "[\(sound)] \(words)"
     }
 }

@@ -94,7 +94,11 @@ struct HeartIntroView: View {
                    "Wear your recorder all day. When it goes back in its case, OpenBean takes care of the rest.")
             VStack(alignment: .leading, spacing: 9) {
                 Label("Syncs over Bluetooth when the recorder goes back in its case near this Mac.", systemImage: "arrow.triangle.2.circlepath")
-                Label("Transcribes on this Mac and splits the day into conversations.", systemImage: "text.bubble")
+                if model.settings.astraProvider != nil {
+                    Label("Sends full recordings to GPT-6.3 Astra via Codex, including any voice typing they capture.", systemImage: "icloud")
+                } else {
+                    Label("Transcribes on this Mac and splits the day into conversations.", systemImage: "text.bubble")
+                }
                 Label("Writes today's diary and to-dos with your LLM server, Claude Code or Codex.", systemImage: "book.closed")
                 Label("Clears synced recordings off the recorder so it has room for tomorrow.", systemImage: "trash")
             }

@@ -140,7 +140,24 @@ final class Settings {
         hotkey == .custom ? (hotkeyCustom?.label ?? String(localized: "None")) : hotkey.label
     }
     #endif
-    var autoTranscribe: Bool { didSet { d.set(autoTranscribe, forKey: "autoTranscribe") } }
+    var autoTranscribe: Bool {
+        didSet {
+            d.set(autoTranscribe, forKey: "autoTranscribe")
+            #if os(macOS)
+            if !autoTranscribe { astraProvider = nil }
+            #endif
+        }
+    }
+    #if os(macOS)
+    /// A provider ID records consent for new recording audio independently of the diary backend.
+    var astraProvider: String? {
+        didSet {
+            d.set(astraProvider, forKey: "astraRecordingProvider")
+            if astraProvider != oldValue { cancelAstra?() }
+        }
+    }
+    @ObservationIgnored var cancelAstra: (() -> Void)?
+    #endif
     /// 录音转写显示干净版（去语气词、口吃和重复，见 TranscriptCleaner）；复制、导出、笔记里的转写也跟着它。
     /// 存着的转写、摘要、日记都用原文，不受它影响
     var cleanTranscripts: Bool { didSet { d.set(cleanTranscripts, forKey: "cleanTranscripts") } }
@@ -249,6 +266,10 @@ final class Settings {
         #if os(macOS)
         hotkey = Hotkey.Preset(rawValue: d.string(forKey: "hotkey") ?? "") ?? .optionSpace
         hotkeyCustom = d.data(forKey: "hotkeyCustom").flatMap { try? JSONDecoder().decode(Hotkey.Combo.self, from: $0) }
+        if !Flavor.isFake, d.bool(forKey: "autoTranscribe"),
+           let provider = d.string(forKey: "astraRecordingProvider"), !provider.isEmpty {
+            astraProvider = provider
+        }
         #endif
         autoTranscribe = d.bool(forKey: "autoTranscribe")
         cleanTranscripts = d.bool(forKey: "cleanTranscripts")

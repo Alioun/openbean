@@ -59,10 +59,11 @@ turn on *Clean up each sentence with an LLM* in Settings → Voice typing → *C
 
 A cloud service works the same way: put its base URL (with or without `/v1`, e.g. `https://api.deepseek.com`), its
 model name (e.g. `deepseek-chat`) and an API key in Settings → AI & agents → *LLM server*. The key is kept in your keychain. The text of
-each sentence is then sent to that service; audio and speech recognition still stay on your Mac.
+each sentence goes to that service. Live voice typing processes audio on your Mac.
 
 The same server writes recording summaries when *Summarise recordings after transcription* is on and *LLM server* is
-chosen under *Summaries and diary* (Settings → AI & agents). Summaries send the whole transcript in chunks sized to the server's context length when OpenBean can read it
+chosen under *Summaries and diary* (Settings → AI & agents). Summaries skip logged Heart mode dictation.
+OpenBean sends the remaining transcript in chunks sized to the server's context length when OpenBean can read it
 (llama.cpp's `/props`, or the context length in the server's model list), leaving room for the prompt and the reply,
 and in chunks of about 1,800 tokens otherwise; requests have a longer timeout (5 minutes for a local server) and run
 in the background. A 4k context (`-c 4096`) is enough; with 8k (`-c 8192`) long recordings need about half as many
@@ -125,7 +126,7 @@ use Parakeet on your Mac. Both models transcribe speech locally.
 2. Run `Scripts/install-parakeet.sh` in the repository for **OpenBean**, or `Scripts/install-parakeet.sh --dev` for **OpenBean Dev**.
    The script downloads 488 MB and checks the archive before installation.
 3. Open **Settings** and select **General** to check the model under **Recordings**.
-4. To replace an existing transcript, open a recording that still has local audio and choose **Transcribe again**.
+4. To replace an existing transcript, open a recording with local audio and choose **Transcribe again on this Mac…**.
 
 OpenBean uses Parakeet for local recording transcriptions, including Heart mode. Voice typing still uses SenseVoice.
 To switch back for recordings, move the `parakeet` folder out of the models folder printed by the installer.
@@ -136,8 +137,21 @@ NVIDIA licenses the weights under [CC BY 4.0](https://creativecommons.org/licens
 
 ## Cloud transcription
 
-Sync, voice typing and **Transcribe again** keep audio on your Mac. To compare a recording with a cloud transcript,
-use a Mac build that includes **Transcribe in the cloud…**. This option requires the audio on your Mac.
+New recordings use local speech recognition unless you choose Astra on this Mac.
+Under **Settings → General → Recordings**, turn on **Transcribe recordings after download**.
+Choose **GPT-6.3 Astra via Codex** and confirm the provider. Each new download then sends the full recording
+to that provider and saves the transcript automatically. This includes Heart mode recordings and any dictation
+they capture. Live voice typing stays local. Summaries and the diary skip logged Heart mode dictation.
+
+Choose **On this Mac** to stop automatic uploads. OpenBean also stops if the Codex provider ID changes.
+If transcription fails, open the recording to try again or transcribe it locally.
+
+Astra estimates speaker changes and timestamps. **Speaker A** and **Speaker B** distinguish voices within
+one recording. The same letter can mean a different person in another recording. Brackets describe audible
+cues such as laughter or a quieter voice. Click a line to hear it. Copying or exporting the transcript
+as Markdown includes the labels and cues.
+
+To compare a single recording, keep its audio on this Mac and follow these steps.
 
 1. In **Recordings**, right-click the recording or open its **More** menu. Choose **Transcribe in the cloud…**.
 2. Select a provider. Deepgram EU and the OpenAI API each need their own API key. You can save or remove each
@@ -147,8 +161,9 @@ use a Mac build that includes **Transcribe in the cloud…**. This option requir
    Heart mode. Cancelling stops further work. The provider can still charge for audio it received.
 4. Compare the new text with **Previous**. **Discard** leaves the library unchanged. **Replace transcript** or
    **Save transcript** applies your personal word list locally and uses your existing summary and diary settings.
-   Those settings can send transcript text to a separate service with its own retention policy. OpenBean leaves
-   out any cloud transcript segment that overlaps a logged Heart mode dictation. This can omit nearby speech.
+   Those settings can send transcript text to a separate service with its own retention policy. OpenBean excludes
+   segments that overlap logged Heart mode dictation from summaries and the diary. Pauses can shift the audio
+   relative to the dictation log, so OpenBean excludes all possible matches. This can omit nearby speech.
 
 All three options request German and English. OpenBean keeps your personal word list and voiceprint out of
 the transcription request.
@@ -165,8 +180,9 @@ the transcription request.
   OpenBean cannot verify those settings. Check them before sending audio.
 - **Codex** uses the [Codex CLI](https://developers.openai.com/codex/auth/) and an audio-capable
   `gpt-6.3-astra` model. Check the CLI account and provider first, including any custom gateway.
-  Subscription limits or provider charges apply. OpenBean sends each short audio segment in a separate
-  temporary session. Timestamps are approximate. Long recordings can use many requests.
+  Subscription limits or provider charges apply. OpenBean sends about 90 seconds of audio per temporary session.
+  To match voices across sessions, OpenBean can include up to four examples from earlier in the same recording.
+  Each example lasts up to four seconds. OpenBean keeps these clips in memory and skips logged dictation.
   **API Zero Data Retention does not apply to a Codex subscription.** Turning off
   [model training](https://help.openai.com/en/articles/7730893) still allows data retention.
   OpenBean stops if the CLI cannot transcribe audio. It never switches providers automatically.
@@ -349,7 +365,7 @@ codex mcp add openbean -- /Applications/OpenBean.app/Contents/Helpers/openbean-m
 
 T3 Code runs Claude Code and Codex, so either registration works there. Then ask the agent: "summarize my
 unsummarized recordings". It finds them with `list_recordings` and `needs_summary`, reads each with `get_transcript`,
-and saves each summary with `save_summary`. Sync and transcription run on this Mac and need no LLM. To summarize
+and saves each summary with `save_summary`. A sync uses the recording model you chose on this Mac. To summarize
 inside the app instead, set a local OpenAI-compatible model in Settings → AI & agents.
 
 **Let an agent over MCP write the Heart mode diary (advanced).** The easy way to have Claude Code or Codex write

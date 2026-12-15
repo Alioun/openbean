@@ -289,7 +289,7 @@ final class CLIBackendProcessTests: XCTestCase {
         return url
     }
 
-    private var audioHandshake: String {
+    private var audioStart: String {
         #"""
         set -eu
         case "$*" in
@@ -307,28 +307,204 @@ final class CLIBackendProcessTests: XCTestCase {
         IFS= read -r list
         echo '{"id":2,"result":{"data":[{"model":"gpt-6.3-astra","inputModalities":["text","audio"]}]}}'
         IFS= read -r start
+        case "$first$initialized$list$start" in *'data:audio/'*) touch "$(dirname "$0")/leaked"; exit 7 ;; esac
         for field in '"ephemeral":true' '"sandbox":"read-only"' '"approvalPolicy":"never"'; do
           case "$start" in *"$field"*) ;; *) exit 4 ;; esac
         done
         echo '{"id":3,"result":{"modelProvider":"first","model":"gpt-6.3-astra","thread":{"id":"fixture"}}}'
+        """# + "\n"
+    }
+
+    private var audioHandshake: String {
+        audioStart + #"""
         IFS= read -r turn
+        printf '%s' "$turn" > "$(dirname "$0")/request"
         case "$turn" in *'data:audio/wav;base64,UklGR'*) ;; *) exit 5 ;; esac
         case "$turn" in *'recording.ogg'*) exit 6 ;; esac
         echo '{"id":4,"result":{"turn":{"id":"one"}}}'
         """# + "\n"
     }
 
-    func testCodexAudioAcceptsOnlyTheCompletedTurn() async throws {
-        try fake("codex", audioHandshake + #"""
+    private func audioCompletion(_ json: String) throws -> String {
+        let quoted = String(decoding: try JSONEncoder().encode(json), as: UTF8.self)
+        return #"""
         echo '{"method":"item/completed","params":{"threadId":"fixture","turnId":"one","item":{"type":"agentMessage","phase":"commentary","text":"ignored"}}}'
-        echo '{"method":"item/completed","params":{"threadId":"fixture","turnId":"one","item":{"type":"agentMessage","phase":"final_answer","text":"Hallo, hello."}}}'
+        printf '%s\n' '{"method":"item/completed","params":{"threadId":"fixture","turnId":"one","item":{"type":"agentMessage","phase":"final_answer","text":\#(quoted)}}}'
         echo '{"method":"item/completed","params":{"threadId":"other","turnId":"one","item":{"type":"agentMessage","text":"ignored"}}}'
         echo '{"method":"turn/completed","params":{"threadId":"fixture","turn":{"id":"one","status":"completed"}}}'
+        """# + "\n"
+    }
+
+    private func capturedTurn() throws -> [String: Any] {
+        let data = try Data(contentsOf: bin.appendingPathComponent("request"))
+        let request = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        return try XCTUnwrap(request["params"] as? [String: Any])
+    }
+
+    func testCodexAudioAcceptsOnlyTheCompletedTurn() async throws {
+        let reply = #"""
+        {"turns":[
+            {"start":0.4,"end":1.02,"voice":"?","text":" hello. ","sound":"overlap"},
+            {"start":-0.02,"end":0.6,"voice":"A","text":"Hallo,","sound":""},
+            {"start":0.2,"end":0.3,"voice":"","text":"","sound":"Lachen"},
+            {"start":0,"end":0,"voice":"","text":" ","sound":""}
+        ]}
+        """#
+        try fake("codex", audioHandshake + audioCompletion(reply))
+        let output = try await CodexAudioTranscriber.transcribe(url: codexRecording(), backend: backend(.codex),
+                                                               expectedProvider: "first") { _ in }
+        XCTAssertEqual(output.map(\.text), ["Hallo,", "", "hello."])
+        XCTAssertEqual(output.map(\.speakerLabel), ["A", nil, "?"])
+        XCTAssertEqual(output.map(\.sound), [nil, "Lachen", "overlap"])
+        XCTAssertEqual(output.map(\.start), [0, 0.2, 0.4])
+        XCTAssertEqual(output.first?.end, 0.6)
+        let window = try XCTUnwrap(output.first?.cloudWindow)
+        XCTAssertEqual(window.lowerBound, 0)
+        XCTAssertEqual(window.upperBound, 1, accuracy: 0.05)
+        XCTAssertEqual(output.last?.end, window.upperBound)
+        XCTAssertTrue(output.allSatisfy { $0.cloudWindow == window && $0.cloudTranscribed == true })
+
+        typealias Object = [String: Any]
+        let params = try capturedTurn()
+        XCTAssertEqual(params["effort"] as? String, "high")
+        let schema = try XCTUnwrap(params["outputSchema"] as? Object)
+        XCTAssertEqual(schema["additionalProperties"] as? Bool, false)
+        XCTAssertEqual(schema["required"] as? [String], ["turns"])
+        let properties = try XCTUnwrap(schema["properties"] as? [String: Object])
+        let item = try XCTUnwrap(properties["turns"]?["items"] as? Object)
+        XCTAssertEqual(item["additionalProperties"] as? Bool, false)
+        XCTAssertEqual((item["required"] as? [String])?.sorted(), ["end", "sound", "start", "text", "voice"])
+        let fields = try XCTUnwrap(item["properties"] as? [String: [String: String]])
+        XCTAssertEqual(fields.compactMapValues { $0["type"] },
+                       ["start": "number", "end": "number", "text": "string", "voice": "string", "sound": "string"])
+    }
+
+    func testManualCodexRequestRequiresTheProviderFromTheConsentSheet() async throws {
+        for id: String? in [nil, ""] {
+            do {
+                _ = try await CloudTranscriber.transcribe(url: codexRecording(), provider: .codex, apiKey: "",
+                                                          expectedProvider: id) { _ in }
+                XCTFail("Missing consent must stop a manual retry")
+            } catch { XCTAssertEqual(error as? CloudTranscriptionError, .codexUnavailable) }
+        }
+    }
+
+    func testCodexProviderProbeAndMismatchSendNoAudio() async throws {
+        try fake("codex", audioStart + #"""
+        if IFS= read -r next; then touch "$(dirname "$0")/leaked"; fi
         """#)
-        let output = try await CodexAudioTranscriber.transcribe(url: codexRecording(), backend: backend(.codex)) { _ in }
-        XCTAssertEqual(output.map(\.text), ["Hallo, hello."])
-        XCTAssertEqual(output.first?.start, 0)
-        XCTAssertEqual(try XCTUnwrap(output.last?.end), 1, accuracy: 0.05)
+        let cli = backend(.codex)
+        let provider = try await CodexAudioTranscriber.configuredProvider(backend: cli)
+        XCTAssertEqual(provider, "first")
+        do {
+            _ = try await CodexAudioTranscriber.transcribe(url: codexRecording(), backend: cli,
+                                                          expectedProvider: "another") { _ in }
+            XCTFail("The first slice must honor the expected provider")
+        } catch {
+            XCTAssertEqual(error as? CloudTranscriptionError, .codexProviderChanged)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: bin.appendingPathComponent("leaked").path))
+    }
+
+    func testCodexAudioRejectsMalformedTurnsAndRecordingsWithoutSpeech() async throws {
+        let cases: [(String, CloudTranscriptionError)] = [
+            ("plain text", .invalidResponse),
+            (#"{"turns":[{"start":0,"end":1,"voice":"A","text":"Hi"}]}"#, .invalidResponse),
+            (#"{"turns":[{"start":0,"end":1,"voice":"Alex","text":"Hi","sound":""}]}"#, .invalidResponse),
+            (#"{"turns":[{"start":0,"end":2,"voice":"A","text":"Hi","sound":""}]}"#, .invalidResponse),
+            (#"{"turns":[{"start":-1,"end":1,"voice":"A","text":"Hi","sound":""}]}"#, .invalidResponse),
+            (#"{"turns":[{"start":0.8,"end":0.5,"voice":"A","text":"Hi","sound":""}]}"#, .invalidResponse),
+            (#"{"turns":[{"start":0,"end":1e999,"voice":"A","text":"Hi","sound":""}]}"#, .invalidResponse),
+            (#"{"turns":[{"start":0,"end":1,"voice":"","text":"","sound":"Lachen"}]}"#, .noSpeech),
+            (#"{"turns":[]}"#, .noSpeech)
+        ]
+        for (reply, expected) in cases {
+            try fake("codex", audioHandshake + audioCompletion(reply))
+            do {
+                _ = try await CodexAudioTranscriber.transcribe(url: codexRecording(), backend: backend(.codex)) { _ in }
+                XCTFail("Unexpected success for \(reply)")
+            } catch {
+                XCTAssertEqual(error as? CloudTranscriptionError, expected, reply)
+            }
+        }
+    }
+
+    func testCodexAudioKeepsReferenceClipsSeparateAndOffsetsTheTarget() async throws {
+        let first = #"""
+        {"turns":[
+            {"start":1,"end":8,"voice":"B","text":"Testing","sound":""},
+            {"start":9,"end":14,"voice":"C","text":"Auch","sound":"leise"},
+            {"start":15,"end":22,"voice":"D","text":"One","sound":""},
+            {"start":16,"end":21,"voice":"E","text":"Two","sound":""},
+            {"start":30,"end":34,"voice":"A","text":"Hallo","sound":""}
+        ]}
+        """#
+        let second = #"{"turns":[{"start":2,"end":3,"voice":"A","text":"Wieder da","sound":""}]}"#
+        let script = audioHandshake + """
+        if [ -e "$OPENBEAN_CLI_WORK/started" ]; then
+          \(try audioCompletion(second))
+        else
+          touch "$OPENBEAN_CLI_WORK/started"
+          \(try audioCompletion(first))
+        fi
+        """
+        try fake("codex", script)
+        let output = try await CodexAudioTranscriber.transcribe(url: codexRecording(seconds: 100),
+                                                               backend: backend(.codex)) { _ in }
+        let last = try XCTUnwrap(output.last)
+        XCTAssertEqual(output.first?.cloudWindow, 0...90)
+        XCTAssertEqual(last.cloudWindow?.lowerBound, 90)
+        XCTAssertEqual(try XCTUnwrap(last.cloudWindow?.upperBound), 100, accuracy: 0.05)
+        XCTAssertEqual(last.start, 92)
+        XCTAssertEqual(last.end, 93)
+        XCTAssertEqual(last.text, "Wieder da")
+        let input = try XCTUnwrap(capturedTurn()["input"] as? [[String: String]])
+        XCTAssertEqual(input.compactMap { $0["type"] }, ["text", "text", "audio", "text", "audio", "text", "audio"])
+        guard input.count == 7 else { return }
+        XCTAssertTrue(input[1]["text"]?.contains("REFERENCE voice A") == true)
+        XCTAssertTrue(input[3]["text"]?.contains("REFERENCE voice B") == true)
+        XCTAssertTrue(input[5]["text"]?.contains("TARGET") == true)
+        for (i, seconds) in [(2, 3.5), (4, 4), (6, 10)] {
+            let url = try XCTUnwrap(input[i]["url"])
+            let wave = try XCTUnwrap(Data(base64Encoded: String(url.dropFirst("data:audio/wav;base64,".count))))
+            XCTAssertTrue(wave.starts(with: "RIFF".utf8))
+            XCTAssertEqual(Double(wave.count - 44) / 32_000, seconds, accuracy: 0.05)
+        }
+    }
+
+    func testCodexTranscribesAllDictationButNeverReusesItAsAVoiceExample() async throws {
+        let reply = #"{"turns":[{"start":0,"end":3,"voice":"A","text":"Test","sound":""}]}"#
+        try fake("codex", audioHandshake + audioCompletion(reply))
+        let output = try await CodexAudioTranscriber.transcribe(url: codexRecording(seconds: 15),
+                                                               backend: backend(.codex),
+                                                               dictationWindows: [0..<6]) { _ in }
+        XCTAssertEqual(output.map(\.start), [0, 6])
+        XCTAssertEqual(output.first?.cloudWindow, 0...6)
+        XCTAssertEqual(try XCTUnwrap(output.last?.cloudWindow?.upperBound), 15, accuracy: 0.05)
+        let input = try XCTUnwrap(capturedTurn()["input"] as? [[String: String]])
+        XCTAssertEqual(input.compactMap { $0["url"] }.count, 1)
+    }
+
+    func testCodexAudioSamplesAtMostFourVoicesFromTheCorrectSlice() throws {
+        let samples = (0..<25).flatMap { second in
+            [Int16](repeating: Int16(second), count: 16_000)
+        }
+        let slice = CloudAudio.Slice(window: 90...115, samples: samples[...])
+        let turns = ["A", "B", "C", "D", "E"].enumerated().map { index, label in
+            let start = 90 + Double(index * 5)
+            return TranscriptSegment(start: start, end: start + 5, text: "Hi", speakerLabel: label)
+        }
+        var references = AstraReferences()
+        references.learn(from: turns, in: slice)
+        let target = CloudAudio.Slice(window: 115...116, samples: [Int16](repeating: 100, count: 16_000)[...])
+        let attachments = references.input(for: target).compactMap { $0["url"] }
+        XCTAssertEqual(attachments.count, 5)
+        for (url, firstSample) in zip(attachments, [0, 5, 10, 15, 100]) {
+            let wave = try XCTUnwrap(Data(base64Encoded: String(url.dropFirst("data:audio/wav;base64,".count))))
+            XCTAssertEqual(wave[44], UInt8(firstSample))
+            XCTAssertEqual(wave[wave.count - 2], UInt8(firstSample == 100 ? 100 : firstSample + 4))
+        }
+        XCTAssertEqual(AstraReferences().input(for: target).compactMap { $0["url"] }.count, 1)
     }
 
     func testCodexAudioRejectsAPartialAnswerAndUnsupportedModels() async throws {
@@ -370,13 +546,10 @@ final class CLIBackendProcessTests: XCTestCase {
         fi
         touch "$OPENBEAN_CLI_WORK/started"
         """#)
-        try fake("codex", script + #"""
-        touch "$(dirname "$0")/first"
-        echo '{"method":"item/completed","params":{"threadId":"fixture","turnId":"one","item":{"type":"agentMessage","text":"First"}}}'
-        echo '{"method":"turn/completed","params":{"threadId":"fixture","turn":{"id":"one","status":"completed"}}}'
-        """#)
+        let reply = #"{"turns":[{"start":0,"end":5,"voice":"A","text":"First","sound":""}]}"#
+        try fake("codex", script + #"touch "$(dirname "$0")/first""# + "\n" + audioCompletion(reply))
         do {
-            _ = try await CodexAudioTranscriber.transcribe(url: codexRecording(seconds: 41), backend: backend(.codex)) { _ in }
+            _ = try await CodexAudioTranscriber.transcribe(url: codexRecording(seconds: 100), backend: backend(.codex)) { _ in }
             XCTFail("Changing the configured provider should discard the partial result")
         } catch {
             XCTAssertEqual(error as? CloudTranscriptionError, .codexProviderChanged)

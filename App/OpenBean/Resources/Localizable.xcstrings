@@ -782,6 +782,16 @@
         }
       }
     },
+    "Astra labels speakers and notes changes in tone. It uses the Codex account and provider on this Mac. Audio counts toward your plan and may incur provider charges.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Astra 会区分说话人并标出语气变化。转写使用这台 Mac 上的 Codex 账号和服务商，会占用套餐额度，服务商也可能收费。"
+          }
+        }
+      }
+    },
     "Audio deleted as set in Heart mode. The transcript is kept.": {
       "localizations": {
         "zh-Hans": {
@@ -902,6 +912,16 @@
         }
       }
     },
+    "Cancel transcription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消转写"
+          }
+        }
+      }
+    },
     "Cancelling stops further uploads. The provider may still charge for audio it received.": {
       "localizations": {
         "zh-Hans": {
@@ -928,6 +948,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "充电盒"
+          }
+        }
+      }
+    },
+    "Check Codex again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新检查 Codex"
           }
         }
       }
@@ -988,6 +1018,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在检查 %@…"
+          }
+        }
+      }
+    },
+    "Checking Codex audio support…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在检查 Codex 是否支持音频…"
           }
         }
       }
@@ -1268,16 +1308,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Codex 无法转写这条录音。请检查 Codex 是否已安装、是否支持音频、账号是否已登录，以及是否还有可用额度。"
-          }
-        }
-      }
-    },
-    "Codex uses the account and provider configured on this Mac. Each audio segment counts toward your plan. A provider with separate billing may charge for usage.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Codex 使用这台 Mac 上设置的账号和服务商。每段音频都会占用套餐额度。如果服务商单独计费，可能会产生费用。"
           }
         }
       }
@@ -2252,6 +2282,26 @@
         }
       }
     },
+    "GPT-6.3 Astra estimates who spoke and when. Brackets describe sounds and changes in tone.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPT-6.3 Astra 估计说话人和发言时间。方括号里是声音和语气变化。"
+          }
+        }
+      }
+    },
+    "GPT-6.3 Astra via Codex": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过 Codex 使用 GPT-6.3 Astra"
+          }
+        }
+      }
+    },
     "General": {
       "localizations": {
         "zh-Hans": {
@@ -2442,12 +2492,12 @@
         }
       }
     },
-    "I checked my Codex provider and accept its retention policy": {
+    "I accept the retention policy of my Codex provider (%@)": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "我已核实 Codex 的服务商，并接受其数据保留政策"
+            "value": "我接受 Codex 服务商（%@）的数据保留政策"
           }
         }
       }
@@ -3182,6 +3232,16 @@
         }
       }
     },
+    "On this Mac (%@)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机（%@）"
+          }
+        }
+      }
+    },
     "On your recorder": {
       "localizations": {
         "zh-Hans": {
@@ -3378,6 +3438,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "OpenBean 不会对录音豆做配对、解绑、恢复出厂或固件升级。"
+          }
+        }
+      }
+    },
+    "OpenBean will send each new recording to your Codex provider (%@), including dictation captured in Heart mode. This uses your plan and may incur charges. API Zero Data Retention does not apply. The provider may retain audio and text.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBean 会将每条新录音完整发送给 Codex 服务商（%@），包括心力模式录下的语音输入。转写会占用套餐额度，也可能产生费用。API 的零数据保留政策不适用。服务商可能保留音频和文字。"
           }
         }
       }
@@ -3782,6 +3852,16 @@
         }
       }
     },
+    "Recording model": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音转写模型"
+          }
+        }
+      }
+    },
     "Recordings": {
       "localizations": {
         "zh-Hans": {
@@ -3942,6 +4022,16 @@
         }
       }
     },
+    "Replace the transcript with a local transcription?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用本机转写结果替换现有转写稿？"
+          }
+        }
+      }
+    },
     "Replace transcript": {
       "localizations": {
         "zh-Hans": {
@@ -3988,16 +4078,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "在终端里运行一次 %@ 登录。录音照常同步和转写；日记和对话段摘要等它能用了再补上。"
-          }
-        }
-      }
-    },
-    "Runs on this Mac with %@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用 %@ 在本机转写"
           }
         }
       }
@@ -4102,12 +4182,22 @@
         }
       }
     },
-    "Send the full recording to %@ for a preview. This includes any dictation captured in Heart mode. Sync and voice typing keep audio on this Mac.": {
+    "Send new recordings to GPT-6.3 Astra?": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将整条录音发送给 %@，预览转写结果。录音里也可能有心力模式录下的语音输入内容。同步和语音输入时，音频只留在这台 Mac 上。"
+            "value": "将新录音发送给 GPT-6.3 Astra？"
+          }
+        }
+      }
+    },
+    "Send the full recording to %@ for a preview. This includes any dictation captured in Heart mode.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将整条录音发送给 %@，预览转写结果。其中也包括心力模式录下的语音输入。"
           }
         }
       }
@@ -4118,6 +4208,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "发送给 %@"
+          }
+        }
+      }
+    },
+    "Sends full recordings to GPT-6.3 Astra via Codex, including any voice typing they capture.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过 Codex 将完整录音发送给 GPT-6.3 Astra，包括录下的语音输入。"
           }
         }
       }
@@ -4362,6 +4462,16 @@
         }
       }
     },
+    "Speaker %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "说话人 %@"
+          }
+        }
+      }
+    },
     "Speech models": {
       "localizations": {
         "zh-Hans": {
@@ -4388,6 +4498,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "语音识别现在用不了，请稍后再试。"
+          }
+        }
+      }
+    },
+    "Speech recognition runs on this Mac unless you choose cloud transcription for recordings.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "除非你选择云端转写录音，否则语音识别都在这台 Mac 上完成。"
           }
         }
       }
@@ -4568,16 +4688,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "同步 %lld 条新录音"
-          }
-        }
-      }
-    },
-    "Sync and voice typing recognise speech on this Mac.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同步和语音输入在本机识别语音。"
           }
         }
       }
@@ -4772,12 +4882,12 @@
         }
       }
     },
-    "The Codex provider changed. OpenBean stopped before sending audio to the new provider. Check its retention policy before trying again.": {
+    "The Codex provider changed. No audio went to the new provider. Check its retention policy before retrying. To change the provider for sync, reselect Astra in General settings.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex 的服务商已更改。OpenBean 已停止转写，未向新服务商发送音频。请先核实新服务商的数据保留政策，再重试。"
+            "value": "Codex 服务商已更改。OpenBean 未向新服务商发送音频。请先核实其数据保留政策再重试。如需更改同步时的服务商，请在通用设置中重新选择 Astra。"
           }
         }
       }
@@ -5102,12 +5212,12 @@
         }
       }
     },
-    "The recording changed. Close this window and try again.": {
+    "The recording changed. Open the recording and try again.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录音已发生变化。请关闭此窗口后重试。"
+            "value": "录音已发生变化。请重新打开录音后重试。"
           }
         }
       }
@@ -5228,6 +5338,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "只删除保存在这台 Mac 上的文字，不影响已经输入出去的内容。"
+          }
+        }
+      }
+    },
+    "This replaces the text for %@ and removes any Astra speaker labels and tone cues.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这会替换「%@」的转写稿，并移除 Astra 标出的说话人和语气变化。"
           }
         }
       }
@@ -5362,12 +5482,12 @@
         }
       }
     },
-    "Transcribe again": {
+    "Transcribe again on this Mac…": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新转写"
+            "value": "在本机重新转写…"
           }
         }
       }
@@ -5392,12 +5512,12 @@
         }
       }
     },
-    "Transcribe now": {
+    "Transcribe on this Mac": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "现在转写"
+            "value": "在本机转写"
           }
         }
       }
@@ -5408,6 +5528,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "下载后自动转写"
+          }
+        }
+      }
+    },
+    "Transcribe with Astra…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 Astra 转写…"
           }
         }
       }
@@ -5438,6 +5568,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在用 %@ 转写…"
+          }
+        }
+      }
+    },
+    "Transcribing with GPT-6.3 Astra…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在用 GPT-6.3 Astra 转写…"
           }
         }
       }
@@ -5632,12 +5772,32 @@
         }
       }
     },
+    "Unknown speaker": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知说话人"
+          }
+        }
+      }
+    },
     "Untitled recording": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "未命名录音"
+          }
+        }
+      }
+    },
+    "Use Astra": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 Astra"
           }
         }
       }
@@ -5968,6 +6128,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "你之前开着「每日日记」。日记现在是心力模式的一部分，打开心力模式之前不会再写。"
+          }
+        }
+      }
+    },
+    "Your Codex provider (%@) receives full recordings, including dictation captured in Heart mode. Live voice typing stays local. Summaries and the diary skip logged dictation.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex 服务商（%@）会收到完整录音，包括心力模式录下的语音输入。实时语音输入仍在本机处理。摘要和日记会跳过已记录的语音输入时段。"
           }
         }
       }

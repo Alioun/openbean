@@ -78,6 +78,24 @@ final class CloudTranscriptDraftTests: XCTestCase {
         XCTAssertEqual(try files.read(), draft.segments)
     }
 
+    func testSyncNeverUploadsOverAnExistingTranscriptOrReplacesAConcurrentWriter() async throws {
+        for existing in [false, true] {
+            let files = try Files(transcribed: existing)
+            defer { files.remove() }
+            do {
+                _ = try await CloudTranscriptDraft.prepare(recordingID: 1, audioURL: files.audio,
+                                                          transcriptURL: files.transcript, onlyIfMissing: true,
+                                                          glossary: { [] }) { _ in
+                    XCTAssertFalse(existing)
+                    try Data("[]".utf8).write(to: files.transcript)
+                    return files.original
+                }
+                XCTFail("Sync must not replace a transcript, even an empty one")
+            } catch { XCTAssertEqual(error as? CloudDraftError, .changed) }
+            XCTAssertEqual(try files.read(), existing ? files.original : [])
+        }
+    }
+
     func testForgettingSpeakerLabelsCannotOverwriteAnAcceptedPreview() async throws {
         let files = try Files()
         defer { files.remove() }

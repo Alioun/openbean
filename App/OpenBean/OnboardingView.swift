@@ -83,7 +83,7 @@ struct OnboardingView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Label("Press the recorder's button and speak; the text is typed where your cursor is.", systemImage: "keyboard")
                 Label("Sync recordings to your Mac and get searchable transcripts.", systemImage: "music.note.list")
-                Label("Sync and voice typing recognise speech on this Mac.", systemImage: "lock")
+                Label("Speech recognition runs on this Mac unless you choose cloud transcription for recordings.", systemImage: "lock")
             }
             .labelStyle(FixedIconLabel())
         }

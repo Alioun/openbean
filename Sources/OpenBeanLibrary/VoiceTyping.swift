@@ -74,6 +74,64 @@ public struct VoiceTypingLog: Codable, Sendable, Equatable {
         return l
     }
 
+    /// A damaged log must not turn a cloud transcript into unrestricted summary input.
+    public static func readForCloud(_ url: URL) -> Self? {
+        struct Log: Decodable {
+            let version: Int
+            let intervals: [Entry]
+        }
+        struct Entry: Decodable {
+            let start: String
+            let end: String
+        }
+        do {
+            let log = try JSONDecoder().decode(Log.self, from: Data(contentsOf: url))
+            guard log.version == currentVersion else { return nil }
+            var result = Self()
+            for entry in log.intervals {
+                guard let start = ISODate.parse(entry.start), let end = ISODate.parse(entry.end),
+                      end >= start else { return nil }
+                result.intervals.append(Interval(start: start, end: end))
+            }
+            return result
+        } catch CocoaError.fileReadNoSuchFile {
+            return Self()
+        } catch {
+            return nil
+        }
+    }
+
+    /// The recorder omits pauses. A logged utterance can be earlier in the audio by
+    /// up to the total pause time. Without an end time, sync is the latest possible end.
+    public func dictationWindows(recordingStart: Date, recordingEnd: Date?, duration: Double,
+                                 syncedAt: Date?) -> [Range<Double>] {
+        let wallTime = [recordingEnd, syncedAt].compactMap { $0?.timeIntervalSince(recordingStart) }
+            .first { $0 >= duration - Self.tolerance && $0 > 0 } ?? .infinity
+        let pauses = max(0, wallTime - duration)
+        var result: [Range<Double>] = []
+        for interval in intervals.sorted(by: { $0.start < $1.start }) {
+            let offset = interval.start.timeIntervalSince(recordingStart) - Self.tolerance
+            guard offset <= wallTime else { break }
+            let start = max(0, floor(offset - pauses))
+            let end = ceil(interval.end.timeIntervalSince(recordingStart) + Self.tolerance)
+            guard end > start else { continue }
+            if let last = result.last, last.upperBound >= start {
+                result[result.count - 1] = last.lowerBound..<max(last.upperBound, end)
+            } else {
+                result.append(start..<end)
+            }
+        }
+        return result
+    }
+
+    public static func excludedCloudLines(_ spans: [(start: Double, end: Double)],
+                                          windows: [Range<Double>]) -> Set<Int> {
+        Set(spans.indices.filter { index in
+            let (start, end) = spans[index]
+            return windows.contains { start < $0.upperBound && (end > $0.lowerBound || start == $0.lowerBound) }
+        })
+    }
+
     /// 读出来、加一段、整份写回（原子写）。按开始时刻排好
     @discardableResult
     public static func append(_ interval: Interval, to url: URL) throws -> VoiceTypingLog {

@@ -2,7 +2,7 @@
 
 **让 soundcore Work（D3200）录音豆脱离官方 App 和云端，在你自己的 Mac 上本地使用。**
 
-OpenBean 是录音豆的开源 macOS App 和本地驱动。通过蓝牙和 Wi‑Fi 连接设备、解密录音，同步时在本机离线转写。
+OpenBean 是录音豆的开源 macOS App 和本地驱动。通过蓝牙和 Wi‑Fi 连接设备、解密录音，同步时自动转写。
 
 [English](README.md) · [下载](https://github.com/imraywang/openbean/releases/latest) · [使用指南（英文）](docs/GUIDE.md) · [协议文档](docs/PROTOCOL.md)
 
@@ -40,9 +40,9 @@ OpenBean 常驻菜单栏。左键点豆子图标打开主窗口，右键出菜�
 - **录音豆**：电量、存储、固件、同步选项，以及只录音不听写的「开始录音」。
 - **设置**：录音库文件夹、笔记、给 agent 用（MCP）、语音模型、更新。
 
-自动转写在本机进行。语音输入用 Apple 设备端听写做实时预览，用 SenseVoice-Small 定稿。录音默认用 SenseVoice-Small 转写。
+自动转写默认在本机进行。语音输入用 Apple 设备端听写做实时预览，用 SenseVoice-Small 定稿。
 摘要、日记和语音输入的润色是可选的。你可以选择本机的 OpenAI 兼容大模型服务（llama.cpp、Ollama、LM Studio），也可以用云端服务。
-这些功能只会发送文字。**只有手动选择[云端转写](docs/GUIDE.md#cloud-transcription)并确认发送，才会上传录音。**
+这些功能只会发送文字。为新录音启用 Astra 或手动确认[云端转写](docs/GUIDE.md#cloud-transcription)时，OpenBean 会上传录音。
 
 笔记模板、个人词表、日记、自动化链接、MCP 工具等细节见[使用指南](docs/GUIDE.md)。
 
@@ -51,7 +51,7 @@ OpenBean 常驻菜单栏。左键点豆子图标打开主窗口，右键出菜�
 下载到的是 0.5.0。下面这些已经在源码里，下个版本带上：
 
 - **德语和英语录音**。在 Mac 上[安装 Parakeet](docs/GUIDE.md#recording-languages) 后，同一条录音里可以交替说德语和英语。
-- **Mac 版云端转写**。选择「云端转写…」，将一条录音发送给 Deepgram EU、OpenAI API 或 Codex。先对照新旧转写稿，再决定是否替换。
+- **Mac 版云端转写**。在「设置 → 通用 → 录音」里选择「通过 Codex 使用 GPT-6.3 Astra」，同步时自动区分说话人并标出语气变化。也可以点「云端转写…」，用 Astra、Deepgram EU 或 OpenAI API 预览一条录音的转写结果。
 - **日记围绕你来写**。在心力模式设置里打开「认出我的声音」（默认关），OpenBean 用两天的录音学会你的声音，
   标出哪些句子是你说的，再围绕这些话写日记：要点标明是谁说的，待办分成你的和别人的。声纹在本机计算、只存在本机，不外发。
 - **日记里的「要点」**：长长的一天里值得记住的事实、数字和想法，每条都能点回原对话。
@@ -85,7 +85,7 @@ OpenBean 每个请求经你的登录 shell 跑一次 `claude -p` 或 `codex exec
 不用配置 MCP。
 
 **经 MCP 让 agent 当大模型（进阶）。** 在同一处打开「允许 agent 写摘要、开始同步」。之后 agent 可以用 `save_summary`
-把摘要写进 OpenBean，用 `sync_recorder` 让 OpenBean 同步。同步和转写本来就不需要大模型。把服务注册给你的 agent
+把摘要写进 OpenBean，用 `sync_recorder` 让 OpenBean 同步。同步时使用你选的录音转写模型。把服务注册给你的 agent
 （Claude Code 用上面的命令；Codex 用 `codex mcp add openbean -- /Applications/OpenBean.app/Contents/Helpers/openbean-mcp`；
 T3 Code 沿用 Claude Code 和 Codex 的配置），然后对它说：「给我还没摘要的录音写摘要」。App 里的做法照旧可用：
 在设置里填一个本机的 OpenAI 兼容模型。想让一直跑着的 agent（例如 T3 Code 的工作流）写心力模式的日记，就在「摘要和日记」里选「经 MCP 的 agent（进阶）」，

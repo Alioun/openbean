@@ -97,6 +97,24 @@ final class TranscriptCorrectionTests: XCTestCase {
 }
 
 final class TranscriptSegmentTests: XCTestCase {
+    func testCodingCloudTurnsAndLegacySegments() throws {
+        let legacy = Data(#"{"start":1,"end":2,"text":"Hi","cloudTranscribed":true}"#.utf8)
+        var turn = try JSONDecoder().decode(TranscriptSegment.self, from: legacy)
+        XCTAssertNil(turn.speakerLabel)
+        XCTAssertNil(turn.sound)
+        XCTAssertNil(turn.cloudWindow)
+        let data = try JSONEncoder().encode(turn)
+        let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(fields.keys.sorted(), ["cloudTranscribed", "end", "start", "text"])
+
+        turn.speakerLabel = "A"
+        turn.sound = "quietly"
+        turn.cloudWindow = 0...90
+        let cue = TranscriptSegment(start: 3, end: 4, text: "", sound: "laughter", cloudWindow: 0...90)
+        let encoded = try JSONEncoder().encode([turn, cue])
+        XCTAssertEqual(try JSONDecoder().decode([TranscriptSegment].self, from: encoded), [turn, cue])
+    }
+
     func testCodingWithAndWithoutRaw() throws {
         let segs = [TranscriptSegment(start: 0, end: 1.5, text: "大模型", raw: "大冒险"),
                     TranscriptSegment(start: 1.5, end: 3, text: "没改过")]

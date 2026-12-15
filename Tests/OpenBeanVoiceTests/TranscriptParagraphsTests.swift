@@ -34,4 +34,21 @@ final class TranscriptParagraphsTests: XCTestCase {
         XCTAssertEqual(TranscriptParagraphs.joiner(after: "version B", before: "转化更好"), "")
         XCTAssertEqual(TranscriptParagraphs.joiner(after: "", before: "a"), "")
     }
+
+    func testSpeakerChangeStartsANewParagraphEvenWhenVoicesOverlap() {
+        var turns = [seg(0, 3), seg(2, 4), seg(4, 5), seg(5, 6), seg(6, 8)]
+        for (i, label) in ["A", "B", "B", "?", "A"].enumerated() { turns[i].speakerLabel = label }
+        XCTAssertEqual(TranscriptParagraphs.group(turns), [0..<1, 1..<3, 3..<4, 4..<5])
+    }
+
+    func testCueSurvivesCleaningWithoutChangingSpokenText() {
+        var turn = seg(0, 1, "um")
+        turn.sound = "laughs"
+        XCTAssertEqual(turn.annotatedText(TranscriptCleaner.clean(turn.text)), "[laughs]")
+        XCTAssertEqual(turn.annotatedText(turn.text), "[laughs] um")
+        XCTAssertEqual(turn.text, "um")
+        XCTAssertEqual(TranscriptParagraphs.joiner(after: "Hi.", before: "[laughs]"), " ")
+        XCTAssertEqual(TranscriptParagraphs.joiner(after: "[laughs]", before: "Hello!"), " ")
+        XCTAssertEqual(seg(1, 3, "Hello").annotatedText("Hello"), "Hello")
+    }
 }

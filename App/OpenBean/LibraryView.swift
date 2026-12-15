@@ -16,6 +16,7 @@ struct RecordingList: View {
     @State private var confirmDelete: Recording?
     @State private var confirmDeleteLocal: Recording?
     @State private var cloudRecording: Recording?
+    @State private var replaceLocally: Recording?
     @State private var deleteError: String?
 
     private var items: [Recording] { library.visible.filter { library.matches($0, query: query) } }
@@ -36,6 +37,7 @@ struct RecordingList: View {
                                 .contextMenu {
                                     RecordingMenu(recording: r, library: library,
                                                   transcribeInCloud: { cloudRecording = r },
+                                                  replaceLocally: { replaceLocally = r },
                                                   deleteLocal: { confirmDeleteLocal = r },
                                                   deleteFromRecorder: { confirmDelete = r })
                                 }
@@ -47,6 +49,7 @@ struct RecordingList: View {
             .onAppear { if let id = selection { proxy.scrollTo(id, anchor: .center) } }
         }
         .sheet(item: $cloudRecording) { CloudTranscriptionSheet(recording: $0, library: library) }
+        .modifier(ConfirmLocalTranscription(recording: $replaceLocally, library: library))
         .confirmationDialog("Delete this recording from the recorder?",
                             isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }),
                             presenting: confirmDelete) { r in
@@ -209,6 +212,7 @@ struct RecordingMenu: View {
     let recording: Recording
     let library: LibraryStore
     let transcribeInCloud: () -> Void
+    let replaceLocally: () -> Void
     /// 「删除本机副本…」：录音豆上已经没有这条时由列表弹确认框
     let deleteLocal: () -> Void
     /// 「从录音豆删除…」：由列表弹确认框
@@ -218,9 +222,8 @@ struct RecordingMenu: View {
             Button("Download") { Task { await library.syncAll(ids: [recording.id]) } }
         }
         if recording.downloaded {
-            Button(recording.transcribed ? "Transcribe again" : "Transcribe") { Task { await library.transcribe(recording.id) } }
-                .disabled(recording.audioRemoved || library.transcribing[recording.id] != nil)
             CloudTranscriptionButton(recording: recording, library: library, action: transcribeInCloud)
+            LocalTranscriptionButton(recording: recording, library: library, replace: replaceLocally)
             if library.notes.canSummarize(recording) {
                 Button(library.notes.summary(recording.id) != nil ? "Summarise again" : "Summarise") { library.notes.summarize(recording.id) }
                     .disabled(library.notes.summarizing[recording.id] != nil)
@@ -236,6 +239,36 @@ struct RecordingMenu: View {
         if library.mayDeleteFromRecorder(recording) {
             Button("Delete from recorder…", role: .destructive, action: deleteFromRecorder)
                 .disabled(!library.recorderIdle)
+        }
+    }
+}
+
+private struct LocalTranscriptionButton: View {
+    let recording: Recording
+    let library: LibraryStore
+    let replace: () -> Void
+
+    var body: some View {
+        Button(recording.transcribed ? "Transcribe again on this Mac…" : "Transcribe on this Mac") {
+            if recording.transcribed { replace() }
+            else { Task { await library.transcribe(recording.id) } }
+        }
+        .disabled(recording.audioRemoved || library.transcribing[recording.id] != nil || library.cloudProgress[recording.id] != nil)
+    }
+}
+
+private struct ConfirmLocalTranscription: ViewModifier {
+    @Binding var recording: Recording?
+    let library: LibraryStore
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog("Replace the transcript with a local transcription?",
+                                   isPresented: Binding(get: { recording != nil }, set: { if !$0 { recording = nil } }),
+                                   presenting: recording) { item in
+            Button("Replace transcript", role: .destructive) { Task { await library.transcribe(item.id) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { item in
+            Text("This replaces the text for \(item.displayTitle) and removes any Astra speaker labels and tone cues.")
         }
     }
 }
@@ -263,6 +296,7 @@ struct RecordingDetail: View {
     @State private var player = PlayerModel()
     @State private var confirmWifi = false
     @State private var cloudRecording: Recording?
+    @State private var replaceLocally: Recording?
     @State private var saveNote = false
     @State private var editingTitle = false
     @FocusState private var titleFocused: Bool
@@ -286,6 +320,7 @@ struct RecordingDetail: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .toolbar { toolbar }
         .sheet(item: $cloudRecording) { CloudTranscriptionSheet(recording: $0, library: library) }
+        .modifier(ConfirmLocalTranscription(recording: $replaceLocally, library: library))
         .onAppear {
             title = recording.title ?? ""
             if recording.downloaded { player.load(library.audioURL(recording.id)) }
@@ -420,6 +455,22 @@ struct RecordingDetail: View {
         editingTitle = false
     }
 
+    private var prefersAstra: Bool { library.settings.astraProvider != nil && !recording.isDictation }
+
+    @ViewBuilder private var transcribeButton: some View {
+        if prefersAstra {
+            Button { cloudRecording = recording } label: {
+                Label("Transcribe with Astra…", systemImage: "icloud")
+            }
+            .disabled(!library.canRequestCloudTranscript(for: recording))
+        } else {
+            Button { Task { await library.transcribe(recording.id) } } label: {
+                Label("Transcribe on this Mac", systemImage: "text.bubble")
+            }
+            .disabled(recording.audioRemoved || library.cloudProgress[recording.id] != nil)
+        }
+    }
+
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         // 一个带文字的主操作（还没做的那一步：转写或摘要），其余的在「更多」里
         ToolbarItem(placement: .primaryAction) {
@@ -427,11 +478,7 @@ struct RecordingDetail: View {
                 if let p = library.transcribing[recording.id] {
                     ProgressView(value: p) { Text("Transcribing…") }.frame(width: 140)
                 } else if !recording.transcribed {
-                    Button { Task { await library.transcribe(recording.id) } } label: {
-                        Label("Transcribe", systemImage: "text.bubble")
-                    }
-                    .labelStyle(.titleAndIcon)
-                    .disabled(recording.audioRemoved)
+                    transcribeButton.labelStyle(.titleAndIcon)
                 } else if !recording.isDictation {
                     SummariseButton(recording: recording, notes: library.notes)
                         .labelStyle(.titleAndIcon)
@@ -441,11 +488,10 @@ struct RecordingDetail: View {
         ToolbarItem(placement: .primaryAction) {
             if recording.downloaded {
                 Menu {
-                    if recording.transcribed {
-                        Button("Transcribe again") { Task { await library.transcribe(recording.id) } }
-                            .disabled(recording.audioRemoved || library.transcribing[recording.id] != nil)
-                    }
                     CloudTranscriptionButton(recording: recording, library: library) { cloudRecording = recording }
+                    if recording.transcribed || prefersAstra {
+                        LocalTranscriptionButton(recording: recording, library: library) { replaceLocally = recording }
+                    }
                     if library.notes.summary(recording.id) != nil {
                         Button("Summarise again") { library.notes.summarize(recording.id) }
                             .disabled(!library.notes.canSummarize(recording) || library.notes.summarizing[recording.id] != nil)
@@ -454,8 +500,8 @@ struct RecordingDetail: View {
                     Button("Copy transcript") {
                         NSPasteboard.general.clearContents()
                         // 跟着「去掉语气词」的设置
-                        NSPasteboard.general.setString(library.readingLines(recording.id).filter { !$0.isEmpty }.joined(separator: "\n"),
-                                                       forType: .string)
+                        let lines = library.exportLines(recording.id).filter { !$0.isEmpty }
+                        NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
                     }.disabled(!recording.transcribed)
                     Button("Export transcript as Markdown…") { library.exportMarkdown(recording.id) }.disabled(!recording.transcribed)
                     Button("Export audio (Ogg Opus)…") { library.exportAudio(recording.id) }.disabled(recording.audioRemoved)
@@ -475,12 +521,25 @@ struct RecordingDetail: View {
         let paras = sections.paragraphs
         if segs.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                if library.transcribing[recording.id] != nil {
+                if library.usingAstra(recording.id) {
+                    Text("Transcribing with GPT-6.3 Astra…")
+                    Button("Cancel transcription") { library.cancelAstra(recording.id) }
+                } else if library.transcribing[recording.id] != nil {
                     Text("Transcribing…").foregroundStyle(.secondary)
                 } else {
-                    Text(recording.transcribed ? "No speech found." : "Not transcribed yet.").foregroundStyle(.secondary)
+                    if let failure = library.astraFailures[recording.id] {
+                        Label(failure, systemImage: "exclamationmark.triangle")
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text(recording.transcribed ? "No speech found." : "Not transcribed yet.").foregroundStyle(.secondary)
+                    }
                     if !recording.transcribed {
-                        Button("Transcribe now") { Task { await library.transcribe(recording.id) } }
+                        HStack {
+                            transcribeButton
+                            if prefersAstra {
+                                LocalTranscriptionButton(recording: recording, library: library) { replaceLocally = recording }
+                            }
+                        }
                     }
                 }
             }
@@ -490,6 +549,10 @@ struct RecordingDetail: View {
                     Text("Transcript").font(.headline)
                     Spacer()
                     TranscriptStylePicker(settings: library.settings)
+                }
+                if segs.contains(where: { $0.speakerLabel != nil || $0.sound != nil }) {
+                    Text("GPT-6.3 Astra estimates who spoke and when. Brackets describe sounds and changes in tone.")
+                        .font(.callout).fixedSize(horizontal: false, vertical: true)
                 }
                 LazyVStack(alignment: .leading, spacing: 14) {
                     ForEach(paras.indices, id: \.self) { p in
@@ -501,7 +564,7 @@ struct RecordingDetail: View {
                                 ConversationHeading(conversation: c).padding(.top, p == 0 ? 0 : 12)
                             }
                             // 干净版里整段都是语气词（又没有标记）时不显示这段
-                            if !pMarks.isEmpty || shown[r].contains(where: { !$0.isEmpty }) {
+                            if !pMarks.isEmpty || r.contains(where: { !shown[$0].isEmpty || segs[$0].sound != nil }) {
                                 TranscriptParagraph(segments: Array(segs[r]), texts: Array(shown[r]), first: r.lowerBound,
                                                     current: current.flatMap { r.contains($0) ? $0 : nil },
                                                     marks: pMarks,
@@ -606,16 +669,21 @@ struct TranscriptParagraph: View, Equatable {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Text(LibraryStore.clock(segments.first?.start ?? 0))
-                .font(.caption.monospacedDigit()).foregroundStyle(.tertiary)
+                .font(.caption.monospacedDigit())
                 .frame(width: 46, alignment: .trailing)
                 .accessibilityHidden(true)
-            Text(attributed)
-                .font(.system(size: 15))
-                .lineSpacing(5)
-                .tint(.primary)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 4) {
+                if let title = segments.first?.speakerTitle {
+                    Text(title).font(.callout.weight(.semibold))
+                }
+                Text(attributed)
+                    .font(.system(size: 15))
+                    .lineSpacing(5)
+                    .tint(.primary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .help(marks.isEmpty ? Text("Click a sentence to play from there")
               : Text("Click a sentence to play from there. ⚑ is a moment you marked on the recorder; click it to play from the mark."))
@@ -625,7 +693,8 @@ struct TranscriptParagraph: View, Equatable {
         var out = AttributedString()
         var previous: String?
         for (k, seg) in segments.enumerated() {
-            let text = k < texts.count ? texts[k] : seg.text
+            let words = k < texts.count ? texts[k] : seg.text
+            let text = seg.annotatedText(words)
             let flags = marks[first + k] ?? []
             // 干净版里空了的句子不显示（落在它上面的标记照样显示）
             if text.isEmpty && flags.isEmpty { continue }
@@ -638,9 +707,14 @@ struct TranscriptParagraph: View, Equatable {
             }
             guard !text.isEmpty else { continue }
             previous = text
-            if wearer, seg.isWearer == true { out += WearerMark.prefix }
-            // 显示用 text（过了词表的，读的时候按设置去掉语气词），不用 raw
-            var piece = AttributedString(text)
+            if wearer, seg.isWearer == true, !words.isEmpty { out += WearerMark.prefix }
+            var piece = AttributedString()
+            if let sound = seg.sound, !sound.isEmpty {
+                var cue = AttributedString("[\(sound)]" + (words.isEmpty ? "" : " "))
+                cue.inlinePresentationIntent = .emphasized
+                piece += cue
+            }
+            piece += AttributedString(words)
             piece.link = URL(string: "openbean-seek://\(first + k)")
             if first + k == current {
                 piece.foregroundColor = .accentColor

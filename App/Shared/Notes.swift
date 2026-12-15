@@ -274,7 +274,7 @@ final class NoteService {
         defer { summarizing[id] = nil }
         guard let library, let r = library.recordings.first(where: { $0.id == id }), canSummarize(r) else { return }
         let segments = library.transcript(id)
-        let skip = ConversationStore.voiceTypingLines(id: id, source: r.source ?? .normal, segments: segments)
+        let skip = ConversationStore.voiceTypingLines(for: r, segments: segments)
         let lines = segments.indices.filter { !skip.contains($0) }.map {
             TimedLine(start: segments[$0].start, text: segments[$0].text)
         }
@@ -482,7 +482,7 @@ final class NoteService {
         let values = NoteTemplate.Values(title: r.displayTitle, start: r.start, duration: r.duration, recordingID: id,
                                          summary: summary(id),
                                          // 笔记里的转写跟着「去掉语气词」的设置（下标不变，干净版里空了的句子不写）
-                                         lines: zip(segs, library.readingLines(id)).map { TimedLine(start: $0.start, text: $1) },
+                                         lines: zip(segs, library.exportLines(id)).map { TimedLine(start: $0.start, text: $1) },
                                          sections: sections,
                                          marks: MarkPlacement.byLine(library.marks(id), spans: segs.map { ($0.start, $0.end) }))
         let text = NoteTemplate.render(AppPaths.readNoteTemplate(), values)

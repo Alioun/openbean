@@ -45,6 +45,21 @@ struct Recording: Codable, Identifiable, Hashable {
 /// 转写的一句（transcript.json 的一项），定义在 OpenBeanVoice（带可选的 raw，见 TranscriptCorrection）
 typealias TranscriptSegment = OpenBeanVoice.TranscriptSegment
 
+#if os(macOS)
+extension TranscriptSegment {
+    var speakerTitle: String? {
+        guard let speakerLabel else { return nil }
+        return speakerLabel == "?" ? String(localized: "Unknown speaker") : String(localized: "Speaker \(speakerLabel)")
+    }
+
+    func exportLine(_ words: String) -> String {
+        let line = annotatedText(words)
+        guard !line.isEmpty, let speakerTitle else { return line }
+        return "\(speakerTitle) · \(line)"
+    }
+}
+#endif
+
 /// 录音库：本机索引 + 从录音豆同步 + 离线转写 + 导出
 @MainActor @Observable
 final class LibraryStore {
@@ -79,6 +94,9 @@ final class LibraryStore {
     #if os(macOS)
     // A preview leaves the existing transcript available for glossary edits and backfill.
     private(set) var cloudProgress: [UInt32: Double] = [:]
+    private(set) var astraFailures: [UInt32: String] = [:]
+    private var astraQueue: [Recording] = []
+    private var activeAstra: (id: UInt32, task: Task<Void, Never>)?
     #endif
     private var transcripts: [UInt32: [TranscriptSegment]] = [:]
     @ObservationIgnored private var markCache: [UInt32: [Double]] = [:]
@@ -162,6 +180,13 @@ final class LibraryStore {
         notes.library = self
         conversations.library = self
         speakers.library = self
+        #if os(macOS)
+        settings.cancelAstra = { [weak self] in
+            guard let self else { return }
+            activeAstra?.task.cancel()
+            for recording in astraQueue { cancelAstra(recording.id) }
+        }
+        #endif
         notes.onDiaryResult = { [weak self] id, r in self?.progress.diary(id, r) }
         #if os(iOS)
         loadSynced()
@@ -190,7 +215,7 @@ final class LibraryStore {
     /// 转写的第一句，列表里当摘要
     func snippet(_ id: UInt32) -> String? {
         guard recordings.first(where: { $0.id == id })?.transcribed == true else { return nil }
-        return transcript(id).first?.text
+        return transcript(id).first { !$0.text.isEmpty }?.text
     }
 
     /// 波形：每条录音约 600 个峰值（0…1），算一次缓存成 peaks.json
@@ -276,6 +301,9 @@ final class LibraryStore {
 
     /// 听写开始时登记，让录音库把它归为听写片段
     func markDictation(_ id: UInt32) {
+        #if os(macOS)
+        cancelAstra(id)
+        #endif
         if recordings.contains(where: { $0.id == id }) {
             update(id) { $0.isDictation = true }
         } else {
@@ -302,6 +330,14 @@ final class LibraryStore {
     /// 只给人读（详情、复制、导出、笔记）；摘要、日记、切段、认佩戴者、词表都用 transcript(id) 的原文
     func readingLines(_ id: UInt32) -> [String] {
         TranscriptCleaner.lines(transcript(id).map(\.text), clean: settings.cleanTranscripts)
+    }
+
+    func exportLines(_ id: UInt32) -> [String] {
+        #if os(macOS)
+        return zip(transcript(id), readingLines(id)).map { $0.exportLine($1) }
+        #else
+        return readingLines(id)
+        #endif
     }
 
     /// 一句里有没有搜的词：原文或干净版里有都算（「合合合作」搜「合作」也找得到）
@@ -344,6 +380,10 @@ final class LibraryStore {
 
     /// 删除本机副本（不动设备上的录音）
     func deleteLocal(_ id: UInt32) {
+        #if os(macOS)
+        cancelAstra(id)
+        astraFailures[id] = nil
+        #endif
         try? FileManager.default.removeItem(at: folder(id))
         transcripts[id] = nil
         markCache[id] = nil
@@ -431,6 +471,9 @@ final class LibraryStore {
         lastFailure = nil
         defer {
             syncRunning = false; syncSecondsLeft = nil; currentSecondsLeft = nil
+            #if os(macOS)
+            startNextAstra()
+            #endif
             // 连接空出来了：转写已经完成的心力模式录音可以从设备删了
             Task { await self.afterSyncHousekeeping() }
         }
@@ -622,6 +665,9 @@ final class LibraryStore {
             if !marks.marks.isEmpty { Log.write("\(id) 有 \(marks.marks.count) 个重点标记：\(marks.marks.map { String(format: "%.2f", $0) }.joined(separator: "、")) 秒") }
             spool.remove()
             let source = settings.mode.sourceForSync
+            #if os(macOS)
+            let firstDownload = recordings.first(where: { $0.id == id })?.syncedAt == nil
+            #endif
             update(id) {
                 $0.downloaded = true
                 $0.source = source
@@ -638,7 +684,13 @@ final class LibraryStore {
             if settings.autoTranscribe {
                 // iOS 在后台下载时先不转写（蓝牙回调里不做重活），交给后台处理任务（BackgroundSync）；Mac 上这个一直是 false
                 if deferTranscription() { Log.write("\(id) 先不转写：App 在后台，交给后台处理任务") }
-                else { Task { await transcribe(id) } }
+                else {
+                    #if os(macOS)
+                    transcribeDownload(id, firstDownload: firstDownload)
+                    #else
+                    Task { await transcribe(id) }
+                    #endif
+                }
             }
             return true
         case let .rejected(why):
@@ -709,6 +761,9 @@ final class LibraryStore {
     func switchToWifi() async {
         let ids = pendingDownloads().map(\.id)
         guard !ids.isEmpty else { return }
+        #if os(macOS)
+        defer { startNextAstra() }
+        #endif
         let wasSyncing = syncRunning
         if syncRunning {
             wifiSwitchRequested = true
@@ -1094,6 +1149,9 @@ final class LibraryStore {
         })
         release()
         wifiRunning = false
+        #if os(macOS)
+        startNextAstra()
+        #endif
         #if os(iOS)
         device.resumeReconnect()
         #endif
@@ -1153,26 +1211,102 @@ final class LibraryStore {
         return FileManager.default.fileExists(atPath: audioURL(current.id).path)
     }
 
-    /// Only the recording sheet requests a preview. Sync and voice typing never enter this path.
-    func cloudTranscript(for recording: Recording, provider: CloudTranscriptionProvider,
-                         apiKey: String) async throws -> CloudTranscriptDraft {
-        guard canRequestCloudTranscript(for: recording) else { throw CloudDraftError.changed }
+    /// Only a new download can use the standing permission. Older recordings require a preview.
+    private func transcribeDownload(_ id: UInt32, firstDownload: Bool) {
+        guard firstDownload, settings.astraProvider != nil, !Flavor.isFake,
+              let recording = recordings.first(where: { $0.id == id }), !recording.isDictation else {
+            Task { await transcribe(id) }
+            return
+        }
+        guard !recording.transcribed, canRequestCloudTranscript(for: recording) else {
+            progress.transcribed(id, ok: recording.transcribed)
+            return
+        }
+        transcribing[id] = 0
+        astraFailures[id] = nil
+        astraQueue.append(recording)
+    }
+
+    private func startNextAstra() {
+        // The recorder's hotspot takes this Mac offline, including during a switch from Bluetooth.
+        guard !wifiRunning, !syncRunning, !wifiSwitchRequested else { return }
+        guard activeAstra == nil, !astraQueue.isEmpty, let provider = settings.astraProvider else { return }
+        let recording = astraQueue.removeFirst()
         let id = recording.id
-        cloudProgress[id] = 0
-        defer { cloudProgress[id] = nil }
-        let draft = try await CloudTranscriptDraft.prepare(
+        activeAstra = (id, Task {
+            defer {
+                activeAstra = nil
+                startNextAstra()
+            }
+            do {
+                try Task.checkCancellation()
+                guard let current = recordings.first(where: { $0.id == id }),
+                      current.downloaded, !current.transcribed, !current.isDictation,
+                      current.syncedAt == recording.syncedAt, !current.audioRemoved else { throw CloudDraftError.changed }
+                let draft = try await requestTranscript(for: current, provider: .codex, apiKey: "",
+                                                        codexProvider: provider, automatic: true)
+                try Task.checkCancellation()
+                guard settings.astraProvider == provider else { throw CloudDraftError.changed }
+                transcribing[id] = nil
+                try applyCloudTranscript(draft)
+                progress.transcribed(id, ok: true)
+                await afterSyncHousekeeping()
+            } catch {
+                finishAstraFailure(recording, error: error)
+            }
+        })
+    }
+
+    private func finishAstraFailure(_ recording: Recording, error: Error) {
+        let id = recording.id
+        transcribing[id] = nil
+        if let current = recordings.first(where: { $0.id == id }), current.downloaded, !current.transcribed,
+           !current.isDictation, current.syncedAt == recording.syncedAt {
+            astraFailures[id] = CloudTranscriptionError.message(for: error)
+        }
+        progress.transcribed(id, ok: false)
+    }
+
+    func cancelAstra(_ id: UInt32) {
+        if activeAstra?.id == id { activeAstra?.task.cancel() }
+        if let index = astraQueue.firstIndex(where: { $0.id == id }) {
+            finishAstraFailure(astraQueue.remove(at: index), error: CancellationError())
+        }
+    }
+
+    func usingAstra(_ id: UInt32) -> Bool {
+        activeAstra?.id == id || astraQueue.contains { $0.id == id }
+    }
+
+    /// A manual request always produces a preview before anything is replaced.
+    func cloudTranscript(for recording: Recording, provider: CloudTranscriptionProvider,
+                         apiKey: String, codexProvider: String?) async throws -> CloudTranscriptDraft {
+        guard canRequestCloudTranscript(for: recording) else { throw CloudDraftError.changed }
+        cloudProgress[recording.id] = 0
+        defer { cloudProgress[recording.id] = nil }
+        return try await requestTranscript(for: recording, provider: provider, apiKey: apiKey,
+                                           codexProvider: codexProvider, automatic: false)
+    }
+
+    private func requestTranscript(for recording: Recording, provider: CloudTranscriptionProvider,
+                                   apiKey: String, codexProvider: String?, automatic: Bool) async throws -> CloudTranscriptDraft {
+        let id = recording.id
+        let windows = provider == .codex ? ConversationStore.dictationWindows(for: recording) : []
+        return try await CloudTranscriptDraft.prepare(
             recordingID: id, audioURL: audioURL(id), transcriptURL: transcriptURL(id),
-            glossary: { AppPaths.readGlossary() }
+            onlyIfMissing: automatic, glossary: { AppPaths.readGlossary() }
         ) { url in
-            try await CloudTranscriber.transcribe(url: url, provider: provider, apiKey: apiKey) { fraction in
+            try await CloudTranscriber.transcribe(url: url, provider: provider, apiKey: apiKey,
+                                                  expectedProvider: codexProvider, dictationWindows: windows) { fraction in
                 Task { @MainActor in
-                    guard let current = self.cloudProgress[id] else { return }
-                    self.cloudProgress[id] = max(current, fraction)
+                    if automatic, self.activeAstra?.id == id, let current = self.transcribing[id] {
+                        self.transcribing[id] = max(current, fraction)
+                    } else if !automatic, let current = self.cloudProgress[id] {
+                        self.cloudProgress[id] = max(current, fraction)
+                    }
                 }
             }
         }
-        try Task.checkCancellation()
-        return draft
     }
 
     func applyCloudTranscript(_ draft: CloudTranscriptDraft) throws {
@@ -1180,6 +1314,7 @@ final class LibraryStore {
         guard let recording = recordings.first(where: { $0.id == id }), canRequestCloudTranscript(for: recording),
               transcript(id) == draft.original else { throw CloudDraftError.changed }
         transcripts[id] = try draft.save(glossary: AppPaths.readGlossary())
+        astraFailures[id] = nil
         // Speaker windows refer to the old sentence indices. Recompute them from the audio on this Mac.
         update(id) { $0.transcribed = true; $0.speakerScan = nil }
         conversations.refresh(id)
@@ -1190,6 +1325,10 @@ final class LibraryStore {
 
     func transcribe(_ id: UInt32) async {
         guard transcribing[id] == nil, FileManager.default.fileExists(atPath: audioURL(id).path) else { return }
+        #if os(macOS)
+        guard cloudProgress[id] == nil else { return }
+        astraFailures[id] = nil
+        #endif
         transcribing[id] = 0
         let url = audioURL(id)
         let models = AppPaths.models
@@ -1247,7 +1386,7 @@ final class LibraryStore {
             s += "## Transcript\n\n"
         }
         // 转写跟着「去掉语气词」的设置；干净版里空了的句子不写
-        for (seg, text) in zip(transcript(id), readingLines(id)) where !text.isEmpty {
+        for (seg, text) in zip(transcript(id), exportLines(id)) where !text.isEmpty {
             s += "**[\(Self.clock(seg.start))]** \(text)\n\n"
         }
         return s

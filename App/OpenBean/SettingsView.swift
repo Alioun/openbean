@@ -421,8 +421,8 @@ private struct GeneralSettings: View {
             Section {
                 Toggle(isOn: $settings.autoTranscribe) {
                     Text("Transcribe recordings after download")
-                    Text("Runs on this Mac with \(SentenceRecognizer.recordingModel(in: AppPaths.models).rawValue)")
                 }
+                if settings.autoTranscribe { RecordingModelPicker(settings: settings) }
                 Toggle(isOn: $settings.cleanTranscripts) {
                     Text("Clean up filler words in transcripts")
                     Text("Hides filler words, stutters and repeats when you read, copy or export a transcript. The original text is kept; switch between Clean and Original above a transcript.")

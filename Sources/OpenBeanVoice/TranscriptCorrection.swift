@@ -14,6 +14,12 @@ public struct TranscriptSegment: Codable, Hashable, Sendable {
     /// Cloud providers can group several utterances in one time range. A brief dictation
     /// anywhere in that range makes the whole group unsuitable for a Heart mode summary.
     public var cloudTranscribed: Bool?
+    /// Anonymous voice within this recording. "?" means unclear speech.
+    public var speakerLabel: String?
+    /// An audible cue kept separate from the spoken words.
+    public var sound: String?
+    /// Absolute bounds of the source slice for Heart mode's dictation exclusion.
+    public var cloudWindow: ClosedRange<Double>?
     /// 认佩戴者（「认出我的声音」开着才有，见 SpeakerID）：这句里佩戴者窗口的占比（0…1）
     public var wearerShare: Double?
     /// 这句窗口和声纹余弦的中位数
@@ -22,7 +28,8 @@ public struct TranscriptSegment: Codable, Hashable, Sendable {
     public var isWearer: Bool?
 
     public init(start: Double, end: Double, text: String, raw: String? = nil,
-                wearerShare: Double? = nil, wearerScore: Double? = nil, isWearer: Bool? = nil) {
+                wearerShare: Double? = nil, wearerScore: Double? = nil, isWearer: Bool? = nil,
+                speakerLabel: String? = nil, sound: String? = nil, cloudWindow: ClosedRange<Double>? = nil) {
         self.start = start
         self.end = end
         self.text = text
@@ -30,6 +37,9 @@ public struct TranscriptSegment: Codable, Hashable, Sendable {
         self.wearerShare = wearerShare
         self.wearerScore = wearerScore
         self.isWearer = isWearer
+        self.speakerLabel = speakerLabel
+        self.sound = sound
+        self.cloudWindow = cloudWindow
     }
 
     /// 清掉认佩戴者的三个字段（「忘掉我的声音」、重新判定前）

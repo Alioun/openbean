@@ -54,9 +54,26 @@ final class CloudAudio {
     deinit { ExtAudioFileDispose(file) }
 
     func nextWAV() throws -> Data? {
+        try nextSlice(targetSeconds: 30)?.wave
+    }
+
+    struct Slice: Sendable {
+        let window: ClosedRange<Double>
+        let samples: ArraySlice<Int16>
+
+        var wave: Data { CloudAudio.wav(samples) }
+
+        func excerpt(start: Double, end: Double) -> Data {
+            let first = max(0, Int(((start - window.lowerBound) * Double(rate)).rounded()))
+            let last = min(samples.count, Int(((end - window.lowerBound) * Double(rate)).rounded()))
+            return CloudAudio.wav(samples[first..<last])
+        }
+    }
+
+    func nextSlice(targetSeconds: Int, endingBy boundary: Double? = nil) throws -> Slice? {
         let rate = Self.rate
         var buffer = [Int16](repeating: 0, count: rate)
-        while samples.count < 35 * rate && !atEnd {
+        while samples.count < (targetSeconds + 5) * rate && !atEnd {
             try Task.checkCancellation()
             var frames = UInt32(buffer.count)
             let status = buffer.withUnsafeMutableBytes { bytes in
@@ -74,8 +91,19 @@ final class CloudAudio {
             samples.append(contentsOf: buffer.prefix(Int(frames)))
         }
         guard !samples.isEmpty else { return nil }
-        let count = Self.cut(samples)
-        let bytes = UInt32(count * 2)
+        var count = Self.cut(samples, targetSeconds: targetSeconds)
+        if let boundary, boundary > position, boundary < position + Double(count) / Double(rate) {
+            count = max(1, Int(((boundary - position) * Double(rate)).rounded()))
+        }
+        let start = position
+        let pcm = samples.prefix(count)
+        samples = Array(samples.dropFirst(count))
+        consumed += count
+        return Slice(window: start...position, samples: pcm)
+    }
+
+    private static func wav(_ samples: ArraySlice<Int16>) -> Data {
+        let bytes = UInt32(samples.count * 2)
         var wave = Data("RIFF".utf8)
         wave += u32le(36 + bytes)
         wave += Data("WAVEfmt ".utf8)
@@ -83,19 +111,17 @@ final class CloudAudio {
         wave += u32le(UInt32(rate)) + u32le(UInt32(rate * 2)) + u16le(2) + u16le(16)
         wave += Data("data".utf8)
         wave += u32le(bytes)
-        samples.withUnsafeBytes { wave.append(contentsOf: $0.prefix(Int(bytes))) }
-        samples.removeFirst(count)
-        consumed += count
+        samples.withUnsafeBytes { wave.append(contentsOf: $0) }
         return wave
     }
 
-    /// Prefer the quietest 200 ms near 30 seconds. Leave at least five seconds for the next slice.
-    static func cut(_ samples: [Int16]) -> Int {
-        guard samples.count >= 35 * rate else { return samples.count }
+    /// Prefer the quietest 200 ms in the last ten seconds. Leave five seconds for the next slice.
+    static func cut(_ samples: [Int16], targetSeconds: Int = 30) -> Int {
+        guard samples.count >= (targetSeconds + 5) * rate else { return samples.count }
         let width = rate / 5
-        var best = 30 * rate
+        var best = targetSeconds * rate
         var lowest = Int.max
-        for center in stride(from: best, through: 20 * rate, by: -width) {
+        for center in stride(from: best, through: best - 10 * rate, by: -width) {
             let start = center - width / 2
             let energy = samples[start..<(start + width)].reduce(0) { $0 + abs(Int($1)) }
             if energy < lowest {

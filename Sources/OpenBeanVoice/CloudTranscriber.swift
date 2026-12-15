@@ -14,9 +14,12 @@ public enum CloudTranscriptionError: Error, Equatable {
 
 public enum CloudTranscriber {
     public static func transcribe(url: URL, provider: CloudTranscriptionProvider, apiKey: String,
+                                  expectedProvider: String? = nil, dictationWindows: [Range<Double>] = [],
                                   progress: @escaping @Sendable (Double) -> Void) async throws -> [TranscriptSegment] {
         if provider == .codex {
-            return try await CodexAudioTranscriber.transcribe(url: url, progress: progress)
+            guard let expectedProvider, !expectedProvider.isEmpty else { throw CloudTranscriptionError.codexUnavailable }
+            return try await CodexAudioTranscriber.transcribe(url: url, expectedProvider: expectedProvider,
+                                                               dictationWindows: dictationWindows, progress: progress)
         }
         let session = makeSession(uploadProgress: provider == .deepgram ? progress : nil)
         defer { session.invalidateAndCancel() }

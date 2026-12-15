@@ -36,6 +36,41 @@ final class VoiceTypingTests: XCTestCase {
         XCTAssertEqual(VoiceTypingLog.Interval(start: at(10), end: at(5)).end, at(10))
     }
 
+    func testDictationWindowsIncludeClockDriftAndMergeOverlaps() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        XCTAssertEqual(VoiceTypingLog.readForCloud(url)?.intervals, [])
+        for (a, b) in [(-20, -5), (150, 151), (-1, 1), (152, 155)] {
+            try VoiceTypingLog.append(.init(start: at(Double(a)), end: at(Double(b))), to: url)
+        }
+        let log = try XCTUnwrap(VoiceTypingLog.readForCloud(url))
+        XCTAssertEqual(log.dictationWindows(recordingStart: start, recordingEnd: at(180), duration: 180, syncedAt: nil), [0..<3, 148..<157])
+        let spans: [(Double, Double)] = [(0, 3), (3, 90), (90, 148), (148, 157), (157, 170)]
+        XCTAssertEqual(log.voiceTypingLines(spans, recordingStart: start, anyOverlap: true), [0, 3])
+    }
+
+    func testPausedRecordingExcludesEveryPossibleDictationPosition() {
+        let log = VoiceTypingLog(intervals: [.init(start: at(20), end: at(24))])
+        let windows = log.dictationWindows(recordingStart: start, recordingEnd: at(40), duration: 30, syncedAt: at(80))
+        XCTAssertEqual(windows, [8..<26])
+        let clips: [(Double, Double)] = [(0, 8), (8, 18), (18, 26), (26, 30)]
+        XCTAssertEqual(VoiceTypingLog.excludedCloudLines(clips, windows: windows), [1, 2])
+        XCTAssertEqual(VoiceTypingLog.excludedCloudLines([(0, 18), (18, 30)], windows: windows), [0, 1])
+        XCTAssertEqual(VoiceTypingLog.excludedCloudLines([(10, 14), (20, 24), (28, 29)], windows: windows), [0, 1])
+        XCTAssertEqual(log.dictationWindows(recordingStart: start, recordingEnd: nil, duration: 30, syncedAt: at(42)), [6..<26])
+        XCTAssertEqual(log.dictationWindows(recordingStart: start, recordingEnd: nil, duration: 30, syncedAt: nil), [0..<26])
+    }
+
+    func testCorruptLogCannotAuthorizeCloudSummaryInput() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        for data in ["", "{}", #"{"version":1,"intervals":[{}]}"#, #"{"version":2,"intervals":[]}"#,
+                     #"{"version":1,"intervals":[{"start":"2026-01-02T00:00:00Z","end":"2026-01-01T00:00:00Z"}]}"#] {
+            try Data(data.utf8).write(to: url)
+            XCTAssertNil(VoiceTypingLog.readForCloud(url))
+        }
+    }
+
     func testLinesInsideIntervalAreSkipped() {
         let log = VoiceTypingLog(intervals: [.init(start: at(60), end: at(70))])
         let spans: [(start: Double, end: Double)] = [

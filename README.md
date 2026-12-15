@@ -3,7 +3,7 @@
 **Use your soundcore Work (D3200) recorder on your Mac without the vendor app or a cloud account.**
 
 OpenBean is an open-source macOS app and local driver for the soundcore Work clip-on recorder. It talks to the
-recorder over Bluetooth LE and Wi‑Fi, decrypts its recordings and transcribes them on your Mac during sync.
+recorder over Bluetooth LE and Wi‑Fi, decrypts its recordings and transcribes them during sync.
 
 [中文说明](README.zh-CN.md) · [Download](https://github.com/imraywang/openbean/releases/latest) · [User guide](docs/GUIDE.md) · [Protocol](docs/PROTOCOL.md)
 
@@ -53,10 +53,11 @@ Heart mode page once Heart mode is on. The sidebar has these pages:
 
 Keyboard shortcuts are in the [user guide](docs/GUIDE.md#the-main-window).
 
-Automatic speech recognition runs on your Mac. Voice typing uses Apple dictation for the live preview and SenseVoice-Small
-for the final text. Recordings use SenseVoice-Small by default. For summaries, the diary and voice-typing
+Speech recognition runs on your Mac by default. Voice typing uses Apple dictation for the live preview and SenseVoice-Small
+for the final text. For summaries, the diary and voice-typing
 clean-up, you can choose a local model server such as llama.cpp, Ollama or LM Studio, or a cloud service.
-These services receive text. **Only a [manual cloud transcription](docs/GUIDE.md#cloud-transcription) sends audio.**
+These services receive text. [Cloud transcription](docs/GUIDE.md#cloud-transcription) sends audio when you
+enable Astra for new recordings or send a recording manually.
 
 Details — notes and templates, the word list, the diary, automation links, the MCP tools — are in the
 [user guide](docs/GUIDE.md).
@@ -67,8 +68,9 @@ The download is 0.5.0. These are in the source and will be in the next release:
 
 - **German and English recordings.** [Install Parakeet](docs/GUIDE.md#recording-languages) to transcribe both
   languages in one recording on your Mac.
-- **Cloud transcription on Mac.** Choose **Transcribe in the cloud…** to send one recording to Deepgram EU,
-  the OpenAI API or Codex. Compare the preview with the current transcript before deciding which one to keep.
+- **Cloud transcription on Mac.** Choose **GPT-6.3 Astra via Codex** in **Settings → General → Recordings**
+  to label speakers and show changes in tone on sync. To preview one recording, choose **Transcribe in the cloud…**
+  and select Astra, Deepgram EU, or the OpenAI API.
 - **The diary is about you.** Turn on *Recognise my voice* (Settings → Heart mode, off by default) and OpenBean
   learns your voice from two days of recordings, marks the sentences you said, and writes the diary around them:
   highlights say who said them, and to-dos are split into yours and other people's. The voiceprint is computed and
@@ -108,8 +110,8 @@ agents → Summaries and diary*. OpenBean runs `claude -p` or `codex exec` throu
 without tools that run commands, read files or go online. The transcripts go to that CLI's model provider with your account. This needs no MCP setup.
 
 **Use your agent as the LLM over MCP (advanced).** Turn on *Let agents save summaries and start a sync* in the same section. Your agent can
-then write summaries into OpenBean with `save_summary` and ask OpenBean to sync with `sync_recorder`. Syncing and
-transcribing need no LLM. Register the server with your agent (Claude Code above, or
+then write summaries into OpenBean with `save_summary` and ask OpenBean to sync with `sync_recorder`. A sync uses
+your selected recording model. Register the server with your agent (Claude Code above, or
 `codex mcp add openbean -- /Applications/OpenBean.app/Contents/Helpers/openbean-mcp` for Codex; T3 Code uses the
 Claude Code and Codex setup) and ask: "summarize my unsummarized recordings". The in-app option stays: a local
 OpenAI-compatible model set in Settings. To have an agent that runs in a loop, such as a T3 Code workflow, write the
