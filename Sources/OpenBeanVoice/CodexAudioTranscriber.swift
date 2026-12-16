@@ -17,7 +17,7 @@ public enum CodexAudioTranscriber {
         }
     }
 
-    public static func transcribe(url: URL, backend: CLIBackend = CLIBackend(.codex), expectedProvider: String? = nil,
+    public static func transcribe(url: URL, backend: CLIBackend = CLIBackend(.codex), expectedProvider: String,
                                   dictationWindows: [Range<Double>] = [],
                                   progress: @Sendable (Double) -> Void) async throws -> [TranscriptSegment] {
         try Task.checkCancellation()
@@ -25,26 +25,22 @@ public enum CodexAudioTranscriber {
         progress(0)
         let audio = try CloudAudio(url)
         return try await withCLI(backend) { command, env, directory in
-            var provider = expectedProvider
             var references = AstraReferences()
             var segments: [TranscriptSegment] = []
             let boundaries = dictationWindows.flatMap { [$0.lowerBound, $0.upperBound] }.sorted()
             while let slice = try audio.nextSlice(targetSeconds: 90, endingBy: boundaries.first { $0 > audio.position }) {
-                let reply = try await backend.runner.exchange(command, environment: env, timeout: 180) {
-                    [provider, references] stream in
+                let turns = try await backend.runner.exchange(command, environment: env, timeout: 180) { [references] stream in
                     let session = CodexAudioSession(stream)
-                    let thread = try session.start(directory: directory, expectedProvider: provider)
-                    let turns = try session.transcribe(slice, references: references, threadID: thread.id)
-                    return (provider: thread.provider, turns: turns)
+                    let thread = try session.start(directory: directory, expectedProvider: expectedProvider)
+                    return try session.transcribe(slice, references: references, threadID: thread.id)
                 }
                 try Task.checkCancellation()
-                provider = reply.provider
                 // Dictation is transcribed in full but never replayed to label speakers in later slices.
                 let target = slice.window.lowerBound..<slice.window.upperBound
                 if !dictationWindows.contains(where: { $0.overlaps(target) }) {
-                    references.learn(from: reply.turns, in: slice)
+                    references.learn(from: turns, in: slice)
                 }
-                segments += reply.turns
+                segments += turns
                 progress(min(audio.position / audio.estimatedDuration, 0.99))
             }
             try Task.checkCancellation()

@@ -151,9 +151,8 @@ public struct VoiceTypingLog: Codable, Sendable, Equatable {
     /// 落在语音输入时间段里的句子下标。`spans` 是句子相对录音开头的起止（秒）。
     /// 一句和某个（两头各放宽 `tolerance` 秒的）时间段重叠超过它自己时长的一半，就算语音输入；
     /// 零长度的句子看它在不在时间段里
-    /// Use anyOverlap when one span can cover multiple utterances.
     public func voiceTypingLines(_ spans: [(start: Double, end: Double)], recordingStart: Date,
-                                 tolerance: Double = VoiceTypingLog.tolerance, anyOverlap: Bool = false) -> Set<Int> {
+                                 tolerance: Double = VoiceTypingLog.tolerance) -> Set<Int> {
         let t0 = recordingStart.timeIntervalSince1970
         let windows = intervals.map { ($0.start.timeIntervalSince1970 - t0 - tolerance, $0.end.timeIntervalSince1970 - t0 + tolerance) }
         guard !windows.isEmpty else { return [] }
@@ -162,8 +161,7 @@ public struct VoiceTypingLog: Codable, Sendable, Equatable {
             let a = min(s.start, s.end), b = max(s.start, s.end)
             for (wa, wb) in windows {
                 let overlap = min(b, wb) - max(a, wa)
-                let threshold = anyOverlap ? 0 : (b - a) / 2
-                if b - a <= 0 ? (a >= wa && a <= wb) : overlap > threshold {
+                if b - a <= 0 ? (a >= wa && a <= wb) : overlap > (b - a) / 2 {
                     out.insert(i)
                     break
                 }

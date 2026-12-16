@@ -421,7 +421,8 @@ final class CLIBackendProcessTests: XCTestCase {
         for (reply, expected) in cases {
             try fake("codex", audioHandshake + audioCompletion(reply))
             do {
-                _ = try await CodexAudioTranscriber.transcribe(url: codexRecording(), backend: backend(.codex)) { _ in }
+                _ = try await CodexAudioTranscriber.transcribe(url: codexRecording(), backend: backend(.codex),
+                                                              expectedProvider: "first") { _ in }
                 XCTFail("Unexpected success for \(reply)")
             } catch {
                 XCTAssertEqual(error as? CloudTranscriptionError, expected, reply)
@@ -450,7 +451,7 @@ final class CLIBackendProcessTests: XCTestCase {
         """
         try fake("codex", script)
         let output = try await CodexAudioTranscriber.transcribe(url: codexRecording(seconds: 100),
-                                                               backend: backend(.codex)) { _ in }
+                                                               backend: backend(.codex), expectedProvider: "first") { _ in }
         let last = try XCTUnwrap(output.last)
         XCTAssertEqual(output.first?.cloudWindow, 0...90)
         XCTAssertEqual(last.cloudWindow?.lowerBound, 90)
@@ -476,7 +477,7 @@ final class CLIBackendProcessTests: XCTestCase {
         let reply = #"{"turns":[{"start":0,"end":3,"voice":"A","text":"Test","sound":""}]}"#
         try fake("codex", audioHandshake + audioCompletion(reply))
         let output = try await CodexAudioTranscriber.transcribe(url: codexRecording(seconds: 15),
-                                                               backend: backend(.codex),
+                                                               backend: backend(.codex), expectedProvider: "first",
                                                                dictationWindows: [0..<6]) { _ in }
         XCTAssertEqual(output.map(\.start), [0, 6])
         XCTAssertEqual(output.first?.cloudWindow, 0...6)
@@ -516,7 +517,8 @@ final class CLIBackendProcessTests: XCTestCase {
         for script in [failed, unsupported] {
             try fake("codex", script)
             do {
-                _ = try await CodexAudioTranscriber.transcribe(url: codexRecording(), backend: backend(.codex)) { _ in }
+                _ = try await CodexAudioTranscriber.transcribe(url: codexRecording(), backend: backend(.codex),
+                                                              expectedProvider: "first") { _ in }
                 XCTFail("No transcript should be available")
             } catch {
                 XCTAssertEqual(error as? CloudTranscriptionError, .codexUnavailable)
@@ -528,7 +530,9 @@ final class CLIBackendProcessTests: XCTestCase {
         try fake("codex", audioHandshake + "exec sleep 60\n")
         let url = try codexRecording()
         let cli = backend(.codex)
-        let task = Task { try await CodexAudioTranscriber.transcribe(url: url, backend: cli) { _ in } }
+        let task = Task {
+            try await CodexAudioTranscriber.transcribe(url: url, backend: cli, expectedProvider: "first") { _ in }
+        }
         try await Task.sleep(for: .milliseconds(500))
         task.cancel()
         let result = await task.result
@@ -549,7 +553,8 @@ final class CLIBackendProcessTests: XCTestCase {
         let reply = #"{"turns":[{"start":0,"end":5,"voice":"A","text":"First","sound":""}]}"#
         try fake("codex", script + #"touch "$(dirname "$0")/first""# + "\n" + audioCompletion(reply))
         do {
-            _ = try await CodexAudioTranscriber.transcribe(url: codexRecording(seconds: 100), backend: backend(.codex)) { _ in }
+            _ = try await CodexAudioTranscriber.transcribe(url: codexRecording(seconds: 100), backend: backend(.codex),
+                                                          expectedProvider: "first") { _ in }
             XCTFail("Changing the configured provider should discard the partial result")
         } catch {
             XCTAssertEqual(error as? CloudTranscriptionError, .codexProviderChanged)

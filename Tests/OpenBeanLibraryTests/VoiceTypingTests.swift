@@ -44,9 +44,11 @@ final class VoiceTypingTests: XCTestCase {
             try VoiceTypingLog.append(.init(start: at(Double(a)), end: at(Double(b))), to: url)
         }
         let log = try XCTUnwrap(VoiceTypingLog.readForCloud(url))
-        XCTAssertEqual(log.dictationWindows(recordingStart: start, recordingEnd: at(180), duration: 180, syncedAt: nil), [0..<3, 148..<157])
+        let windows = log.dictationWindows(recordingStart: start, recordingEnd: at(180), duration: 180, syncedAt: nil)
+        XCTAssertEqual(windows, [0..<3, 148..<157])
         let spans: [(Double, Double)] = [(0, 3), (3, 90), (90, 148), (148, 157), (157, 170)]
-        XCTAssertEqual(log.voiceTypingLines(spans, recordingStart: start, anyOverlap: true), [0, 3])
+        XCTAssertEqual(VoiceTypingLog.excludedCloudLines(spans, windows: windows), [0, 3])
+        XCTAssertEqual(VoiceTypingLog.excludedCloudLines([(148, 148), (157, 157)], windows: windows), [0])
     }
 
     func testPausedRecordingExcludesEveryPossibleDictationPosition() {
@@ -99,7 +101,8 @@ final class VoiceTypingTests: XCTestCase {
                       L(start: 35, end: 40, text: "After")]
         let spans = groups.map { (start: $0.start, end: $0.end) }
         XCTAssertEqual(log.voiceTypingLines(spans, recordingStart: start), [])
-        let skip = log.voiceTypingLines(spans, recordingStart: start, anyOverlap: true)
+        let windows = log.dictationWindows(recordingStart: start, recordingEnd: at(40), duration: 40, syncedAt: nil)
+        let skip = VoiceTypingLog.excludedCloudLines(spans, windows: windows)
         XCTAssertEqual(skip, [1])
         let file = ConversationFile.build(groups, recordingStart: start, wallApprox: false,
                                           marks: [2, 18, 38], voiceTyping: skip)
