@@ -1,6 +1,7 @@
 # Which privacy layers exist, and how does the user route each one?
 
-Status: open
+Status: claimed
+Assignee: agent (this session)
 Type: HITL, grilling
 Labels: wayfinder:grilling
 Part of: [Note sync](../map.md)
