@@ -30,6 +30,7 @@ A build-ready spec for syncing OpenBean's recordings, diary and to-dos into note
 <!-- one line per closed ticket: [title](issues/NN-slug.md): gist -->
 
 - [How can OpenBean write Obsidian notes it can read back safely?](issues/01-obsidian-round-trip.md): properties, block ids and comments are the anchors, and to-do ids need the Tasks or Dataview syntax. Whether Obsidian keeps them through edits is undocumented and goes to the prototype. Detection uses a bookmarked folder, file coordination and a scan.
+- [What do Reminders, Todoist, Notion and Apple Notes offer for two-way sync?](issues/02-destination-apis.md): Reminders reads back natively and comes first after the Obsidian core, then Todoist, then Notion through pasted tokens kept in the Keychain. Apple Notes can't flow back, which [What does Apple Notes get when nothing can flow back from it?](issues/09-apple-notes.md) decides.
 
 ## Not yet specified
 
@@ -37,7 +38,7 @@ A build-ready spec for syncing OpenBean's recordings, diary and to-dos into note
 - **People and project notes.** How spellings merge, where a project comes from, and what the user edits there. Waits on the vault layout.
 - **Flow back beyond ticks.** How a name correction reaches the word list, and whether a rewritten summary changes the diary and rollups built from it. Waits on the section markers.
 - **Settings and the rules file.** The presets, the schema of the rules file, and how it expresses private routing. Waits on the privacy model.
-- **Order after the Obsidian core.** Which of Reminders, Todoist, Notion and Apple Notes comes next, and how each one's credentials are stored. Waits on the destination research.
+- **Destination details.** How each to-do destination maps lists, projects and privacy layers, and the three facts research could not confirm. Waits on the stable to-do model.
 - **Existing notes.** How notes written before the change, and the second files written beside edited notes, move to the new layout.
 
 ## Out of scope
