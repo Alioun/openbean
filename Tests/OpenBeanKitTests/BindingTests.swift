@@ -73,4 +73,21 @@ final class BindingTests: XCTestCase {
         XCTAssertEqual(Array(Cmd.listFiles(page: 0, withEndTime: false)[5...6]), [0x1A, 0x0E])
         XCTAssertEqual(Array(Cmd.listFiles(page: 0)[5...6]), [0x1B, 0x0E])
     }
+
+    func testLoadRejectsMalformedKeysWithoutCrashing() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func load(_ hex: String) throws -> BindingCredentials? {
+            let url = dir.appendingPathComponent(UUID().uuidString)
+            try JSONSerialization.data(withJSONObject: ["accountId": account, "bindingKeyHex": hex]).write(to: url)
+            return BindingCredentials.load(from: url)
+        }
+        // 62 个 a 加一个两字节的 é：64 个 UTF-8 字节，63 个字符
+        XCTAssertNil(try load(String(repeating: "a", count: 62) + "é"))
+        XCTAssertNil(try load(String(repeating: "a", count: 62) + "+f"))
+        XCTAssertNil(try load(String(repeating: "a", count: 63)))
+        let key = (0..<32).map { UInt8($0 * 7 & 0xFF) }
+        XCTAssertEqual(try load(RecorderBinding.compactHex(key).uppercased())?.key, key)
+    }
 }
