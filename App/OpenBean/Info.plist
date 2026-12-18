@@ -50,8 +50,6 @@
 	<false/>
 	<key>SUFeedURL</key>
 	<string>https://raw.githubusercontent.com/Alioun/openbean/master/appcast.xml</string>
-	<key>SUPublicEDKey</key>
-	<string>BjLS2mK2S8UTBjerLJvUbUGQdToKi3/ffYsX/LQp0Kc=</string>
 	<key>SUScheduledCheckInterval</key>
 	<integer>86400</integer>
 </dict>

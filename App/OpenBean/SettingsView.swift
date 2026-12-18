@@ -470,9 +470,9 @@ private struct AboutSection: View {
                 }
             }
             Toggle("Automatically check for updates", isOn: $updater.automaticallyChecks)
-                .disabled(!Flavor.updates)
+                .disabled(!updater.isAvailable)
             HStack(spacing: 16) {
-                Link("Source code and protocol notes", destination: URL(string: "https://github.com/imraywang/openbean")!)
+                Link("Source code and protocol notes", destination: URL(string: "https://github.com/Alioun/openbean")!)
                 Button("Open log") { NSWorkspace.shared.open(AppPaths.log) }
                     .buttonStyle(.link)
             }

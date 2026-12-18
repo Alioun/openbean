@@ -1,0 +1,60 @@
+# Changelog
+
+This file lists the changes in Alioun's fork of OpenBean. The fork branches from
+[imraywang/openbean](https://github.com/imraywang/openbean) at master
+[`6f56b89`](https://github.com/imraywang/openbean/commit/6f56b8941c5ea57ce69bd9a1565b020ad2697d5c), which is 0.5.0
+plus Recognise my voice, diary highlights and clean transcripts. Upstream's release notes up to 0.5.0 are in
+[docs/release-notes](docs/release-notes) and on [upstream's releases page](https://github.com/imraywang/openbean/releases).
+
+## Unreleased
+
+The fork has no binary release yet. Build it from source as the [README](README.md#build-from-source) describes.
+
+### Added
+
+- **Firmware 03.5x and 03.6x.** `bin/openbean bind` binds an unbound recorder to the Mac and saves the binding key in
+  `~/Library/Application Support/openbean/d3200-auth.json`. The app and the command-line tool then authenticate on
+  every connection. The work comes from upstream [PR #3](https://github.com/imraywang/openbean/pull/3) by Verky Yi.
+  Unbinding the recorder in the soundcore app erased its recordings in testing, as
+  [docs/PROTOCOL.md](docs/PROTOCOL.md#8a-binding-key-authentication-firmware-035x--036x-) records.
+- **German and English recordings.** `Scripts/install-parakeet.sh` installs Parakeet TDT 0.6B v3 for local
+  recording transcription on the Mac. Add `--dev` for OpenBean Dev. Voice typing keeps SenseVoice.
+- **GPT-6.3 Astra for new recordings.** An opt-in choice under **Settings → General → Recordings** sends each new
+  download to the Codex provider you confirm. OpenBean checks that provider before each upload and stops when it
+  changes. Transcripts show anonymous speaker labels, timing and bracketed cues for sounds and tone in the recording,
+  the clipboard and Markdown notes.
+- **Cloud preview of one recording.** **Transcribe in the cloud…** sends one recording to Astra, Deepgram EU or the
+  OpenAI API, lets you switch between the new and current transcripts, and saves it only when you choose to. The sheet
+  explains each provider's billing and retention. You can save Deepgram and OpenAI API keys in Keychain.
+- **Claude Code and Codex for summaries and the diary.** OpenBean runs `claude -p` or `codex exec` headless for
+  each request through your login shell. The CLI gets no tool that runs commands, reads files or goes online.
+- **Agent actions over MCP**, off by default. The MCP tools `save_summary` and `sync_recorder` let an agent write
+  summaries and start a sync. `list_recordings` gains `needs_summary`.
+- **Agent over MCP (advanced)** as a summary and diary choice. An agent serves OpenBean's LLM requests through
+  `next_llm_request` and `answer_llm_request`, and the `write_heart_diary` prompt describes the procedure.
+- `day_overview` says when a day was too short for a diary.
+
+### Changed
+
+- SenseVoice detects the spoken language instead of using Chinese as its language hint.
+- Logged Heart mode dictation is excluded from summaries and the diary when a transcript comes from the cloud.
+- Every setting is on one Settings page with five groups: General, Recorder, Heart mode, Voice typing, and AI &
+  agents. The gears on the Heart mode and Voice typing pages open their group.
+- While the main window is open, OpenBean shows a Dock icon and has Go and View menus for its shortcuts.
+- The window opens on Recordings until Heart mode is on, and new installs skip the Heart mode introduction.
+- Labels call the device "the recorder" everywhere and use one name per thing. Error messages say what failed and
+  what to do next.
+- Release scripts target only `Alioun/openbean`. The app no longer trusts upstream's signing key.
+  Updates stay disabled until a build includes this fork's Sparkle key.
+- **Breaking, Swift API:** `CodexAudioTranscriber.transcribe` takes `expectedProvider`. `dictationWindows` and
+  `excludedCloudLines` replace `voiceTypingLines(anyOverlap: true)`.
+
+### Fixed
+
+- On firmware 03.5x and 03.6x, a file list the recorder refuses with `FF` is an error, so the app no longer drops
+  recordings it hasn't downloaded. `bind` refuses to overwrite an existing key file.
+- OpenBean asks before it deletes the local copy of a recording that is no longer on the recorder.
+- The 16 kHz WAV reader keeps the last frames of a recording.
+- A failed diary names the provider that failed, so a disconnected MCP agent points to the agent settings.
+- The voice-typing HUD names its stop button and respects Reduce Motion.
+- The Mac logs Bluetooth events and the recorder's file list for troubleshooting.

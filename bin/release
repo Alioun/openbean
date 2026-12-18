@@ -9,8 +9,15 @@
 # 给简体中文用户。没有就照发，只是更新窗口里没有说明。
 # 上传和推送 appcast 用 bin/publish（建 Release、等下载地址能用、核对后才推送）。
 #
+# 发布目标是 Scripts/appcast.py 里的 REPO（Alioun/openbean）和 BRANCH（master）：DMG 的下载地址、Release 页、
+# App 读的订阅源（SUFeedURL）都从它算出来。第一次发布前的准备见 docs/DEVELOPMENT.md 的 Releases 一节。
+#
 # 每次发布前在 App/project.yml 里：MARKETING_VERSION 改成新版本号，CURRENT_PROJECT_VERSION（构建号）加 1。
-# Sparkle 按构建号比新旧，构建号只增不减；appcast.xml 里已有这个构建号或版本号时脚本拒绝运行。
+# Sparkle 按构建号比新旧，构建号只增不减。脚本在编译前拒绝：上游发过的版本号、不比上游和 appcast.xml 里已有的大的
+# 构建号、appcast.xml 里已有的版本号、不是发布目标的 SUFeedURL、没有或是上游的 SUPublicEDKey。
+#
+# 签名身份没有默认值，要显式给（分支版不用上游的团队和证书）：
+#   OPENBEAN_TEAM_ID=<团队 ID> OPENBEAN_RELEASE_ID="Developer ID Application: <名字> (<团队 ID>)" bin/release
 #
 # Sparkle 的 EdDSA 私钥在登录钥匙串里（generate_keys 生成；钥匙串项的服务名 https://sparkle-project.org、账户 ed25519），
 # 公钥写在 App/project.yml 的 SUPublicEDKey。换电脑发布要先把私钥迁过去：
@@ -18,8 +25,8 @@
 # sign_update 第一次读私钥时钥匙串会弹窗，点「始终允许」；不点它就一直卡在「Sparkle 签名」这一步。
 #
 # 公证凭据存在钥匙串里，第一次用前在终端执行一次（会提示输入 App 专用密码）：
-#   xcrun notarytool store-credentials openbean-notary --apple-id <你的 Apple ID> --team-id ZHPS34Z8M9
-# 换名字用 OPENBEAN_NOTARY_PROFILE，换证书用 OPENBEAN_RELEASE_ID / OPENBEAN_TEAM_ID。
+#   xcrun notarytool store-credentials openbean-notary --apple-id <你的 Apple ID> --team-id <团队 ID>
+# 换名字用 OPENBEAN_NOTARY_PROFILE。
 set -euo pipefail
 ROOT="${0:A:h}/.."
 cd "$ROOT"
@@ -32,19 +39,22 @@ for a in "$@"; do
   esac
 done
 
-TEAM="${OPENBEAN_TEAM_ID:-ZHPS34Z8M9}"
-SIGN_ID="${OPENBEAN_RELEASE_ID:-Developer ID Application: UPTHOS LLC ($TEAM)}"
+TEAM="${OPENBEAN_TEAM_ID:-}"
+SIGN_ID="${OPENBEAN_RELEASE_ID:-}"
 PROFILE="${OPENBEAN_NOTARY_PROFILE:-openbean-notary}"
-VERSION=$(sed -nE 's/^ *MARKETING_VERSION: *"?([^"]+)"?/\1/p' App/project.yml | head -1)
-BUILD=$(sed -nE 's/^ *CURRENT_PROJECT_VERSION: *"?([^"]+)"?/\1/p' App/project.yml | head -1)
-EDKEY=$(sed -nE 's/^ *SUPublicEDKey: *"?([^"]+)"?/\1/p' App/project.yml | head -1)
+[[ -n "$TEAM" && -n "$SIGN_ID" ]] || {
+  echo "要显式给出分支版的签名身份：OPENBEAN_TEAM_ID 和 OPENBEAN_RELEASE_ID（见 docs/DEVELOPMENT.md）"; exit 1; }
+[[ "$SIGN_ID" == "Developer ID Application: "*" ($TEAM)" ]] || {
+  echo "OPENBEAN_RELEASE_ID 要是团队 $TEAM 的「Developer ID Application: <名字> ($TEAM)」：$SIGN_ID"; exit 1; }
 OUT=.build/release
 APP="$OUT/OpenBean.app"
-DMG="$OUT/OpenBean-$VERSION.dmg"
 APPCAST=appcast.xml
 SPARKLE_BIN=App/build-release/SourcePackages/artifacts/sparkle/Sparkle/bin
 
-[[ "$BUILD" == <-> ]] || { echo "CURRENT_PROJECT_VERSION 要是整数：$BUILD"; exit 1; }
+# 发布前检查（只读、不联网）：版本号、构建号、订阅源、公钥、appcast.xml。不通过就在编译前停下
+cfg=$(python3 -I Scripts/appcast.py --preflight $APPCAST App/project.yml) || { echo "发布前检查没过，什么都没做"; exit 1; }
+IFS=$'\t' read -r VERSION BUILD EDKEY <<<"$cfg"
+DMG="$OUT/OpenBean-$VERSION.dmg"
 # 发布说明：先查好，免得编译、公证完才发现
 NOTES=()
 for lang in en zh-Hans; do
@@ -55,17 +65,6 @@ if (( ${#NOTES} == 0 )); then
   echo "⚠︎ 没有发布说明（docs/release-notes/$VERSION.en.md），更新窗口里不会显示说明；照常继续"
 elif [[ ! -f docs/release-notes/$VERSION.en.md ]]; then
   echo "只有中文发布说明，没有 docs/release-notes/$VERSION.en.md：Sparkle 挑不到语言时用第一条，要有英文"; exit 1
-fi
-# 构建号和版本号都不能和 appcast 里已发布的重复，构建号还要比已有的都大
-if [[ -f $APPCAST ]]; then
-  builds=$(sed -nE 's/.*<sparkle:version>([0-9]+)<\/sparkle:version>.*/\1/p' $APPCAST)
-  versions=$(sed -nE 's/.*<sparkle:shortVersionString>([^<]+)<\/sparkle:shortVersionString>.*/\1/p' $APPCAST)
-  for b in ${(f)builds}; do
-    (( BUILD > b )) || { echo "构建号 $BUILD 不比 appcast.xml 里已有的 $b 大：先把 App/project.yml 的 CURRENT_PROJECT_VERSION 加 1"; exit 1; }
-  done
-  for v in ${(f)versions}; do
-    [[ "$v" != "$VERSION" ]] || { echo "appcast.xml 里已有版本 $VERSION：先改 App/project.yml 的 MARKETING_VERSION"; exit 1; }
-  done
 fi
 
 command -v xcodegen >/dev/null || { echo "需要 XcodeGen：brew install xcodegen"; exit 1; }
@@ -91,6 +90,12 @@ xcodebuild -project App/OpenBean.xcodeproj -scheme OpenBean -configuration Relea
   build
 # 移动而不是拷贝，不在 App/build-release 里留第二份同名 App（原因见 bin/build-app）
 mv App/build-release/Build/Products/Release/OpenBean.app "$APP"
+# 编出来的 App 要读发布目标的订阅源、只信任 project.yml 里分支版的公钥
+IFS=$'\t' read -r _ _ FEED <<<"$(python3 -I Scripts/appcast.py --target)"
+for kv in "SUFeedURL=$FEED" "SUPublicEDKey=$EDKEY" "CFBundleVersion=$BUILD" "CFBundleShortVersionString=$VERSION"; do
+  got=$(/usr/libexec/PlistBuddy -c "Print :${kv%%=*}" "$APP/Contents/Info.plist" 2>/dev/null || true)
+  [[ "$got" == "${kv#*=}" ]] || { echo "编出来的 App 的 ${kv%%=*} 是 $got，应为 ${kv#*=}"; exit 1; }
+done
 
 # MCP 服务 openbean-mcp：Swift 包里的独立可执行文件，xcodebuild 不管它，单独编好放进 Contents/Helpers。
 # 编译目录放在每次都清空的 App/build-release 里（不用 .build/release：那是这个脚本的产物目录）
@@ -180,9 +185,9 @@ edsig=$("$SPARKLE_BIN/sign_update" "$DMG")
 sig=$(sed -nE 's/.*sparkle:edSignature="([^"]+)".*/\1/p' <<<"$edsig")
 len=$(sed -nE 's/.*length="([0-9]+)".*/\1/p' <<<"$edsig")
 [[ -n "$sig" && "$len" == "$(stat -f %z "$DMG")" ]] || { echo "sign_update 输出不对：$edsig"; exit 1; }
+# 下载地址由 appcast.py 按发布目标和版本号算出
 python3 -I Scripts/appcast.py "$APPCAST" "$OUT/appcast.xml" --version "$VERSION" --build "$BUILD" \
-  --url "https://github.com/imraywang/openbean/releases/download/v$VERSION/${DMG:t}" --length "$len" --signature "$sig" \
-  "${NOTES[@]}"
+  --length "$len" --signature "$sig" "${NOTES[@]}"
 "$SPARKLE_BIN/sign_update" --verify "$DMG" "$sig"
 if (( NOTARIZE )); then
   cp "$OUT/appcast.xml" "$APPCAST"

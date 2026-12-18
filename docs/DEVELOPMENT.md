@@ -41,24 +41,79 @@ survive rebuilds. It is for local development only.
 
 ## Releases
 
-Releases are built with `bin/release`: Developer ID signing with the hardened runtime (Sparkle's nested helpers
-included), a DMG, notarization and stapling, then an EdDSA signature for Sparkle and a new item in `appcast.xml`
-(`bin/release --no-notarize` skips notarization and writes the appcast only to `.build/release/`). It needs the
-Developer ID certificate, a `notarytool` keychain profile and the Sparkle private key in the login keychain; the
-script says what is missing. To ship a version:
+This fork publishes only to its own repository, `Alioun/openbean`, from its `master` branch. That release target is
+set once, as `REPO` and `BRANCH` in `Scripts/appcast.py`. The DMG download URL, the release page and the feed URL
+that the app reads (`SUFeedURL`) all derive from it. `bin/publish` stops before it reads anything remote when
+`origin` is another repository or the current branch is not `master`, also with `--dry-run`.
 
-1. In `App/project.yml` set `MARKETING_VERSION` and add 1 to `CURRENT_PROJECT_VERSION` (the build number Sparkle
-   compares; the script refuses a build or version already in `appcast.xml`).
+The fork has published no release yet, so `appcast.xml` has no items. Upstream released 0.2.0 to 0.5.0, builds 1
+to 6, from `imraywang/openbean` under its own Sparkle key. Their notes stay in `docs/release-notes/` as history.
+Neither script will release those versions or build numbers again.
+
+Releases are built with `bin/release`: Developer ID signing with the hardened runtime, including Sparkle's nested
+helpers, a DMG, notarization and stapling, then an EdDSA signature for Sparkle and a new item in `appcast.xml`.
+`bin/release --no-notarize` skips notarization and writes the appcast only to `.build/release/`. Before it builds
+anything, `bin/release` checks offline that the signing identity is given, that `SUFeedURL` is the fork's feed,
+that `SUPublicEDKey` is set and is not upstream's, and that the version and build are new. After the build it
+checks that the app's `Info.plist` carries that feed, that key, that version and that build.
+
+### Before the first release
+
+Local builds need none of this. A build without `SUPublicEDKey` runs normally and has no updater: Settings disables
+*Check now* and the automatic-check toggle. Until the fork has its own key, the app trusts no update package.
+
+1. **Developer ID.** Install a *Developer ID Application* certificate in the login keychain and give it to the
+   scripts. Nothing defaults to upstream's team:
+
+   ```bash
+   export OPENBEAN_TEAM_ID="<team ID>"
+   export OPENBEAN_RELEASE_ID="Developer ID Application: <name> (<team ID>)"
+   ```
+
+2. **Notarization.** Store the credentials once. The command asks for an app-specific password:
+
+   ```bash
+   xcrun notarytool store-credentials openbean-notary --apple-id "<Apple ID>" --team-id "$OPENBEAN_TEAM_ID"
+   ```
+
+   `OPENBEAN_NOTARY_PROFILE` picks another profile name.
+3. **Sparkle key.** Build once with `bin/build-app` to fetch Sparkle's tools, then create the fork's key pair. The
+   private key goes into the login keychain, and the tool prints the public key:
+
+   ```bash
+   App/build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_keys
+   ```
+
+   Add the public key to `App/project.yml` under the OpenBean target's `info.properties` as
+   `SUPublicEDKey: <public key>`. Keep an encrypted backup of the private key outside the repository.
+4. **Version.** Pick a version upstream never released, such as 0.6.0, and a build number of 7 or higher.
+
+Copies built before the fork had its key, and copies of upstream's app, don't trust the fork's key. Their users
+install the first fork release by hand from the GitHub release. Sparkle updates them after that.
+
+`SUEnableAutomaticChecks` stays `false`, so the app checks only when the user asks. Turn it on in
+`App/project.yml` once the fork publishes releases regularly.
+
+### Ship a version
+
+1. In `App/project.yml` set `MARKETING_VERSION` and add 1 to `CURRENT_PROJECT_VERSION`. Sparkle compares the build
+   number, and the scripts refuse a build or version already in `appcast.xml` or released upstream.
 2. Write the release notes in Markdown: `docs/release-notes/<version>.en.md`, plus `<version>.zh-Hans.md` for
    Simplified Chinese if you like. They are embedded in `appcast.xml` (`<description sparkle:format="markdown"
    xml:lang="…">`, Sparkle 2.9+) and shown in the update window in the user's language, English otherwise. Without
    them the update window shows no notes.
-3. Run `bin/release`. It updates `appcast.xml` at the repo root.
-4. Run `bin/publish --dry-run` to see the checks and the steps, then `bin/publish`. It creates the GitHub release
-   `v<version>` at the current commit (already pushed to `master`) with the DMG and its `.sha256`, waits until the
-   public download URL answers, downloads the DMG and checks its SHA-256, size, notarization ticket and Sparkle
-   signature, and only then commits `appcast.xml` and pushes `master` to `origin` and `private`. It stops at the
-   first failure. Installed copies read the feed from `master`, so the feed must never go out before the DMG.
+3. Run `(cd App && xcodegen generate)`. Commit the project changes, generated plist and release notes,
+   then push them to the fork's `master`. Run `bin/release` on that commit. It updates `appcast.xml` at the repo root.
+4. Run `bin/publish --dry-run` to see the checks and the steps, then `bin/publish`. It checks the release target,
+   the project's feed and key, and the app inside the DMG. It then creates the GitHub release `v<version>` in
+   `Alioun/openbean` at the current commit, which must already be on `origin/master`, with the DMG and its
+   `.sha256`. It waits until the public download URL answers, downloads the DMG and checks its SHA-256, size,
+   notarization ticket and Sparkle signature. Only then does it commit `appcast.xml` and push `master` to `origin`.
+   It stops at the first failure. Installed copies read the feed from `master`, so the feed must never go out
+   before the DMG. The commit uses `OPENBEAN_COMMIT_EMAIL`, or else the GitHub noreply address of the `gh` account.
+
+`Scripts/test-release.zsh` runs the offline tests: the generated links and feed, and the checks that make both
+scripts refuse a wrong target or an incomplete configuration. It needs no network, keychain or build.
 
 ## Command-line tool (macOS 14+)
 

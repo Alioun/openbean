@@ -76,11 +76,14 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: dev.openbean.app
             CFBundleURLSchemes: [openbean]
-        # 自动更新（Sparkle）：这个分支版读自己仓库的 appcast.xml，不读上游的：上游的更新包会把分支版换回上游版
+        # 自动更新（Sparkle）：这个分支版读自己仓库的 appcast.xml，不读上游的：上游的更新包会把分支版换回上游版。
+        # 地址要和 Scripts/appcast.py 的发布目标一致，bin/release 会核对
         SUFeedURL: https://raw.githubusercontent.com/Alioun/openbean/master/appcast.xml
-        # EdDSA 公钥；私钥在发布者登录钥匙串里（generate_keys 生成），见 bin/release 开头
-        SUPublicEDKey: BjLS2mK2S8UTBjerLJvUbUGQdToKi3/ffYsX/LQp0Kc=
-        # 分支版不自动检查更新（没有发布者私钥，也没有自己的发布）；用户手动检查时才读上面的订阅源
+        # EdDSA 公钥 SUPublicEDKey 先不写：分支版没有上游的私钥，也不信任上游签的更新包。没有公钥时 App 不启动更新器
+        # （App/OpenBean/Updater.swift），bin/release 也拒绝发布。第一次发布前生成分支版自己的密钥，把公钥写在这里：
+        #   SUPublicEDKey: <generate_keys -p 打印的公钥>
+        # 步骤见 docs/DEVELOPMENT.md 的 Releases 一节
+        # 分支版不自动检查更新；用户手动检查时才读上面的订阅源
         SUEnableAutomaticChecks: false
         SUScheduledCheckInterval: 86400
 
