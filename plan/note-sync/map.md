@@ -29,6 +29,8 @@ A build-ready spec for syncing OpenBean's recordings, diary and to-dos into note
 
 <!-- one line per closed ticket: [title](issues/NN-slug.md): gist -->
 
+- [How can OpenBean write Obsidian notes it can read back safely?](issues/01-obsidian-round-trip.md): properties, block ids and comments are the anchors, and to-do ids need the Tasks or Dataview syntax. Whether Obsidian keeps them through edits is undocumented and goes to the prototype. Detection uses a bookmarked folder, file coordination and a scan.
+
 ## Not yet specified
 
 - **Rollup content and cost.** What a week, month and year note holds, how open to-dos carry forward, and how many LLM requests each costs. Waits on the stable to-do model.
