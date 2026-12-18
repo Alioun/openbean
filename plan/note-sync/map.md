@@ -31,6 +31,7 @@ A build-ready spec for syncing OpenBean's recordings, diary and to-dos into note
 
 - [How can OpenBean write Obsidian notes it can read back safely?](issues/01-obsidian-round-trip.md): properties, block ids and comments are the anchors, and to-do ids need the Tasks or Dataview syntax. Whether Obsidian keeps them through edits is undocumented and goes to the prototype. Detection uses a bookmarked folder, file coordination and a scan.
 - [What do Reminders, Todoist, Notion and Apple Notes offer for two-way sync?](issues/02-destination-apis.md): Reminders reads back natively and comes first after the Obsidian core, then Todoist, then Notion through pasted tokens kept in the Keychain. Apple Notes can't flow back, which [What does Apple Notes get when nothing can flow back from it?](issues/09-apple-notes.md) decides.
+- [Where do titles, to-dos, people and notes live in OpenBean today?](issues/03-codebase-today.md): only recordings, conversations and days have ids. To-dos, people and projects are plain strings, ticks are keyed by to-do text, and nothing reads a note back. A tick in Obsidian makes today's writer save a second file. The iPhone writes no Markdown, and note transcripts still contain logged dictation.
 
 ## Not yet specified
 
