@@ -1,0 +1,41 @@
+# Wayfinder map: Note sync
+
+Labels: wayfinder:map
+
+## Destination
+
+A build-ready spec for syncing OpenBean's recordings, diary and to-dos into note and task apps in layers, with ticks and edits flowing back. Agents build it slice by slice through poteto-mode, starting with the Obsidian core.
+
+## Notes
+
+- Domain: the Mac app's note writer (`App/Shared/Notes.swift`, `Sources/OpenBeanVoice/NoteTemplate.swift`, `NoteRules.swift`), the daily diary (`App/Shared/Diary.swift`, `Sources/OpenBeanVoice/DiaryNote.swift`, `DiaryWriter.swift`), conversation summaries with "My to-dos" and "Other people's to-dos" (`ConversationSummarizer.swift`), and `docs/GUIDE.md`, sections "Summaries and notes" and "Conversations and the daily diary".
+- Keep what exists: recordings in German and English, Astra's speaker labels and tone cues in notes, the wearer marks that split my to-dos from other people's, and the rule that logged Heart mode dictation never reaches summaries or the diary.
+- Skills: grilling tickets call `grilling`, research tickets call `research` or pstack's `how` for this codebase, and the prototype ticket calls `prototype`.
+- Safety while planning: no personal recordings, no vault contents, no posts outside this repository and no real sync until the approach is chosen. Prototypes use the app's demo data.
+- Charting settled these on 2026-12-18:
+  - **Layers.** All four kinds. Depth: day diary, conversation notes, transcript. Privacy: personal and work. Time: week, month and year rollups, each switchable. People and projects: one note each, linked from every conversation that mentions them, with their open to-dos.
+  - **Destinations.** Obsidian, a plain Markdown folder, Apple Reminders, Todoist, Notion and Apple Notes.
+  - **Flow back.** Ticked and reopened to-dos, titles, name corrections into the word list, rewritten summary text, and privacy tags all flow back into OpenBean.
+  - **Conflicts.** The vault wins. OpenBean updates only the parts the user never touched, so it writes no second file.
+  - **Privacy label.** The conversation summarizer labels each conversation personal or work, and the user can change it. An unsure label counts as personal.
+  - **Private content.** Routing of private dictation and conversations marked private is deeply customizable.
+  - **Duplicate to-dos.** Each to-do has a stable id. A later mention that matches an open to-do links to it instead of adding a line.
+  - **Customizing.** Presets and common switches in Settings, plus a rules file for everything else.
+  - **Devices.** The Mac and the iPhone both write and read back.
+  - **First slice.** The Obsidian core: depth and privacy layers in Obsidian and plain Markdown, stable to-dos, and ticks flowing back.
+  - **Upstream.** Built in the fork. The Markdown layers and to-do ids stay generic and localized in English and Chinese so they can go upstream to imraywang/openbean later. Third-party destinations may stay fork-only.
+
+## Decisions so far
+
+<!-- one line per closed ticket: [title](issues/NN-slug.md): gist -->
+
+## Not yet specified
+
+- **Rollup content and cost.** What a week, month and year note holds, how open to-dos carry forward, and how many LLM requests each costs. Waits on the stable to-do model.
+- **People and project notes.** How spellings merge, where a project comes from, and what the user edits there. Waits on the vault layout.
+- **Flow back beyond ticks.** How a name correction reaches the word list, and whether a rewritten summary changes the diary and rollups built from it. Waits on the section markers.
+- **Settings and the rules file.** The presets, the schema of the rules file, and how it expresses private routing. Waits on the privacy model.
+- **Order after the Obsidian core.** Which of Reminders, Todoist, Notion and Apple Notes comes next, and how each one's credentials are stored. Waits on the destination research.
+- **Existing notes.** How notes written before the change, and the second files written beside edited notes, move to the new layout.
+
+## Out of scope

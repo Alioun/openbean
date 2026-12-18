@@ -1,0 +1,12 @@
+# What does the vault look like with every layer in place?
+
+Status: open
+Type: HITL, prototype
+Labels: wayfinder:prototype
+Part of: [Note sync](../map.md)
+Blocked by: [How does a note mark what OpenBean owns and what the user edited?](04-section-markers.md), [What makes a to-do the same to-do across conversations, days and apps?](05-stable-todos.md), [Which privacy layers exist, and how does the user route each one?](06-privacy-model.md)
+Sources: charting of the note sync map, 2026-12-18
+
+## Question
+
+Generate a throwaway vault from the app's demo data with the depth, privacy, time, people and project layers, and open it in Obsidian. Decide the folder tree, file names, links between layers, and what each note holds, before the spec fixes them.

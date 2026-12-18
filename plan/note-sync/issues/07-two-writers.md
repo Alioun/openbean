@@ -1,0 +1,12 @@
+# How do the Mac and the iPhone share one vault without overwriting each other?
+
+Status: open
+Type: HITL, grilling
+Labels: wayfinder:grilling
+Part of: [Note sync](../map.md)
+Blocked by: [How can OpenBean write Obsidian notes it can read back safely?](01-obsidian-round-trip.md), [Where do titles, to-dos, people and notes live in OpenBean today?](03-codebase-today.md)
+Sources: charting of the note sync map, 2026-12-18
+
+## Question
+
+Both devices write and read back. Decide how the iPhone reaches the vault, which device writes which notes, how a write on one device reaches the other's library, and what happens when both change the same note or to-do before they sync.
