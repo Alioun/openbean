@@ -1,6 +1,7 @@
 # How do the Mac and the iPhone share one vault without overwriting each other?
 
-Status: open
+Status: claimed
+Assignee: agent (this session)
 Type: HITL, grilling
 Labels: wayfinder:grilling
 Part of: [Note sync](../map.md)
