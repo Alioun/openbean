@@ -74,6 +74,14 @@ final class LibraryStore {
 
     private(set) var recordings: [Recording] = []
     private(set) var sync: SyncState = .idle
+    /// 每条录音的传输进度（蓝牙、Wi‑Fi 共用）：列表行和详情页从这里读，整体进度还是 `sync`
+    private(set) var transfers = TransferBoard()
+    /// 用户亲手要下载的录音（点了下载或同步）。自动同步关着时，没下完的也由 AutoSync 按同样的退避接着下，只下这几条
+    private(set) var requested: Set<UInt32> = []
+    /// 用户要过、还没下完的
+    var unfinishedRequest: [UInt32] { pendingDownloads(ids: Array(requested)).map(\.id) }
+    /// 停在半路的这一条会不会自己接着下（自动同步开着，或用户要过它）
+    func resumesOnItsOwn(_ id: UInt32) -> Bool { settings.mode.autoSync || requested.contains(id) }
     /// 蓝牙同步估计还要多少秒（只在下载中有值）
     private(set) var syncSecondsLeft: Double?
     /// 记住的蓝牙下载速度（字节/秒）：只用 1 MB 以上的下载来学（SyncEstimate.shouldLearn），估算同步时长用。
@@ -146,11 +154,12 @@ final class LibraryStore {
                                deletesFromRecorder: m.deletesFromRecorderAfterSync, audioRetention: m.audioRetention)
     }
     private let work = DispatchQueue(label: "openbean.library", qos: .userInitiated)
-    private var resumeAfterDictation = false
     /// syncAll 正在跑（防止手动和自动同步叠在一起）
     private(set) var syncRunning = false
     /// 每次成功读到设备上的文件列表后调用（自动同步用）
     @ObservationIgnored var onListRefreshed: () -> Void = {}
+    /// 一轮蓝牙同步跑完或停下以后调用（自动同步据此接着下没下完的，包括旧的一轮还没退出时错过的重连）
+    @ObservationIgnored var onSyncStopped: () -> Void = {}
     /// 下完一条要不要先不转写（iOS：App 在后台时交给后台处理任务）。Mac 不设，总是马上转写
     @ObservationIgnored var deferTranscription: () -> Bool = { false }
 
@@ -274,6 +283,13 @@ final class LibraryStore {
         self.sync = sync
         syncSecondsLeft = secondsLeft
         self.transcribing = transcribing
+        // 演示的下载中那条在列表和详情里也有进度
+        transfers = TransferBoard()
+        if case let .downloading(id, _, _, f, _) = sync {
+            transfers.beginBatch(pendingDownloads().map(\.id))
+            let left = recordings.first(where: { $0.id == id }).map { downloadSeconds($0) * (1 - f) }
+            transfers.receive(id, fraction: f, secondsLeft: left, route: .bluetooth)
+        }
     }
     #endif
 
@@ -457,6 +473,7 @@ final class LibraryStore {
         // 设备上和本机都没有的条目（例如启动听写后很快取消）去掉
         recordings.removeAll { !$0.onDevice && !$0.downloaded }
         recordings.sort { $0.start > $1.start }
+        transfers.keep(only: Set(recordings.filter { $0.onDevice && !$0.downloaded }.map(\.id)))
         save()
     }
 
@@ -465,23 +482,29 @@ final class LibraryStore {
     ///
     /// 每一条边收边写进 `<id>/download.part`，收完校验（文件头 id、连续、结束包、片数）再原子换成 audio.ogg；
     /// 没下完的临时文件留着，下次接着用（收过的不再写）。下载期间不让 Mac 空闲睡眠。
-    func syncAll(ids: [UInt32]? = nil) async {
+    /// `byUser`：用户亲手点的（自动同步、听写后接着下的不算）。这些录音没下完时，自动同步关着也会接着下（`requested`）
+    func syncAll(ids: [UInt32]? = nil, byUser: Bool = true) async {
         guard case .idle = device.activity, !syncRunning, !wifiRunning else { return }
         syncRunning = true
         lastFailure = nil
         defer {
             syncRunning = false; syncSecondsLeft = nil; currentSecondsLeft = nil
+            // 停在半路的那一条留着进度（暂停时已经按让给语音输入记下了）
+            transfers.endBatch()
             #if os(macOS)
             startNextAstra()
             #endif
             // 连接空出来了：转写已经完成的心力模式录音可以从设备删了
             Task { await self.afterSyncHousekeeping() }
+            onSyncStopped()
         }
         await refreshDeviceList()
         let pending = pendingDownloads(ids: ids)
         guard !pending.isEmpty else { sync = .idle; return }
+        if byUser { requested.formUnion(pending.map(\.id)) }
         guard device.beginSync(), let s = device.session else { return }
         defer { device.endSync() }
+        transfers.beginBatch(pending.map(\.id))
         // 心力模式：四步条从这里开始（让给语音输入后接着下时并进同一次）；改用 Wi‑Fi 时由 Wi‑Fi 那边接着报
         let tracked = settings.mode.heartMode
         if tracked { progress.begin(pending.map(\.id), options: runOptions) }
@@ -499,12 +522,15 @@ final class LibraryStore {
         for (n, r) in pending.enumerated() {
             if device.syncShouldYield { pauseForDictation(); return }
             if wifiSwitchRequested { sync = .idle; return }
-            sync = .downloading(id: r.id, done: n, total: pending.count, fraction: 0, kbps: 0)
+            // 接着下的那条先显示上次停在哪儿，第一个进度回调（含临时文件里已有的片）再更新
+            let resumedAt = transfers.transfer(r.id)?.fraction ?? 0
+            sync = .downloading(id: r.id, done: n, total: pending.count, fraction: resumedAt, kbps: 0)
             // 排在后面的录音要多久；加上这一条没下完的部分就是剩余时间
             let known = bluetoothRate
             let rest = pending[(n + 1)...].reduce(0.0) { $0 + estimate(durationMs: $1.durationMs, rate: known) }
-            currentSecondsLeft = estimate(durationMs: r.durationMs, rate: known)
+            currentSecondsLeft = estimate(durationMs: r.durationMs, rate: known) * (1 - resumedAt)
             syncSecondsLeft = rest + currentSecondsLeft!
+            transfers.receive(r.id, fraction: resumedAt, secondsLeft: currentSecondsLeft, route: .bluetooth)
             let file = RecordingFile(id: r.id, endTime: nil, durationMs: r.durationMs)
             do {
                 var attempt = 0
@@ -531,13 +557,14 @@ final class LibraryStore {
                 }) { [weak self] p in
                     await MainActor.run {
                         guard let self else { return }
-                        self.sync = .downloading(id: r.id, done: n, total: pending.count,
-                                                 fraction: p.expected > 0 ? min(1, Double(p.received) / Double(p.expected)) : 0,
+                        let fraction = p.expected > 0 ? min(1, Double(p.received) / Double(p.expected)) : 0
+                        self.sync = .downloading(id: r.id, done: n, total: pending.count, fraction: fraction,
                                                  kbps: Double(p.thisAttempt) / 1024 / max(p.elapsed, 0.1))
                         // 这一条下了 5 秒以上才信它自己的速度，之前用记住的速度
                         let rate = p.elapsed >= 5 && p.thisAttempt > 0 ? Double(p.thisAttempt) / p.elapsed : known
                         self.currentSecondsLeft = SyncEstimate.seconds(bytes: Double(max(p.expected - p.received, 0)), bytesPerSecond: rate)
                         self.syncSecondsLeft = rest + self.currentSecondsLeft!
+                        self.transfers.receive(r.id, fraction: fraction, secondsLeft: self.currentSecondsLeft, route: .bluetooth)
                     }
                 }
                 Log.write("下载 \(r.id)：\(result.summary)")
@@ -664,6 +691,8 @@ final class LibraryStore {
             markCache[id] = marks.marks
             if !marks.marks.isEmpty { Log.write("\(id) 有 \(marks.marks.count) 个重点标记：\(marks.marks.map { String(format: "%.2f", $0) }.joined(separator: "、")) 秒") }
             spool.remove()
+            transfers.finish(id)
+            requested.remove(id)
             let source = settings.mode.sourceForSync
             #if os(macOS)
             let firstDownload = recordings.first(where: { $0.id == id })?.syncedAt == nil
@@ -694,15 +723,15 @@ final class LibraryStore {
             }
             return true
         case let .rejected(why):
-            #if os(iOS)
-            // 设备忙（err=4）、头不对、片号对不上、被打断：不是数据坏了，已收的连续前缀留着下次续传
+            // 设备忙（err=4）、头不对、片号对不上、被打断：不是数据坏了，已收的连续前缀留着下次续传。
+            // Mac 也一样：合盖睡醒、断开重连后录音豆常回 err=4，以前在这里把长录音收过的片全删了，只能从头下
             if TransferRecovery.keepsPartial(stop: result.stop, verdict: result.check.verdict) {
                 Log.write("下载 \(id) 这次没成：\(why)（\(result.stop.label)）；不是数据坏了，临时文件留着（\(spool.count) 片），稍后续传")
                 return false
             }
-            #endif
             Log.write("下载 \(id) 的数据不能用：\(why)；临时文件删掉")
             spool.remove()
+            transfers.finish(id)
             return false
         case let .incomplete(why):
             Log.write("下载不完整 \(id)：\(why)；已收 \(result.receivedBytes / 1024) KB，临时文件留在 \(spool.url.lastPathComponent)")
@@ -758,9 +787,9 @@ final class LibraryStore {
     private var wifiSwitchRequested = false
 
     /// 蓝牙预计要很久时可以改用 Wi‑Fi：正在下的停下（收过的留在临时文件里），剩下的经 Wi‑Fi 下
-    func switchToWifi() async {
-        let ids = pendingDownloads().map(\.id)
-        guard !ids.isEmpty else { return }
+    func switchToWifi(ids: [UInt32]) async {
+        guard !pendingDownloads(ids: ids).isEmpty, !wifiRunning, !wifiSwitchRequested else { return }
+        if syncRunning, transfers.remaining.isDisjoint(with: ids) { return }
         #if os(macOS)
         defer { startNextAstra() }
         #endif
@@ -794,34 +823,36 @@ final class LibraryStore {
         await syncViaWifi(ids: ids)
     }
 
+    /// 弹窗打开后蓝牙还会继续下。确认时沿用打开弹窗时的文件范围。
+    var wifiTargets: [UInt32] {
+        syncRunning ? Array(transfers.remaining) : pendingDownloads().map(\.id)
+    }
+
     /// 经 Wi‑Fi 下完还没下载的录音大约要多久（秒）；没有要下的返回 nil
     var pendingWifiSeconds: Double? {
-        let p = pendingDownloads()
+        let p = pendingDownloads(ids: syncRunning ? wifiTargets : nil)
         return p.isEmpty ? nil : WifiAdvice.estimate(durationsMs: p.map { Double($0.durationMs) }, bluetoothBytesPerSecond: bluetoothRate).wifi
     }
 
     /// 录音豆上还没下载的录音（短的先下）
     func pendingDownloads(ids: [UInt32]? = nil) -> [Recording] {
         recordings.filter { r in
-            r.onDevice && !r.downloaded && r.durationMs > 0 && (ids?.contains(r.id) ?? !r.isDictation)
+            r.onDevice && !r.downloaded && r.durationMs > 0 && (ids?.contains(r.id) ?? (!r.isDictation || requested.contains(r.id)))
         }.sorted { $0.durationMs < $1.durationMs }
     }
 
     private func pauseForDictation() {
         sync = .paused
+        transfers.pauseForVoiceTyping()
         progress.downloadPaused()
-        resumeAfterDictation = true
         Log.write("同步让给听写")
     }
 
-    /// 听写结束后调用
+    /// 听写结束后交给 AutoSync。删除操作占用连接时仍会重试，自动同步关着时只接着下用户要过的录音。
     func resumeIfNeeded() {
-        guard resumeAfterDictation else { return }
-        resumeAfterDictation = false
-        Task {
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            await syncAll()
-        }
+        if sync == .paused { sync = .idle }
+        transfers.voiceTypingEnded()
+        onListRefreshed()
     }
 
 
@@ -1084,13 +1115,17 @@ final class LibraryStore {
         guard !wifiRunning, !syncRunning else { return }
         let targets = recordings.filter { ids.contains($0.id) && $0.onDevice && !$0.downloaded }
         guard !targets.isEmpty, device.beginSync(), let s = device.session else { return }
+        // Wi‑Fi 没下完的由蓝牙接着下；自动同步关着时也只接着下这几条
+        let targetIDs = targets.map(\.id)
+        requested.formUnion(targetIDs)
+        transfers.beginBatch(targetIDs)
         // Mac 在这里查 Wi‑Fi 接口名（和拆分前一样，在请求开热点之前）
         let joiner = WifiPlatform.makeJoiner()
         wifiRunning = true
         wifiCancel = false
         defer { device.endSync() }
         let tracked = settings.mode.heartMode
-        if tracked { progress.begin(targets.map(\.id), options: runOptions) }
+        if tracked { progress.begin(targetIDs, options: runOptions) }
         defer { if tracked { progress.downloadEnded() } }
         let release = WifiPlatform.hold { [weak self] in self?.wifiCancel = true }
         Log.write("Wi‑Fi 同步 \(targets.count) 条")
@@ -1143,12 +1178,19 @@ final class LibraryStore {
         }, shouldCancel: { [weak self] in
             await MainActor.run { self?.wifiCancel ?? true }
         }, step: { [weak self] st in
-            await MainActor.run { self?.sync = .wifi(WifiPlatform.text(st, heart: heart)) }
+            await MainActor.run {
+                guard let self else { return }
+                self.sync = .wifi(WifiPlatform.text(st, heart: heart))
+                if case let .downloading(i, _, pct) = st, targetIDs.indices.contains(i) {
+                    self.transfers.receive(targetIDs[i], fraction: Double(pct) / 100, secondsLeft: nil, route: .wifi)
+                }
+            }
         }, fileDone: { [weak self] id, result, spool in
             _ = await self?.finishDownload(result, spool: spool, id: id, via: "Wi‑Fi")
         })
         release()
         wifiRunning = false
+        transfers.endBatch()
         #if os(macOS)
         startNextAstra()
         #endif
@@ -1170,16 +1212,12 @@ final class LibraryStore {
                 if !syncRunning, report.failure == nil { sync = .wifi(WifiPlatform.text(.waitingForBluetooth, heart: heart)) }
                 await logBluetoothReturn(since: leftAt)
                 if case .wifi = sync, !syncRunning { sync = shown }
-                // 蓝牙可能在 Wi‑Fi 还没收完尾时就连回来了（那时自动同步看到「正在同步」没跑）：剩下的现在交给它
-                let left = pendingDownloads(ids: targets.map(\.id))
-                if !left.isEmpty, device.isReady {
-                    Log.write("Wi‑Fi 同步：还有 \(left.count) 条没下完，交给蓝牙自动同步（从临时文件接着下）")
-                    onListRefreshed()
-                }
             } else {
                 Task { await self.logBluetoothReturn(since: leftAt) }
             }
         }
+        // 开热点失败时蓝牙可能一直连着，等不到重连事件。也接着下切换前没下完的录音。
+        if device.isReady { onListRefreshed() }
     }
 
     /// 等蓝牙连回来（最多 60 秒）并写日志

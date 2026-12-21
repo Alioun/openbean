@@ -33,6 +33,9 @@ The fork has no binary release yet. Build it from source as the [README](README.
 - **Agent over MCP (advanced)** as a summary and diary choice. An agent serves OpenBean's LLM requests through
   `next_llm_request` and `answer_llm_request`, and the `write_heart_diary` prompt describes the procedure.
 - `day_overview` says when a day was too short for a diary.
+- **Progress for each recording.** On the Mac, the library shows which recordings are waiting to download.
+  The row and detail show the percentage downloaded over Bluetooth or Wi‑Fi and the estimated time left over Bluetooth.
+  After an interruption, you can see how much is saved and resume a long download over either connection.
 
 ### Changed
 
@@ -60,3 +63,10 @@ The fork has no binary release yet. Build it from source as the [README](README.
 - The Mac logs Bluetooth events and the recorder's file list for troubleshooting.
 - OpenBean reconnects when a command finds the Bluetooth link gone although macOS never reported a disconnect. Before,
   every file list failed until the app restarted, and recordings went missing from the app.
+- After the Mac sleeps or the Bluetooth link drops, a download continues from the frames it already saved. When the
+  recorder first answers busy, the Mac keeps `download.part` instead of deleting it and starting the recording over.
+- A download you start yourself continues after an interruption even with automatic sync off, and only for the
+  recordings you asked for. Voice typing resumes such a download with the same scope.
+- If the recorder stops sending audio without an end packet, OpenBean checks the frame count in the file header.
+  If a resumed download's size is ambiguous, OpenBean keeps the partial file and retries. A stale duration in the
+  recorder's file list could previously cause OpenBean to save an incomplete recording.

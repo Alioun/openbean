@@ -51,6 +51,7 @@ final class MobileModel {
             autoSync.handle(e)
         }
         library.onListRefreshed = { [weak self] in self?.listRefreshed() }
+        library.onSyncStopped = { [weak self] in self?.autoSync.syncStopped() }
         device.onConnected = { [weak self] in Task { await self?.library.refreshDeviceList() } }
         device.link.verbose = Flavor.defaults.bool(forKey: LogView.verboseKey)
         if Flavor.defaults.bool(forKey: Self.connectKey) { device.start() }

@@ -40,6 +40,7 @@ final class AppModel {
             self?.autoSync.handle(e)
         }
         library.onListRefreshed = { [weak self] in self?.autoSync.listRefreshed() }
+        library.onSyncStopped = { [weak self] in self?.autoSync.syncStopped() }
         device.onConnected = { [weak self] in Task { await self?.library.refreshDeviceList() } }
         dictation.onStarted = { [weak self] id in self?.library.markDictation(id) }
         // 先删这次语音输入的设备文件（占着连接），再让暂停的同步继续

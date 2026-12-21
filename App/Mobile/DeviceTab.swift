@@ -9,7 +9,7 @@ struct DeviceTab: View {
     let model: MobileModel
     @State private var confirmForget = false
     /// 「用 Wi‑Fi 同步」的确认（true = 正在蓝牙同步，点了是把剩下的切过去）
-    @State private var confirmWifi: Bool?
+    @State private var confirmWifi: (switching: Bool, ids: [UInt32])?
 
     private var device: DeviceController { model.device }
     private var library: LibraryStore { model.library }
@@ -65,7 +65,7 @@ struct DeviceTab: View {
                     syncRow
                     Button("Sync") { Task { await library.syncAll() } }
                         .disabled(!device.isReady || library.syncRunning || library.wifiRunning || library.pendingDownloads().isEmpty)
-                    Button("Sync over Wi‑Fi") { confirmWifi = false }
+                    Button("Sync over Wi‑Fi") { confirmWifi = (false, library.wifiTargets) }
                         .disabled(!device.isReady || library.syncRunning || library.wifiRunning || library.pendingDownloads().isEmpty)
                     Button("Refresh list") { Task { await library.refreshDeviceList() } }
                         .disabled(!device.isReady || device.activity != .idle)
@@ -109,9 +109,9 @@ struct DeviceTab: View {
             .navigationTitle(DeviceWord.title(heart: heart))
             .refreshable { await device.refreshInfo() }
             .alert("Sync over Wi‑Fi?", isPresented: Binding(get: { confirmWifi != nil }, set: { if !$0 { confirmWifi = nil } }),
-                   presenting: confirmWifi) { switching in
-                Button(switching ? "Switch to Wi‑Fi" : "Sync over Wi‑Fi") {
-                    Task { if switching { await library.switchToWifi() } else { await library.syncViaWifi(ids: library.pendingDownloads().map(\.id)) } }
+                   presenting: confirmWifi) { request in
+                Button(request.switching ? "Switch to Wi‑Fi" : "Sync over Wi‑Fi") {
+                    Task { if request.switching { await library.switchToWifi(ids: request.ids) } else { await library.syncViaWifi(ids: request.ids) } }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
@@ -159,7 +159,7 @@ struct DeviceTab: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("About \(Self.minutes(library.syncSecondsLeft ?? 0)) left over Bluetooth. Over Wi‑Fi the rest takes about \(Self.minutes(wifi)).")
                     .font(.callout)
-                Button { confirmWifi = true } label: { Label("Switch to Wi‑Fi", systemImage: "wifi") }
+                Button { confirmWifi = (true, library.wifiTargets) } label: { Label("Switch to Wi‑Fi", systemImage: "wifi") }
                     .buttonStyle(.bordered)
             }
             .padding(.vertical, 2)

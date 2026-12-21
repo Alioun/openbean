@@ -152,6 +152,46 @@
         }
       }
     },
+    "%@ saved": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已存 %@"
+          }
+        }
+      }
+    },
+    "%@ saved · Continues after voice typing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已存 %@ · 语音输入结束后接着下"
+          }
+        }
+      }
+    },
+    "%@ saved · Continues automatically": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已存 %@ · 稍后自动接着下"
+          }
+        }
+      }
+    },
+    "%@ saved · Continues when the recorder reconnects": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已存 %@ · 录音豆连回来后接着下"
+          }
+        }
+      }
+    },
     "%@ sends transcript text to its model using your account. Summaries and the diary never send audio.": {
       "localizations": {
         "zh-Hans": {
@@ -168,6 +208,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 不可用"
+          }
+        }
+      }
+    },
+    "%@ · %@ left": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · 约剩 %2$@"
           }
         }
       }
@@ -2002,6 +2052,16 @@
         }
       }
     },
+    "Download interrupted": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载中断了"
+          }
+        }
+      }
+    },
     "Download over Bluetooth": {
       "localizations": {
         "zh-Hans": {
@@ -2052,12 +2112,62 @@
         }
       }
     },
+    "Download paused": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载已暂停"
+          }
+        }
+      }
+    },
+    "Download progress": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载进度"
+          }
+        }
+      }
+    },
     "Download speech models": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "下载语音模型"
+          }
+        }
+      }
+    },
+    "Download unconfirmed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载尚未确认"
+          }
+        }
+      }
+    },
+    "Download unconfirmed · Continues automatically": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载尚未确认 · 稍后自动接着下"
+          }
+        }
+      }
+    },
+    "Download unconfirmed · Continues when the recorder reconnects": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载尚未确认 · 录音豆连回来后接着下"
           }
         }
       }
@@ -2092,6 +2202,26 @@
         }
       }
     },
+    "Downloading over Bluetooth": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在经蓝牙下载"
+          }
+        }
+      }
+    },
+    "Downloading over Wi‑Fi": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在经 Wi‑Fi 下载"
+          }
+        }
+      }
+    },
     "Downloading speech models… %lld%%": {
       "localizations": {
         "zh-Hans": {
@@ -2108,6 +2238,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在下载声纹模型……"
+          }
+        }
+      }
+    },
+    "Downloading · %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载 · %@"
           }
         }
       }
@@ -2528,6 +2668,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "转写里带 %@ 的句子听起来是你说的。"
+          }
+        }
+      }
+    },
+    "Interrupted · %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已中断 · %@"
           }
         }
       }
@@ -3542,6 +3692,16 @@
         }
       }
     },
+    "Paused · %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暂停 · %@"
+          }
+        }
+      }
+    },
     "Pauses and layout": {
       "localizations": {
         "zh-Hans": {
@@ -4048,6 +4208,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "用新版本替换"
+          }
+        }
+      }
+    },
+    "Resume download": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接着下载"
           }
         }
       }
@@ -5902,6 +6072,16 @@
         }
       }
     },
+    "Waiting for confirmation": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待确认"
+          }
+        }
+      }
+    },
     "Waiting for other summaries to finish…": {
       "localizations": {
         "zh-Hans": {
@@ -5912,12 +6092,32 @@
         }
       }
     },
+    "Waiting to download": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待下载"
+          }
+        }
+      }
+    },
     "Waiting until the recorder is free": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "等录音豆空出来"
+          }
+        }
+      }
+    },
+    "Waiting · %@ saved": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待下载 · 已存 %@"
           }
         }
       }
