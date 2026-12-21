@@ -58,3 +58,5 @@ The fork has no binary release yet. Build it from source as the [README](README.
 - A failed diary names the provider that failed, so a disconnected MCP agent points to the agent settings.
 - The voice-typing HUD names its stop button and respects Reduce Motion.
 - The Mac logs Bluetooth events and the recorder's file list for troubleshooting.
+- OpenBean reconnects when a command finds the Bluetooth link gone although macOS never reported a disconnect. Before,
+  every file list failed until the app restarted, and recordings went missing from the app.

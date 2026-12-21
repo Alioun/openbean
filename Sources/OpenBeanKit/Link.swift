@@ -192,6 +192,8 @@ public final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegat
         nonisolated(unsafe) let scanServices = scanServices
         try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
             q.async {
+                // 新连接开始：之前那条（哪怕没等到断开回调）已经作废，连接过程中的失败不算掉线
+                self.established = false
                 self.peripheral = p
                 self.writeChar = nil
                 self.assembler = FrameAssembler()
@@ -252,10 +254,20 @@ public final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegat
     public func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
         log("断开：\(error?.localizedDescription ?? "正常")")
         finishConnect(.failure(LinkError.disconnected))
-        if p.identifier == peripheral?.identifier, established {
+        if p.identifier == peripheral?.identifier { connectionLost() } else { failWaiters() }
+    }
+
+    /// 建立好的连接没了：断开回调，或者发送时发现连接已经不在（系统有时不回调断开）。
+    /// 只回调一次 `onDisconnect`，之后的发送失败、迟到的断开回调都不再算
+    private func connectionLost() {
+        if established {
             established = false
             onDisconnect?()
         }
+        failWaiters()
+    }
+
+    private func failWaiters() {
         let w = waiters
         waiters = []
         w.forEach { $0.cont.resume(throwing: LinkError.disconnected) }
@@ -321,14 +333,14 @@ public final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegat
                         match: @escaping (Packet) -> Bool) async throws -> Packet {
         try await withCheckedThrowingContinuation { (c: CheckedContinuation<Packet, Error>) in
             q.async {
-                let id = self.nextWaiter
-                self.nextWaiter += 1
-                self.waiters.append((id, match, c))
+                // 先发后登记：都在 BLE 队列上，回包赶不到登记前面；发送失败时 connectionLost 不会碰到这一个
                 do { try self.sendOnQueue(frame) } catch {
-                    self.waiters.removeAll { $0.id == id }
                     c.resume(throwing: error)
                     return
                 }
+                let id = self.nextWaiter
+                self.nextWaiter += 1
+                self.waiters.append((id, match, c))
                 self.q.asyncAfter(deadline: .now() + timeout) {
                     guard let i = self.waiters.firstIndex(where: { $0.id == id }) else { return }
                     self.waiters.remove(at: i).cont.resume(throwing: LinkError.timeout(label))
@@ -381,7 +393,10 @@ public final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegat
     }
 
     private func sendOnQueue(_ frame: [UInt8]) throws {
-        guard let p = peripheral, let ch = writeChar, p.state == .connected else { throw LinkError.disconnected }
+        guard let p = peripheral, let ch = writeChar, p.state == .connected else {
+            if established { connectionLost() }
+            throw LinkError.disconnected
+        }
         if verbose { log("TX \(frame.hex)") }
         let type: CBCharacteristicWriteType = ch.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
         let chunk = max(20, p.maximumWriteValueLength(for: type))
