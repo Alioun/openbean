@@ -1,6 +1,7 @@
 # What makes a to-do the same to-do across conversations, days and apps?
 
-Status: open
+Status: claimed
+Assignee: agent (this session)
 Type: HITL, grilling
 Labels: wayfinder:grilling
 Part of: [Note sync](../map.md)
