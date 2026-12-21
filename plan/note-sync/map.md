@@ -35,12 +35,14 @@ A build-ready spec for syncing OpenBean's recordings, diary and to-dos into note
 - [Which privacy layers exist, and how does the user route each one?](issues/06-privacy-model.md): personal, work and private, where only the user or a rule sets private. Private hides the transcript by default, routing is a label, part and destination matrix, and the latest manual label wins. Dictation leaves note transcripts as a fix ahead of the sync.
 - [How does a note mark what OpenBean owns and what the user edited?](issues/04-section-markers.md): HTML comments wrap each section, and hashes in the library tell untouched from edited. Edited sections stay, and the app offers newer versions. Edited summaries, titles, name corrections, deletes and folder moves flow back. Diary and rollup prose stays in the vault.
 - [What makes a to-do the same to-do across conversations, days and apps?](issues/05-stable-todos.md): a trailing `^ob-…` id, matched by the summarizer against open to-dos of the last 14 days, copied with one id into every note that shows it plus an Open to-dos note. The latest tick wins, rewording flows everywhere, other people's to-dos get a Waiting for list, and caps default to unlimited.
+- [How do the Mac and the iPhone share one vault without overwriting each other?](issues/07-two-writers.md): both libraries mirror text into a folder the user picks in iCloud Drive, and audio stays put. The Mac holds the writer lease while awake. iCloud conflicts merge by section, the latest change wins per field, and private transcripts stay out of the mirror by default.
 
 ## Not yet specified
 
 - **People and project notes.** How spellings merge, where a project comes from, and what the user edits there. Waits on the vault layout.
 - **Settings and the rules file.** The presets, the rules file's schema for the routing matrix and rule conditions, and how Settings shows them.
 - **Place and calendar data.** Place rules need a location OpenBean doesn't record today, likely from the iPhone during a recording, and calendar rules need calendar access on the Mac. Both need a permission and storage decision.
+- **Merging the two libraries.** How the Mac's and the iPhone's existing libraries first meet in the mirror, what happens to a recording both devices hold, and the mirror's file layout and versioning.
 - **Existing notes.** How notes written before the change, and the second files written beside edited notes, move to the new layout.
 
 ## Out of scope
