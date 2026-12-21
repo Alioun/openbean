@@ -19,13 +19,14 @@ The fork has no binary release yet. Build it from source as the [README](README.
   [docs/PROTOCOL.md](docs/PROTOCOL.md#8a-binding-key-authentication-firmware-035x--036x-) records.
 - **German and English recordings.** `Scripts/install-parakeet.sh` installs Parakeet TDT 0.6B v3 for local
   recording transcription on the Mac. Add `--dev` for OpenBean Dev. Voice typing keeps SenseVoice.
-- **GPT-6.3 Astra for new recordings.** An opt-in choice under **Settings → General → Recordings** sends each new
-  download to the Codex provider you confirm. OpenBean checks that provider before each upload and stops when it
-  changes. Transcripts show anonymous speaker labels, timing and bracketed cues for sounds and tone in the recording,
-  the clipboard and Markdown notes.
-- **Cloud preview of one recording.** **Transcribe in the cloud…** sends one recording to Astra, Deepgram EU or the
-  OpenAI API, lets you switch between the new and current transcripts, and saves it only when you choose to. The sheet
-  explains each provider's billing and retention. You can save Deepgram and OpenAI API keys in Keychain.
+- **GPT-6.3 Astra for new recordings.** Under **Settings → General → Recordings**, you can choose Astra for new
+  downloads. OpenBean checks your Codex account and provider before sending audio. If it cannot verify the account,
+  it asks you to confirm each batch. Transcripts include speaker labels, timestamps, and cues for sounds and tone.
+- **Cloud transcription queue.** Send selected recordings or all untranscribed recordings to Astra, Deepgram EU,
+  or the OpenAI API in one batch. Closing the queue keeps the work running. OpenBean saves new transcripts and keeps
+  replacements for review. After a restart, it can reuse completed sections. If the provider stops responding,
+  OpenBean retries once. Deepgram receives the whole file again. Other providers receive the unfinished section.
+  Both attempts may incur charges.
 - **Claude Code and Codex for summaries and the diary.** OpenBean runs `claude -p` or `codex exec` headless for
   each request through your login shell. The CLI gets no tool that runs commands, reads files or goes online.
 - **Agent actions over MCP**, off by default. The MCP tools `save_summary` and `sync_recorder` let an agent write

@@ -3,27 +3,72 @@
 #if os(macOS)
 import Foundation
 
-public enum CloudTranscriptionProvider: String, CaseIterable, Sendable {
+public enum CloudTranscriptionProvider: String, CaseIterable, Codable, Sendable {
     case deepgram, openAI, codex
 }
 
 public enum CloudTranscriptionError: Error, Equatable {
     case invalidKey, rateLimited, rejected, unavailable, invalidAudio, noSpeech, invalidResponse
-    case codexUnavailable, codexProviderChanged
+    case codexUnavailable, codexProviderChanged, codexAccountChanged
+
+    /// The request may have reached the provider, but no usable result came back.
+    public var isUncertain: Bool { [.unavailable, .invalidResponse, .codexUnavailable].contains(self) }
+}
+
+/// One finished request. Its words are kept so a later attempt never sends this audio again.
+public struct CloudSection: Codable, Equatable, Sendable {
+    /// 16 kHz sample offsets in the decoded recording.
+    public let start: Int
+    public let end: Int
+    public let segments: [TranscriptSegment]
+}
+
+/// Progress of one recording that survives cancellation and a restart.
+public struct CloudResume: Codable, Equatable, Sendable {
+    public internal(set) var sections: [CloudSection] = []
+    public internal(set) var finished = false
+    /// Astra's voice examples from earlier sections, so later sections keep the same letters.
+    var references: AstraReferences?
+
+    public init() {}
+
+    public var nextSample: Int { sections.last?.end ?? 0 }
+    public var segments: [TranscriptSegment] { sections.flatMap(\.segments) }
+    var hasSpeech: Bool { sections.contains { $0.segments.contains { !$0.text.isEmpty } } }
 }
 
 public enum CloudTranscriber {
+    public typealias Save = @Sendable (CloudResume) async throws -> Void
+
     public static func transcribe(url: URL, provider: CloudTranscriptionProvider, apiKey: String,
                                   expectedProvider: String? = nil, dictationWindows: [Range<Double>] = [],
                                   progress: @escaping @Sendable (Double) -> Void) async throws -> [TranscriptSegment] {
         if provider == .codex {
             guard let expectedProvider, !expectedProvider.isEmpty else { throw CloudTranscriptionError.codexUnavailable }
             return try await CodexAudioTranscriber.transcribe(url: url, expectedProvider: expectedProvider,
-                                                               dictationWindows: dictationWindows, progress: progress)
+                                                              dictationWindows: dictationWindows, progress: progress)
+        }
+        return try await transcribe(url: url, provider: provider, apiKey: apiKey, identity: nil,
+                                    dictationWindows: dictationWindows, resume: CloudResume(),
+                                    progress: progress) { _ in }.segments
+    }
+
+    /// Sends only the audio after `resume`. `save` runs after every finished section, before the next upload.
+    public static func transcribe(url: URL, provider: CloudTranscriptionProvider, apiKey: String,
+                                  identity: CloudIdentity?, dictationWindows: [Range<Double>] = [],
+                                  resume: CloudResume, progress: @escaping @Sendable (Double) -> Void,
+                                  save: Save) async throws -> CloudResume {
+        if provider == .codex {
+            guard let identity, identity.provider == .codex, identity.codexProvider != nil else {
+                throw CloudTranscriptionError.codexUnavailable
+            }
+            return try await CodexAudioTranscriber.transcribe(url: url, expected: identity, dictationWindows: dictationWindows,
+                                                              resume: resume, progress: progress, save: save)
         }
         let session = makeSession(uploadProgress: provider == .deepgram ? progress : nil)
         defer { session.invalidateAndCancel() }
-        return try await transcribe(url: url, provider: provider, apiKey: apiKey, progress: progress) { request, body in
+        return try await transcribe(url: url, provider: provider, apiKey: apiKey, resume: resume,
+                                    progress: progress, save: save) { request, body in
             switch body {
             case .file(let url): try await session.upload(for: request, fromFile: url)
             case .data(let data): try await session.upload(for: request, from: data)
@@ -69,16 +114,23 @@ public enum CloudTranscriber {
 
     static func transcribe(url: URL, provider: CloudTranscriptionProvider, apiKey: String,
                            progress: @Sendable (Double) -> Void, upload: Upload) async throws -> [TranscriptSegment] {
+        try await transcribe(url: url, provider: provider, apiKey: apiKey, resume: CloudResume(),
+                             progress: progress, save: { _ in }, upload: upload).segments
+    }
+
+    static func transcribe(url: URL, provider: CloudTranscriptionProvider, apiKey: String, resume: CloudResume,
+                           progress: @Sendable (Double) -> Void, save: Save, upload: Upload) async throws -> CloudResume {
         try Task.checkCancellation()
         guard !apiKey.isEmpty, apiKey.utf8.allSatisfy({ (33...126).contains($0) }) else {
             throw CloudTranscriptionError.invalidKey
         }
         guard CloudAudio.isRecording(url) else { throw CloudTranscriptionError.invalidAudio }
         progress(0)
-        let segments: [TranscriptSegment]
+        var state = resume
         do {
             switch provider {
             case .deepgram:
+                guard !state.finished else { break }
                 let endpoint = "https://api.eu.deepgram.com/v1/listen?model=nova-3&language=multi"
                     + "&language_hint=de&language_hint=en&mip_opt_out=true&smart_format=true"
                 var request = URLRequest(url: URL(string: endpoint)!)
@@ -90,9 +142,13 @@ public enum CloudTranscriber {
                 let limit = Double(UInt32.max) / 1000
                 let seconds = (try? CloudAudio(url).estimatedDuration) ?? limit
                 let reply: DeepgramReply = try await send(request, .file(url), upload)
-                segments = try reply.segments(maxEnd: min(limit, seconds + 1))
+                // Deepgram takes the whole file in one request, so it is one section.
+                state.sections = [CloudSection(start: 0, end: Int(min(seconds, limit) * 16_000),
+                                               segments: try reply.segments(maxEnd: min(limit, seconds + 1)))]
+                state.finished = true
+                try await save(state)
             case .openAI:
-                segments = try await transcribeSlices(url, progress: progress) { wave in
+                state = try await transcribeSlices(url, resume: state, progress: progress, save: save) { wave in
                     try await openAI(wave, apiKey, upload)
                 }
             case .codex:
@@ -100,15 +156,20 @@ public enum CloudTranscriber {
                 throw CloudTranscriptionError.codexUnavailable
             }
         } catch {
-            if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
-                throw CancellationError()
-            }
-            throw error as? CloudTranscriptionError ?? .unavailable
+            throw mapped(error, fallback: .unavailable)
         }
         try Task.checkCancellation()
-        guard !segments.isEmpty else { throw CloudTranscriptionError.noSpeech }
+        guard state.hasSpeech else { throw CloudTranscriptionError.noSpeech }
         progress(1)
-        return segments
+        return state
+    }
+
+    static func mapped(_ error: Error, fallback: CloudTranscriptionError) -> Error {
+        if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+            return CancellationError()
+        }
+        if error is CloudTranscriptionError || error is CloudDraftError { return error }
+        return fallback
     }
 
     private static func send<Response: Decodable>(_ request: URLRequest, _ body: Body,
@@ -130,23 +191,27 @@ public enum CloudTranscriber {
         }
     }
 
-    static func transcribeSlices(_ url: URL, progress: @Sendable (Double) -> Void,
-                                 recognize: (Data) async throws -> String) async throws -> [TranscriptSegment] {
+    static func transcribeSlices(_ url: URL, resume: CloudResume, progress: @Sendable (Double) -> Void, save: Save,
+                                 recognize: (Data) async throws -> String) async throws -> CloudResume {
+        guard !resume.finished else { return resume }
         let audio = try CloudAudio(url)
-        var segments: [TranscriptSegment] = []
-        var start: Double = 0
-        while let wave = try audio.nextWAV() {
+        try audio.skip(to: resume.nextSample)
+        var state = resume
+        while let slice = try audio.nextSlice(targetSeconds: 30) {
             try Task.checkCancellation()
-            let text = try await recognize(wave).trimmingCharacters(in: .whitespacesAndNewlines)
+            let first = state.nextSample
+            let text = try await recognize(slice.wave).trimmingCharacters(in: .whitespacesAndNewlines)
+            // Keep a finished answer even when the user cancels right now. It is already paid for.
+            let words = text.isEmpty ? [] : [TranscriptSegment(start: slice.window.lowerBound, end: slice.window.upperBound, text: text)]
+            state.sections.append(CloudSection(start: first, end: audio.sample, segments: words))
+            try await save(state)
             try Task.checkCancellation()
-            if !text.isEmpty {
-                segments.append(TranscriptSegment(start: start, end: audio.position, text: text))
-            }
-            start = audio.position
-            progress(min(start / audio.estimatedDuration, 0.99))
+            progress(min(audio.position / audio.estimatedDuration, 0.99))
         }
-        guard start > 0 else { throw CloudTranscriptionError.invalidAudio }
-        return segments
+        guard audio.sample > 0 else { throw CloudTranscriptionError.invalidAudio }
+        state.finished = true
+        try await save(state)
+        return state
     }
 
     private static func openAI(_ wave: Data, _ key: String, _ upload: Upload) async throws -> String {

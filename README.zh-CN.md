@@ -39,7 +39,7 @@ OpenBean 是录音豆的开源 macOS App 和本地驱动。通过蓝牙和 Wi‑
 | 固件 04.82 | 支持 | 支持 |
 | 固件 03.5x / 03.6x | 不支持 | 绑定密钥认证，来自 Verky Yi 给上游提的 [PR #3](https://github.com/imraywang/openbean/pull/3)（上游尚未合并） |
 | 本机转写语言 | SenseVoice，语言固定为中文 | SenseVoice 自动识别语言。可选 Parakeet 转写德语和英语 |
-| 云端转写 | 没有，音频不离开 Mac | 可选为新录音启用 Astra，也可以手动用 Astra、Deepgram EU 或 OpenAI API 预览一条录音 |
+| 云端转写 | 没有，音频不离开 Mac | 可选为新录音启用 Astra，也可以用 Astra、Deepgram EU 或 OpenAI API 转写一条或多条录音 |
 | 说话人 | 打开「认出我的声音」后标出你自己 | 另有 Astra 给出的说话人 A、说话人 B，以及声音和语气 |
 | 摘要和日记 | OpenAI 兼容的大模型服务 | 另可用 Claude Code 或 Codex，或经 MCP 的 agent |
 | MCP 服务 | 列出、读取、搜索录音 | 你允许的话，还能写摘要、开始同步、处理日记的大模型请求 |
@@ -127,18 +127,21 @@ OpenBean 常驻菜单栏。左键点豆子图标打开主窗口，右键出菜�
   在 OpenBean Dev 里用 `Scripts/install-parakeet.sh --dev` [安装 Parakeet](docs/GUIDE.md#recording-languages)。装好后，本机的录音转写全部改用
   Parakeet，语音输入仍用 SenseVoice。录音里说中文、日语或韩语的话，不要装 Parakeet。
 - **新录音都交给 GPT-6.3 Astra（经 Codex）。** 默认关闭。在「设置 → 通用 → 录音」里打开「下载后自动转写」，
-  选择「通过 Codex 使用 GPT-6.3 Astra」，再确认你的 Codex 服务商。之后每条新下载的录音都会完整发给这个服务商。
+  选择「通过 Codex 使用 GPT-6.3 Astra」，再确认你的 Codex 服务商。
+  OpenBean 确认账号和服务商都没变，才会自动发送新下载的录音。否则，每一批都需要你在队列里确认一次。
   Astra 估计说话人何时切换和每句的时间。一条录音里的「说话人 A」到了另一条录音里可能是别人。
-  改回「本机」就停止上传。
-- **把一条录音交给云端。** 右键点一条录音，选「云端转写…」，用 Astra、Deepgram EU 或 OpenAI API 预览转写结果。
-  你可以和现有转写稿对比，再决定是否保存。点「发送给 …」之前不会上传任何内容。
+  改回「本机」就停止自动上传。
+- **选几条录音交给云端。** 选中一条或多条录音，点「云端转写…」。要转写「未转写」列表里所有符合条件的录音，点「全部云端转写…」。
+  整批只需确认一次。OpenBean 自动保存新转写稿。已有转写稿时，先对比再决定是否替换。
+  在「窗口 → 云端转写队列」里可以查看进度或重新打开预览。
 
 上传音频之前，请先确认这几点：
 
 - **听写内容**：上传的录音包括心力模式期间录音豆录进去的听写。实时语音输入在本机处理音频。开启大模型润色后，听写文字会发给你选的服务。
   摘要和日记会跳过记录在案的心力模式听写。
 - **费用**：Astra 用你的 Codex 套餐或服务商的价格。Deepgram 和 OpenAI API 各需一个 API 密钥，你可以选择把密钥存进钥匙串。
-  OpenAI API 的费用和 ChatGPT 订阅分开计算。
+  OpenAI API 的费用和 ChatGPT 订阅分开计算。如果没收到转写结果，OpenBean 会重试一次。
+  Deepgram 会再次收到整条录音，其他服务商只会收到未完成的片段。服务商可能会收费两次。
 - **数据保留**：OpenAI API 的零数据保留不适用于 Codex 订阅，服务商可能保留音频和文字。
   Deepgram EU 返回结果后会丢弃音频和转写，只保留请求的元数据。
 

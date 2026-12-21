@@ -18,6 +18,19 @@ struct MainCommands: Commands {
         SidebarCommands()
         CommandGroup(after: .sidebar) { ListToggleItem(nav: model.nav) }
         CommandMenu("Go") { GoMenuItems(model: model) }
+        CommandGroup(before: .windowList) { CloudQueueMenuItem() }
+    }
+}
+
+private struct CloudQueueMenuItem: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Cloud transcription queue") {
+            openWindow(id: CloudQueueView.windowID)
+            bringToFront(CloudQueueView.windowID)
+        }
+        Divider()
     }
 }
 

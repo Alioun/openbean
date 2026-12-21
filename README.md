@@ -45,7 +45,7 @@ fork branches from. The comparison covers the Mac app unless stated otherwise.
 | Firmware 04.82 | Yes | Yes |
 | Firmware 03.5x and 03.6x | Not supported | Binding-key sign-in from upstream [PR #3](https://github.com/imraywang/openbean/pull/3) by Verky Yi, still open upstream |
 | Local transcription language | SenseVoice with Chinese as the language hint | SenseVoice detects the language. Optional Parakeet for German and English |
-| Cloud transcription | None. Audio stays on the Mac | Opt-in Astra for new recordings, and a manual preview of one recording with Astra, Deepgram EU or the OpenAI API |
+| Cloud transcription | None. Audio stays on the Mac | Astra for new downloads, plus a queue for one or more recordings with Astra, Deepgram EU or the OpenAI API |
 | Speakers | Your own voice, with Recognise my voice | Also Speaker A, Speaker B and audible cues from Astra |
 | Summaries and diary | An OpenAI-compatible LLM server | Also Claude Code or Codex headless, or an agent over MCP |
 | MCP server | Reads, lists and searches | Also saves summaries, starts a sync and serves the diary's LLM requests, when you allow it |
@@ -149,11 +149,13 @@ dictation shows the live preview and SenseVoice-Small writes the final text.
   you record in Chinese, Japanese or Korean.
 - **GPT-6.3 Astra via Codex, for every new recording.** Off by default. In **Settings → General → Recordings**, turn
   on **Transcribe recordings after download**, choose **GPT-6.3 Astra via Codex** and confirm your Codex provider.
-  Each new download then goes to that provider in full. Astra estimates speaker changes and timestamps. **Speaker A**
-  in one recording can be a different person in the next. Choose **On this Mac** to stop the uploads.
-- **One recording, in the cloud.** Right-click a recording and choose **Transcribe in the cloud…** to preview a
-  transcript from Astra, Deepgram EU or the OpenAI API. You compare it with the current one and choose whether to
-  save it. Nothing is uploaded until you click **Send to …** with the provider's name.
+  OpenBean can send new downloads automatically when it verifies the same account and provider.
+  Otherwise, confirm each batch in the queue. Choose **On this Mac** to stop automatic uploads.
+  Astra estimates speaker changes and timestamps. Speaker labels apply to one recording at a time.
+- **Selected recordings.** Select one or more recordings and choose **Transcribe in the cloud…**.
+  In **Not transcribed**, choose **Transcribe all in the cloud…** to include all eligible recordings in the list.
+  Confirm the batch once. OpenBean saves new transcripts automatically and keeps replacements for review.
+  Choose **Window → Cloud transcription queue** to see progress or reopen a preview.
 
 Before you send audio, check these points:
 
@@ -161,6 +163,8 @@ Before you send audio, check these points:
   Optional text clean-up sends dictated text to your chosen LLM server. Summaries and the diary skip logged Heart mode dictation.
 - **Billing.** Astra uses your Codex plan or your provider's prices. Deepgram and the OpenAI API need their own API
   keys. You can save them in Keychain. OpenAI API billing is separate from a ChatGPT subscription.
+  If a response goes missing, OpenBean retries once. Deepgram receives the whole recording again.
+  Other providers receive the unfinished section. The provider may charge for both attempts.
 - **Retention.** OpenAI's API Zero Data Retention does not cover a Codex subscription, so the provider may keep audio
   and text. Deepgram EU discards audio and transcripts after it responds and keeps request metadata.
 

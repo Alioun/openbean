@@ -5,8 +5,9 @@ import SwiftUI
 
 struct RecordingModelPicker: View {
     let settings: Settings
+    let cloud: CloudQueue
     @State private var checking = false
-    @State private var pendingProvider: String?
+    @State private var pending: CloudIdentity?
     @State private var failure: String?
 
     var body: some View {
@@ -26,22 +27,27 @@ struct RecordingModelPicker: View {
             guard checking else { return }
             defer { checking = false }
             do {
-                let provider = try await CodexAudioTranscriber.configuredProvider()
+                let identity = try await CodexAudioTranscriber.configuredIdentity()
                 try Task.checkCancellation()
-                pendingProvider = provider
+                pending = identity
             } catch {
                 if !Task.isCancelled { failure = CloudTranscriptionError.message(for: error) }
             }
         }
         .alert("Send new recordings to GPT-6.3 Astra?", isPresented: Binding(
-            get: { pendingProvider != nil }, set: { if !$0 { pendingProvider = nil } }
-        ), presenting: pendingProvider) { provider in
+            get: { pending != nil }, set: { if !$0 { pending = nil } }
+        ), presenting: pending) { identity in
             Button("Cancel", role: .cancel) {}
             Button("Use Astra") {
-                if settings.autoTranscribe { settings.astraProvider = provider }
+                guard settings.autoTranscribe, let provider = identity.codexProvider else { return }
+                settings.astraProvider = provider
+                settings.astraIdentity = identity
+                cloud.approve(identity)
             }
-        } message: { provider in
-            Text("OpenBean will send each new recording to your Codex provider (\(provider)), including dictation captured in Heart mode. This uses your plan and may incur charges. API Zero Data Retention does not apply. The provider may retain audio and text.")
+        } message: { identity in
+            let provider = identity.codexProvider ?? ""
+            let disclosure = String(localized: "After each sync, OpenBean sends new recordings to your Codex provider (\(provider)), including dictation captured in Heart mode. This uses your plan and may incur charges. API Zero Data Retention does not apply. The provider may retain audio and text.")
+            Text(verbatim: [disclosure, CloudTranscriptionSheet.retryDisclosure, behavior(identity)].joined(separator: "\n\n"))
         }
         if checking {
             Text("Checking Codex audio support…").font(.callout)
@@ -49,8 +55,22 @@ struct RecordingModelPicker: View {
             Label(failure, systemImage: "exclamationmark.triangle")
                 .font(.callout).fixedSize(horizontal: false, vertical: true)
         } else if let provider = settings.astraProvider {
-            Text("Your Codex provider (\(provider)) receives full recordings, including dictation captured in Heart mode. Live voice typing stays local. Summaries and the diary skip logged dictation.")
-                .font(.callout).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Your Codex provider (\(provider)) receives full recordings, including dictation captured in Heart mode. Live voice typing stays local. Summaries and the diary skip logged dictation.")
+                Text(behavior(settings.astraIdentity))
+            }
+            .font(.callout).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// What sync does with new recordings. Only a Codex user ID lets them start without asking.
+    private func behavior(_ identity: CloudIdentity?) -> String {
+        if identity == nil {
+            String(localized: "Choose On this Mac, then choose Astra again to check the account. Until then, confirm each batch in the cloud queue.")
+        } else if identity?.isVerified == true {
+            String(localized: "New recordings join the cloud queue after each sync and start on their own while Codex stays signed in to this account. With another account they wait until you choose Continue.")
+        } else {
+            String(localized: "Codex doesn't report which account is signed in, so each sync's new recordings wait in the cloud queue until you choose Continue.")
         }
     }
 }

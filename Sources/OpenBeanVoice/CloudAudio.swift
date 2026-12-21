@@ -53,10 +53,6 @@ final class CloudAudio {
 
     deinit { ExtAudioFileDispose(file) }
 
-    func nextWAV() throws -> Data? {
-        try nextSlice(targetSeconds: 30)?.wave
-    }
-
     struct Slice: Sendable {
         let window: ClosedRange<Double>
         let samples: ArraySlice<Int16>
@@ -70,10 +66,23 @@ final class CloudAudio {
         }
     }
 
-    func nextSlice(targetSeconds: Int, endingBy boundary: Double? = nil) throws -> Slice? {
-        let rate = Self.rate
-        var buffer = [Int16](repeating: 0, count: rate)
-        while samples.count < (targetSeconds + 5) * rate && !atEnd {
+    /// Samples already handed out. A resumed request starts at the end of its last saved section.
+    var sample: Int { consumed }
+
+    /// Skip audio that earlier sections already covered. A shorter file means the recording changed.
+    func skip(to target: Int) throws {
+        while consumed < target {
+            try fill(Self.rate * 30)
+            guard !samples.isEmpty else { throw CloudDraftError.changed }
+            let count = min(samples.count, target - consumed)
+            samples.removeFirst(count)
+            consumed += count
+        }
+    }
+
+    private func fill(_ wanted: Int) throws {
+        var buffer = [Int16](repeating: 0, count: Self.rate)
+        while samples.count < wanted && !atEnd {
             try Task.checkCancellation()
             var frames = UInt32(buffer.count)
             let status = buffer.withUnsafeMutableBytes { bytes in
@@ -90,6 +99,11 @@ final class CloudAudio {
             atEnd = frames == 0
             samples.append(contentsOf: buffer.prefix(Int(frames)))
         }
+    }
+
+    func nextSlice(targetSeconds: Int, endingBy boundary: Double? = nil) throws -> Slice? {
+        let rate = Self.rate
+        try fill((targetSeconds + 5) * rate)
         guard !samples.isEmpty else { return nil }
         var count = Self.cut(samples, targetSeconds: targetSeconds)
         if let boundary, boundary > position, boundary < position + Double(count) / Double(rate) {

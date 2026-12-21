@@ -153,8 +153,13 @@ final class Settings {
     var astraProvider: String? {
         didSet {
             d.set(astraProvider, forKey: "astraRecordingProvider")
+            if astraProvider == nil { astraIdentity = nil }
             if astraProvider != oldValue { cancelAstra?() }
         }
+    }
+    /// The Codex account the user opted in with. Every slice checks it before audio leaves the Mac.
+    var astraIdentity: CloudIdentity? {
+        didSet { d.set(astraIdentity.flatMap { try? JSONEncoder().encode($0) }, forKey: "astraRecordingIdentity") }
     }
     @ObservationIgnored var cancelAstra: (() -> Void)?
     #endif
@@ -269,6 +274,7 @@ final class Settings {
         if !Flavor.isFake, d.bool(forKey: "autoTranscribe"),
            let provider = d.string(forKey: "astraRecordingProvider"), !provider.isEmpty {
             astraProvider = provider
+            astraIdentity = d.data(forKey: "astraRecordingIdentity").flatMap { try? JSONDecoder().decode(CloudIdentity.self, from: $0) }
         }
         #endif
         autoTranscribe = d.bool(forKey: "autoTranscribe")

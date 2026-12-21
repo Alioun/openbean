@@ -422,7 +422,7 @@ private struct GeneralSettings: View {
                 Toggle(isOn: $settings.autoTranscribe) {
                     Text("Transcribe recordings after download")
                 }
-                if settings.autoTranscribe { RecordingModelPicker(settings: settings) }
+                if settings.autoTranscribe { RecordingModelPicker(settings: settings, cloud: model.library.cloud) }
                 Toggle(isOn: $settings.cleanTranscripts) {
                     Text("Clean up filler words in transcripts")
                     Text("Hides filler words, stutters and repeats when you read, copy or export a transcript. The original text is kept; switch between Clean and Original above a transcript.")

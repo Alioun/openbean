@@ -102,9 +102,13 @@ final class LibraryStore {
     #if os(macOS)
     // A preview leaves the existing transcript available for glossary edits and backfill.
     private(set) var cloudProgress: [UInt32: Double] = [:]
+    func transcriptionProgress(_ id: UInt32) -> Double? {
+        transcribing[id] ?? cloudProgress[id]
+    }
+
     private(set) var astraFailures: [UInt32: String] = [:]
-    private var astraQueue: [Recording] = []
-    private var activeAstra: (id: UInt32, task: Task<Void, Never>)?
+    /// Recordings the user sent to the cloud. It outlives the window and survives a restart.
+    let cloud = CloudQueue()
     #endif
     private var transcripts: [UInt32: [TranscriptSegment]] = [:]
     @ObservationIgnored private var markCache: [UInt32: [Double]] = [:]
@@ -135,6 +139,10 @@ final class LibraryStore {
     var filter: Filter = .all
     /// 主窗口里选中的录音（openbean://open/<id> 也会改它）
     var selection: UInt32?
+    #if os(macOS)
+    /// Several recordings selected in the Mac list. Empty while one or none is selected.
+    var multiSelection: Set<UInt32> = []
+    #endif
     private var peaksCache: [UInt32: [Float]] = [:]
 
     private let device: DeviceController
@@ -154,6 +162,8 @@ final class LibraryStore {
                                deletesFromRecorder: m.deletesFromRecorderAfterSync, audioRetention: m.audioRetention)
     }
     private let work = DispatchQueue(label: "openbean.library", qos: .userInitiated)
+    // Index snapshots must stay ordered without waiting for local speech recognition.
+    private let indexWrites = DispatchQueue(label: "openbean.library.index", qos: .userInitiated)
     /// syncAll 正在跑（防止手动和自动同步叠在一起）
     private(set) var syncRunning = false
     /// 每次成功读到设备上的文件列表后调用（自动同步用）
@@ -190,11 +200,8 @@ final class LibraryStore {
         conversations.library = self
         speakers.library = self
         #if os(macOS)
-        settings.cancelAstra = { [weak self] in
-            guard let self else { return }
-            activeAstra?.task.cancel()
-            for recording in astraQueue { cancelAstra(recording.id) }
-        }
+        settings.cancelAstra = { [weak self] in self?.cloud.cancelAutomatic() }
+        cloud.start(library: self)
         #endif
         notes.onDiaryResult = { [weak self] id, r in self?.progress.diary(id, r) }
         #if os(iOS)
@@ -299,12 +306,24 @@ final class LibraryStore {
         guard let d = try? Data(contentsOf: indexURL),
               let list = try? JSONDecoder().decode([Recording].self, from: d) else { return }
         recordings = list.sorted { $0.start > $1.start }
+        #if os(macOS)
+        // A quit can fall between the transcript's atomic write and the index update.
+        // Recover before offering "Transcribe all", even if the queue was already cleared.
+        var repaired = false
+        for i in recordings.indices where recordings[i].downloaded && !recordings[i].transcribed {
+            guard !transcript(recordings[i].id).isEmpty else { continue }
+            recordings[i].transcribed = true
+            recordings[i].speakerScan = nil
+            repaired = true
+        }
+        if repaired { save() }
+        #endif
     }
 
     private func save() {
         let list = recordings
         let url = indexURL
-        work.async { try? JSONEncoder().encode(list).write(to: url, options: .atomic) }
+        indexWrites.async { try? JSONEncoder().encode(list).write(to: url, options: .atomic) }
     }
 
     private func update(_ id: UInt32, _ change: (inout Recording) -> Void) {
@@ -318,7 +337,7 @@ final class LibraryStore {
     /// 听写开始时登记，让录音库把它归为听写片段
     func markDictation(_ id: UInt32) {
         #if os(macOS)
-        cancelAstra(id)
+        cloud.cancel(recording: id)
         #endif
         if recordings.contains(where: { $0.id == id }) {
             update(id) { $0.isDictation = true }
@@ -395,12 +414,14 @@ final class LibraryStore {
     }
 
     /// 删除本机副本（不动设备上的录音）
-    func deleteLocal(_ id: UInt32) {
+    @discardableResult
+    func deleteLocal(_ id: UInt32) -> Bool {
         #if os(macOS)
-        cancelAstra(id)
+        guard cloud.forget(id) else { return false }
         astraFailures[id] = nil
         #endif
-        try? FileManager.default.removeItem(at: folder(id))
+        do { try FileManager.default.removeItem(at: folder(id)) }
+        catch { return false }
         transcripts[id] = nil
         markCache[id] = nil
         conversations.forget(id)
@@ -414,6 +435,7 @@ final class LibraryStore {
             }
         }
         save()
+        return true
     }
 
     // MARK: 同步
@@ -492,7 +514,7 @@ final class LibraryStore {
             // 停在半路的那一条留着进度（暂停时已经按让给语音输入记下了）
             transfers.endBatch()
             #if os(macOS)
-            startNextAstra()
+            cloud.pump()
             #endif
             // 连接空出来了：转写已经完成的心力模式录音可以从设备删了
             Task { await self.afterSyncHousekeeping() }
@@ -791,7 +813,7 @@ final class LibraryStore {
         guard !pendingDownloads(ids: ids).isEmpty, !wifiRunning, !wifiSwitchRequested else { return }
         if syncRunning, transfers.remaining.isDisjoint(with: ids) { return }
         #if os(macOS)
-        defer { startNextAstra() }
+        defer { cloud.pump() }
         #endif
         let wasSyncing = syncRunning
         if syncRunning {
@@ -1005,6 +1027,10 @@ final class LibraryStore {
         let mode = settings.mode
         let fm = FileManager.default
         for r in recordings where r.downloaded && !r.isDictation && r.recordingSource == .heart && !r.audioRemoved {
+            #if os(macOS)
+            // A cloud request still needs the audio it was made from.
+            if cloud.owns(r.id) { continue }
+            #endif
             let audio = audioURL(r.id)
             let lines: Int? = r.transcribed && fm.fileExists(atPath: transcriptURL(r.id).path) ? transcript(r.id).count : nil
             // 设备上还有、又会自动删：先等设备端删完（要用本机音频核对）
@@ -1192,7 +1218,7 @@ final class LibraryStore {
         wifiRunning = false
         transfers.endBatch()
         #if os(macOS)
-        startNextAstra()
+        cloud.pump()
         #endif
         #if os(iOS)
         device.resumeReconnect()
@@ -1241,6 +1267,11 @@ final class LibraryStore {
 
     #if os(macOS)
     func canRequestCloudTranscript(for recording: Recording) -> Bool {
+        cloudSourceReady(recording) && !cloud.owns(recording.id)
+    }
+
+    /// The recording is the one the request was made for, its audio is here and nothing else works on it.
+    func cloudSourceReady(_ recording: Recording) -> Bool {
         guard !Flavor.isFake, let current = recordings.first(where: { $0.id == recording.id }),
               current.downloaded, !current.audioRemoved, !current.isDictation,
               current.start == recording.start, current.syncedAt == recording.syncedAt,
@@ -1249,107 +1280,43 @@ final class LibraryStore {
         return FileManager.default.fileExists(atPath: audioURL(current.id).path)
     }
 
-    /// Only a new download can use the standing permission. Older recordings require a preview.
+    /// Never while the recorder's hotspot can take this Mac offline, including during a switch from Bluetooth.
+    var cloudLaneFree: Bool { !wifiRunning && !syncRunning && !wifiSwitchRequested }
+
+    func setCloudProgress(_ id: UInt32, _ value: Double?) {
+        if let value, let current = cloudProgress[id] { cloudProgress[id] = max(current, value) }
+        else { cloudProgress[id] = value }
+    }
+
+    /// Only a new download can use the standing permission. It joins this sync's batch in the cloud queue,
+    /// which never replaces a transcript on its own. Older recordings need the user's request.
     private func transcribeDownload(_ id: UInt32, firstDownload: Bool) {
-        guard firstDownload, settings.astraProvider != nil, !Flavor.isFake,
+        guard firstDownload, let provider = settings.astraProvider, !Flavor.isFake,
               let recording = recordings.first(where: { $0.id == id }), !recording.isDictation else {
             Task { await transcribe(id) }
             return
         }
-        guard !recording.transcribed, canRequestCloudTranscript(for: recording) else {
-            progress.transcribed(id, ok: recording.transcribed)
-            return
-        }
-        transcribing[id] = 0
+        // The account the user opted in with. Older settings know only the provider, so their batch
+        // waits for the user to confirm the account.
+        let identity = settings.astraIdentity.flatMap { $0.codexProvider == provider ? $0 : nil } ?? .codex(provider)
         astraFailures[id] = nil
-        astraQueue.append(recording)
-    }
-
-    private func startNextAstra() {
-        // The recorder's hotspot takes this Mac offline, including during a switch from Bluetooth.
-        guard !wifiRunning, !syncRunning, !wifiSwitchRequested else { return }
-        guard activeAstra == nil, !astraQueue.isEmpty, let provider = settings.astraProvider else { return }
-        let recording = astraQueue.removeFirst()
-        let id = recording.id
-        activeAstra = (id, Task {
-            defer {
-                activeAstra = nil
-                startNextAstra()
-            }
-            do {
-                try Task.checkCancellation()
-                guard let current = recordings.first(where: { $0.id == id }),
-                      current.downloaded, !current.transcribed, !current.isDictation,
-                      current.syncedAt == recording.syncedAt, !current.audioRemoved else { throw CloudDraftError.changed }
-                let draft = try await requestTranscript(for: current, provider: .codex, apiKey: "",
-                                                        codexProvider: provider, automatic: true)
-                try Task.checkCancellation()
-                guard settings.astraProvider == provider else { throw CloudDraftError.changed }
-                transcribing[id] = nil
-                try applyCloudTranscript(draft)
-                progress.transcribed(id, ok: true)
-                await afterSyncHousekeeping()
-            } catch {
-                finishAstraFailure(recording, error: error)
-            }
-        })
-    }
-
-    private func finishAstraFailure(_ recording: Recording, error: Error) {
-        let id = recording.id
-        transcribing[id] = nil
-        if let current = recordings.first(where: { $0.id == id }), current.downloaded, !current.transcribed,
-           !current.isDictation, current.syncedAt == recording.syncedAt {
-            astraFailures[id] = CloudTranscriptionError.message(for: error)
-        }
-        progress.transcribed(id, ok: false)
-    }
-
-    func cancelAstra(_ id: UInt32) {
-        if activeAstra?.id == id { activeAstra?.task.cancel() }
-        if let index = astraQueue.firstIndex(where: { $0.id == id }) {
-            finishAstraFailure(astraQueue.remove(at: index), error: CancellationError())
+        if !cloud.enqueueAutomatic(recording, identity: identity) {
+            progress.transcribed(id, ok: recording.transcribed)
         }
     }
 
-    func usingAstra(_ id: UInt32) -> Bool {
-        activeAstra?.id == id || astraQueue.contains { $0.id == id }
-    }
-
-    /// A manual request always produces a preview before anything is replaced.
-    func cloudTranscript(for recording: Recording, provider: CloudTranscriptionProvider,
-                         apiKey: String, codexProvider: String?) async throws -> CloudTranscriptDraft {
-        guard canRequestCloudTranscript(for: recording) else { throw CloudDraftError.changed }
-        cloudProgress[recording.id] = 0
-        defer { cloudProgress[recording.id] = nil }
-        return try await requestTranscript(for: recording, provider: provider, apiKey: apiKey,
-                                           codexProvider: codexProvider, automatic: false)
-    }
-
-    private func requestTranscript(for recording: Recording, provider: CloudTranscriptionProvider,
-                                   apiKey: String, codexProvider: String?, automatic: Bool) async throws -> CloudTranscriptDraft {
-        let id = recording.id
-        let windows = provider == .codex ? ConversationStore.dictationWindows(for: recording) : []
-        return try await CloudTranscriptDraft.prepare(
-            recordingID: id, audioURL: audioURL(id), transcriptURL: transcriptURL(id),
-            onlyIfMissing: automatic, glossary: { AppPaths.readGlossary() }
-        ) { url in
-            try await CloudTranscriber.transcribe(url: url, provider: provider, apiKey: apiKey,
-                                                  expectedProvider: codexProvider, dictationWindows: windows) { fraction in
-                Task { @MainActor in
-                    if automatic, self.activeAstra?.id == id, let current = self.transcribing[id] {
-                        self.transcribing[id] = max(current, fraction)
-                    } else if !automatic, let current = self.cloudProgress[id] {
-                        self.cloudProgress[id] = max(current, fraction)
-                    }
-                }
-            }
+    /// A job from sync's standing opt-in ended or waits for the user.
+    func automaticTranscriptEnded(_ id: UInt32, ok: Bool, failure: Error? = nil) {
+        if let failure, let current = recordings.first(where: { $0.id == id }), current.downloaded, !current.transcribed {
+            astraFailures[id] = CloudTranscriptionError.message(for: failure)
         }
+        progress.transcribed(id, ok: ok)
+        if ok { Task { await afterSyncHousekeeping() } }
     }
 
     func applyCloudTranscript(_ draft: CloudTranscriptDraft) throws {
         let id = draft.recordingID
-        guard let recording = recordings.first(where: { $0.id == id }), canRequestCloudTranscript(for: recording),
+        guard let recording = recordings.first(where: { $0.id == id }), cloudSourceReady(recording),
               transcript(id) == draft.original else { throw CloudDraftError.changed }
         transcripts[id] = try draft.save(glossary: AppPaths.readGlossary())
         astraFailures[id] = nil
@@ -1384,6 +1351,9 @@ final class LibraryStore {
             }
         }
         transcribing[id] = nil
+        #if os(macOS)
+        defer { cloud.pump() }
+        #endif
         switch result {
         case let .success(output):
             var segs = output.segments

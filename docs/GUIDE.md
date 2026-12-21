@@ -144,31 +144,47 @@ NVIDIA licenses the weights under [CC BY 4.0](https://creativecommons.org/licens
 
 New recordings use local speech recognition unless you choose Astra on this Mac.
 Under **Settings → General → Recordings**, turn on **Transcribe recordings after download**.
-Choose **GPT-6.3 Astra via Codex** and confirm the provider. Each new download then sends the full recording
-to that provider and saves the transcript automatically. This includes Heart mode recordings and any dictation
-they capture. Live voice typing stays local. Summaries and the diary skip logged Heart mode dictation.
+Choose **GPT-6.3 Astra via Codex** and confirm the provider. OpenBean queues new downloads for Astra.
+It sends them automatically only when it can verify the same account and provider. Otherwise, confirm the batch
+in **Window → Cloud transcription queue**. Choose **On this Mac** to stop automatic uploads.
 
-Choose **On this Mac** to stop automatic uploads. OpenBean also stops if the Codex provider ID changes.
-If transcription fails, open the recording to try again or transcribe it locally.
+Uploads include the full recording and any dictation captured in Heart mode. Live voice typing stays local.
 
 Astra estimates speaker changes and timestamps. **Speaker A** and **Speaker B** distinguish voices within
 one recording. The same letter can mean a different person in another recording. Brackets describe audible
 cues such as laughter or a quieter voice. Click a line to hear it. Copying or exporting the transcript
 as Markdown includes the labels and cues.
 
-To compare a single recording, keep its audio on this Mac and follow these steps.
+### Transcribe one or more recordings
 
-1. In **Recordings**, right-click the recording or open its **More** menu. Choose **Transcribe in the cloud…**.
-2. Select a provider. Deepgram EU and the OpenAI API each need their own API key. You can save or remove each
-   key in Keychain. Prices are estimates. [API billing](https://help.openai.com/en/articles/9039756) is separate
-   from a ChatGPT subscription. Codex uses the account and provider configured in your Mac's Codex CLI.
-3. Check the provider's data policy. **Send** uploads the full recording, including any dictation captured in
-   Heart mode. Cancelling stops further work. The provider can still charge for audio it received.
-4. Compare the new text with **Previous**. **Discard** leaves the library unchanged. **Replace transcript** or
-   **Save transcript** applies your personal word list locally and uses your existing summary and diary settings.
-   Those settings can send transcript text to a separate service with its own retention policy. OpenBean excludes
-   segments that overlap logged Heart mode dictation from summaries and the diary. Pauses can shift the audio
-   relative to the dictation log, so OpenBean excludes all possible matches. This can omit nearby speech.
+1. In **Recordings**, select recordings that have audio on this Mac. Command-click to add individual recordings
+   or Shift-click to select a range. Choose **Transcribe in the cloud…** from the shortcut menu.
+   To include every eligible item in **Not transcribed**, choose **Transcribe all in the cloud…**.
+2. Select a provider. Deepgram EU and the OpenAI API each need an API key. You can save or remove the key in Keychain.
+   [API billing](https://help.openai.com/en/articles/9039756) is separate from a ChatGPT subscription.
+   Astra uses the account and provider configured in your Mac's Codex CLI.
+3. Check the recording count, duration, and provider's retention policy. Prices are estimates.
+   If a response goes missing, OpenBean retries once. Deepgram receives the whole recording again.
+   Other providers receive the unfinished section. The provider may charge for both attempts.
+4. Choose **Send** for the selected provider. You can close the window or select another recording while the batch runs.
+
+### Resume a batch or review a replacement
+
+Choose **Window → Cloud transcription queue**. OpenBean keeps completed sections and previews on this Mac.
+After a restart, it checks that the verified account and provider match the approval for that batch.
+If OpenBean cannot verify a match, choose **Continue…** to confirm the batch again.
+**Cancel** stops further uploads for a recording. The provider can still charge for audio it received.
+
+OpenBean saves new transcripts automatically. If a transcript already exists, choose **Review…** to compare
+both versions. **Replace transcript** saves the new version. **Discard new transcript…** keeps the original.
+Closing the preview leaves both versions available.
+
+Saving applies your personal word list locally and uses your summary and diary settings. Those settings can send
+text to a separate service with its own retention policy. OpenBean excludes segments that overlap logged Heart mode
+dictation from summaries and the diary. Pauses can shift the audio relative to the dictation log, so OpenBean
+excludes all possible matches. This can omit nearby speech.
+
+### Providers and retention
 
 All three options request German and English. OpenBean keeps your personal word list and voiceprint out of
 the transcription request.
@@ -187,7 +203,7 @@ the transcription request.
   `gpt-6.3-astra` model. Check the CLI account and provider first, including any custom gateway.
   Subscription limits or provider charges apply. OpenBean sends about 90 seconds of audio per temporary session.
   To match voices across sessions, OpenBean can include up to four examples from earlier in the same recording.
-  Each example lasts up to four seconds. OpenBean keeps these clips in memory and skips logged dictation.
+  Each example lasts up to four seconds. OpenBean saves these clips with unfinished work and skips logged dictation.
   **API Zero Data Retention does not apply to a Codex subscription.** Turning off
   [model training](https://help.openai.com/en/articles/7730893) still allows data retention.
   OpenBean stops if the CLI cannot transcribe audio. It never switches providers automatically.
