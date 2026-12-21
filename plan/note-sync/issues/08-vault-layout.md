@@ -1,6 +1,7 @@
 # What does the vault look like with every layer in place?
 
-Status: open
+Status: claimed
+Assignee: agent (this session)
 Type: HITL, prototype
 Labels: wayfinder:prototype
 Part of: [Note sync](../map.md)
