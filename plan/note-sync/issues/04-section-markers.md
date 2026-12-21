@@ -1,6 +1,7 @@
 # How does a note mark what OpenBean owns and what the user edited?
 
-Status: open
+Status: claimed
+Assignee: agent (this session)
 Type: HITL, grilling
 Labels: wayfinder:grilling
 Part of: [Note sync](../map.md)
