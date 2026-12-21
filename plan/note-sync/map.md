@@ -32,13 +32,15 @@ A build-ready spec for syncing OpenBean's recordings, diary and to-dos into note
 - [How can OpenBean write Obsidian notes it can read back safely?](issues/01-obsidian-round-trip.md): properties, block ids and comments are the anchors, and to-do ids need the Tasks or Dataview syntax. Whether Obsidian keeps them through edits is undocumented and goes to the prototype. Detection uses a bookmarked folder, file coordination and a scan.
 - [What do Reminders, Todoist, Notion and Apple Notes offer for two-way sync?](issues/02-destination-apis.md): Reminders reads back natively and comes first after the Obsidian core, then Todoist, then Notion through pasted tokens kept in the Keychain. Apple Notes can't flow back, which [What does Apple Notes get when nothing can flow back from it?](issues/09-apple-notes.md) decides.
 - [Where do titles, to-dos, people and notes live in OpenBean today?](issues/03-codebase-today.md): only recordings, conversations and days have ids. To-dos, people and projects are plain strings, ticks are keyed by to-do text, and nothing reads a note back. A tick in Obsidian makes today's writer save a second file. The iPhone writes no Markdown, and note transcripts still contain logged dictation.
+- [Which privacy layers exist, and how does the user route each one?](issues/06-privacy-model.md): personal, work and private, where only the user or a rule sets private. Private hides the transcript by default, routing is a label, part and destination matrix, and the latest manual label wins. Dictation leaves note transcripts as a fix ahead of the sync.
 
 ## Not yet specified
 
 - **Rollup content and cost.** What a week, month and year note holds, how open to-dos carry forward, and how many LLM requests each costs. Waits on the stable to-do model.
 - **People and project notes.** How spellings merge, where a project comes from, and what the user edits there. Waits on the vault layout.
 - **Flow back beyond ticks.** How a name correction reaches the word list, and whether a rewritten summary changes the diary and rollups built from it. Waits on the section markers.
-- **Settings and the rules file.** The presets, the schema of the rules file, and how it expresses private routing. Waits on the privacy model.
+- **Settings and the rules file.** The presets, the rules file's schema for the routing matrix and rule conditions, and how Settings shows them.
+- **Place and calendar data.** Place rules need a location OpenBean doesn't record today, likely from the iPhone during a recording, and calendar rules need calendar access on the Mac. Both need a permission and storage decision.
 - **Destination details.** How each to-do destination maps lists, projects and privacy layers, and the three facts research could not confirm. Waits on the stable to-do model.
 - **Existing notes.** How notes written before the change, and the second files written beside edited notes, move to the new layout.
 
