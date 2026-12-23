@@ -1,6 +1,7 @@
 # What does Apple Notes get when nothing can flow back from it?
 
-Status: open
+Status: claimed
+Assignee: agent (this session)
 Type: HITL, grilling
 Labels: wayfinder:grilling
 Part of: [Note sync](../map.md)
