@@ -378,6 +378,19 @@ struct CloudQueueTests {
         #expect(nextSync != first, "each sync gets its own batch")
     }
 
+    @Test func trustedGatewayStartsOnlyNewSyncJobs() throws {
+        let url = try recording(seconds: 1)
+        let saved = #"{"provider":"codex","codexProvider":"home","gatewayURL":"http://127.0.0.1:8000/v1"}"#
+        let gateway = try JSONDecoder().decode(CloudIdentity.self, from: Data(saved.utf8))
+        var state = CloudQueueState()
+        state.approve(gateway)
+        #expect(!gateway.isVerified)
+        #expect(!state.isApproved(gateway), "A gateway never approves a manual batch")
+        _ = state.enqueueAutomatic(try job(url, id: 1), identity: .codex("home"), joining: nil)
+        _ = state.enqueueAutomatic(try job(url, id: 2), identity: gateway, joining: nil)
+        #expect(state.next?.recording == 2)
+    }
+
     @Test func identityNeedsAUserAndIgnoresBlankFields() {
         #expect(!CloudIdentity(provider: .codex, codexProvider: "openai", userID: " ", accountID: "").isVerified)
         let workspace = CloudIdentity(provider: .codex, codexProvider: "openai", accountID: "workspace-1")
