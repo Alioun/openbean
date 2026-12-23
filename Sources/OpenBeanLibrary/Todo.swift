@@ -2,14 +2,14 @@
 
 import Foundation
 
-/// The id a to-do keeps for its whole life, written as `ob-` and lowercase letters or digits.
+/// The id a to-do keeps for its whole life, written as `ob-` and six lowercase letters or digits.
 /// In Markdown it ends the to-do's line as the block id `^ob-7k3f9a`.
 public struct TodoID: Hashable, Sendable, Codable, CustomStringConvertible {
     public let rawValue: String
 
     public init?(_ s: String) {
         let body = s.dropFirst(3)
-        guard s.hasPrefix("ob-"), !body.isEmpty, body.utf8.allSatisfy(Self.alphabet.contains) else { return nil }
+        guard s.hasPrefix("ob-"), body.utf8.count == 6, body.utf8.allSatisfy(Self.alphabet.contains) else { return nil }
         rawValue = s
     }
 

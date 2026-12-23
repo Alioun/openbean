@@ -6,7 +6,7 @@ import XCTest
 final class TodoTests: XCTestCase {
     func testTodoIDAcceptsOnlyWhatMarkdownCanCarry() {
         XCTAssertEqual(TodoID("ob-7k3f9a")?.rawValue, "ob-7k3f9a")
-        for bad in ["", "ob-", "7k3f9a", "ob-7K3F", "ob-7k 3", "ob-ä1", "^ob-7k3f", "ob-7k\n"] {
+        for bad in ["", "ob-", "7k3f9a", "ob-7k3f9", "ob-7k3f9ab", "ob-7K3F9A", "ob-7k 3f9", "ob-7k3fä", "^ob-7k3f9a", "ob-7k3f9\n"] {
             XCTAssertNil(TodoID(bad), bad)
         }
     }
