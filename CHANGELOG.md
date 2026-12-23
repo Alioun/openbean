@@ -56,6 +56,7 @@ The fork has no binary release yet. Build it from source as the [README](README.
 
 ### Fixed
 
+- Recording notes leave out logged Heart mode dictation, as summaries and the diary already did.
 - On firmware 03.5x and 03.6x, a file list the recorder refuses with `FF` is an error, so the app no longer drops
   recordings it hasn't downloaded. `bind` refuses to overwrite an existing key file.
 - OpenBean asks before it deletes the local copy of a recording that is no longer on the recorder.

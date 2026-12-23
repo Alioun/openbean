@@ -161,7 +161,7 @@ dictation shows the live preview and SenseVoice-Small writes the final text.
 Before you send audio, check these points:
 
 - **Dictation.** Uploads include any dictation the recorder captured in Heart mode. Live voice typing processes audio locally.
-  Optional text clean-up sends dictated text to your chosen LLM server. Summaries and the diary skip logged Heart mode dictation.
+  Optional text clean-up sends dictated text to your chosen LLM server. Summaries, the diary and recording notes skip logged Heart mode dictation.
 - **Billing.** Astra uses your Codex plan or your provider's prices. Deepgram and the OpenAI API need their own API
   keys. You can save them in Keychain. OpenAI API billing is separate from a ChatGPT subscription.
   If a response goes missing, OpenBean retries once. Deepgram receives the whole recording again.

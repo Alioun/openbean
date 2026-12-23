@@ -187,7 +187,7 @@ Closing the preview leaves both versions available.
 
 Saving applies your personal word list locally and uses your summary and diary settings. Those settings can send
 text to a separate service with its own retention policy. OpenBean excludes segments that overlap logged Heart mode
-dictation from summaries and the diary. Pauses can shift the audio relative to the dictation log, so OpenBean
+dictation from summaries, the diary and recording notes. Pauses can shift the audio relative to the dictation log, so OpenBean
 excludes all possible matches. This can omit nearby speech.
 
 ### Providers and retention
@@ -236,7 +236,8 @@ diary, conversations, Recognise my voice, the word list and the MCP tools use.
 - *Save a note for each recording to a folder* — pick a folder (for example inside an Obsidian vault) and OpenBean
   writes `<yyyy-MM-dd>-<title>.md` there after each transcription (and summary): YAML frontmatter (`title`,
   `created_at`, `duration`, `source: openbean`, `recording_id`, `tags: [recording]`), the summary, key points, action
-  items, an `openbean://open/<id>` link and the transcript with `[mm:ss]` timestamps. Audio is not copied. If the name
+  items, an `openbean://open/<id>` link and the transcript with `[mm:ss]` timestamps. Audio is not copied. Text you dictated into
+  other apps during a Heart mode recording stays out of the note. Copy and Markdown export still include it. If the name
   is taken the start time is added (`-HHmm`). Summarising again rewrites the same file — unless you have edited it
   since: then OpenBean leaves your edit alone and writes a new file next to it (*Export → Save note to folder* asks
   instead: replace or save as new). *Save notes for existing recordings* back-fills notes for transcribed recordings
