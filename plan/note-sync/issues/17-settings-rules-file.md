@@ -1,6 +1,7 @@
 # What do Settings and the rules file look like?
 
-Status: open
+Status: claimed
+Assignee: agent (this session)
 Type: HITL, grilling
 Labels: wayfinder:grilling
 Part of: [Note sync](../map.md)

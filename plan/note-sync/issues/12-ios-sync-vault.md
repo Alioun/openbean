@@ -1,6 +1,7 @@
 # Can the iPhone's folder picker reach an Obsidian Sync vault?
 
-Status: open
+Status: claimed
+Assignee: agent (this session)
 Type: HITL, task
 Labels: wayfinder:task
 Part of: [Note sync](../map.md)
