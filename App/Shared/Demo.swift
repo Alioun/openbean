@@ -272,11 +272,11 @@ enum DemoData {
             return convs.filter { b.day(of: $0.1.wallStart) == day }.sorted { $0.1.wallStart < $1.1.wallStart }
         }
         func dayConversations(_ cs: [(Recording, Conversation)]) -> [DayConversation] {
-            cs.map { DayConversation(ref: ConversationRef(recording: $0.0.id, index: $0.1.index), wallStart: $0.1.wallStart,
+            cs.map { DayConversation(ref: ConversationRef(recording: $0.0.id, uid: $0.1.uid), wallStart: $0.1.wallStart,
                                      wallEnd: $0.1.wallEnd, kind: $0.1.kind, title: $0.1.summary?.title, summary: $0.1.summary?.summary) }
         }
         func ref(_ cs: [(Recording, Conversation)], _ title: String) -> [ConversationRef] {
-            cs.filter { $0.1.summary?.title.hasPrefix(title) == true }.map { ConversationRef(recording: $0.0.id, index: $0.1.index) }
+            cs.filter { $0.1.summary?.title.hasPrefix(title) == true }.map { ConversationRef(recording: $0.0.id, uid: $0.1.uid) }
         }
         func write(_ n: Int, _ status: DayFile.Status, _ diary: Diary?) {
             let cs = onDay(n)
@@ -294,7 +294,7 @@ enum DemoData {
         var people: [DiaryName] = []
         for (r, c) in today {
             for n in c.summary?.people ?? [] {
-                let ref = ConversationRef(recording: r.id, index: c.index)
+                let ref = ConversationRef(recording: r.id, uid: c.uid)
                 if let i = people.firstIndex(where: { $0.name == n }) { people[i].refs.append(ref) } else { people.append(DiaryName(name: n, refs: [ref])) }
             }
         }

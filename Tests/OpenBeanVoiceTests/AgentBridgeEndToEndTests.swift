@@ -42,7 +42,7 @@ final class AgentBridgeEndToEndTests: XCTestCase {
                 try await ConversationSummarizer(summarizer).summarize(lines)
             }
             let s = try XCTUnwrap(r.summary)
-            inputs.append(DiaryWriter.Input(ref: ConversationRef(recording: 1001, index: i), wallStart: t0.addingTimeInterval(Double(i) * 10_800),
+            inputs.append(DiaryWriter.Input(ref: ConversationRef(recording: 1001, uid: i), wallStart: t0.addingTimeInterval(Double(i) * 10_800),
                                             wallEnd: t0.addingTimeInterval(Double(i) * 10_800 + 1800), kind: r.kind, summary: s, chars: 800))
         }
         let out = try await LLMPurpose.$current.withValue("diary 2026-12-09") {
@@ -54,7 +54,7 @@ final class AgentBridgeEndToEndTests: XCTestCase {
         let e = JSONEncoder()
         e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         print("—— agent 那边（经 openbean-mcp）——\n" + log.joined(separator: "\n"))
-        print("—— App 这边 ——\n段摘要：" + inputs.map { "\($0.ref.recording)#\($0.ref.index) \($0.summary?.title ?? "-")" }.joined(separator: "，"))
+        print("—— App 这边 ——\n段摘要：" + inputs.map { "\($0.ref.recording)#\($0.ref.uid) \($0.summary?.title ?? "-")" }.joined(separator: "，"))
         print("日记（\(out.status.rawValue)，\(out.calls) 次调用，模型 \(bridge.modelName)）：")
         print(String(decoding: try e.encode(out.diary), as: UTF8.self))
 
@@ -62,8 +62,8 @@ final class AgentBridgeEndToEndTests: XCTestCase {
         XCTAssertEqual(inputs.map { $0.summary?.title }, ["远山咖啡报价", "新门店选址"])
         XCTAssertEqual(d.overview, "上午定了报价的期限，下午定了新门店的选址。")
         XCTAssertEqual(d.todos.map(\.text), ["周三前把报价发给刘经理"])
-        XCTAssertEqual(d.todos.first?.refs, [ConversationRef(recording: 1001, index: 0)])
-        XCTAssertEqual(d.decisions.first?.refs, [ConversationRef(recording: 1001, index: 1)])
+        XCTAssertEqual(d.todos.first?.refs, [ConversationRef(recording: 1001, uid: 0)])
+        XCTAssertEqual(d.decisions.first?.refs, [ConversationRef(recording: 1001, uid: 1)])
         XCTAssertEqual(bridge.modelName, "agent: fake-agent")
         XCTAssertEqual(log.filter { $0.hasPrefix("answered") }.count, 3)
         XCTAssertTrue(AgentLLMQueue(library: library).pending().isEmpty)

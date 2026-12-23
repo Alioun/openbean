@@ -29,7 +29,7 @@ final class MarkTextTests: XCTestCase {
         let t0 = Date(timeIntervalSince1970: 1_794_500_000)
         let w = DiaryWriter(Summarizer(service: LLMService(endpoint: URL(string: "http://127.0.0.1:9")!)), timeZone: TimeZone(identifier: "UTC")!)
         func input(marks: [String]) -> DiaryWriter.Input {
-            DiaryWriter.Input(ref: ConversationRef(recording: 1, index: 0), wallStart: t0, wallEnd: t0.addingTimeInterval(60),
+            DiaryWriter.Input(ref: ConversationRef(recording: 1, uid: 0), wallStart: t0, wallEnd: t0.addingTimeInterval(60),
                               kind: "conversation", summary: ConversationSummary(title: "报价", summary: "讨论了报价。"), chars: 600,
                               marks: marks)
         }
@@ -41,7 +41,7 @@ final class MarkTextTests: XCTestCase {
 
     private func day(marks: [DiaryMark]) -> DayFile {
         let t = Date(timeIntervalSince1970: 1_794_560_400) // 2026-11-13 09:00 UTC
-        let a = ConversationRef(recording: 7, index: 0)
+        let a = ConversationRef(recording: 7, uid: 0)
         return DayFile(date: "2026-11-13", timeZone: "UTC", dayStartHour: 4, signature: "x", status: .brief,
                        conversations: [DayConversation(ref: a, wallStart: t, wallEnd: t.addingTimeInterval(1800), title: "周会")],
                        diary: nil, model: nil, createdAt: t, marks: marks)
@@ -49,7 +49,7 @@ final class MarkTextTests: XCTestCase {
 
     func testDiaryNoteHasMarksSectionOnlyWhenThereAreMarks() {
         let t = Date(timeIntervalSince1970: 1_794_560_400)
-        let m = DiaryMark(ref: ConversationRef(recording: 7, index: 0), at: 125, wall: t.addingTimeInterval(125),
+        let m = DiaryMark(ref: ConversationRef(recording: 7, uid: 0), at: 125, wall: t.addingTimeInterval(125),
                           quote: ["我们开始吧。", "先说报价。", "报价按三万个算。"])
         let utc = TimeZone(identifier: "UTC")!
         var labels = DiaryNote.Labels()

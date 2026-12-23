@@ -6,8 +6,9 @@ import Foundation
 /// `<录音 id>/segments.json`：一条录音按停顿切成的对话段（「段」= 一场连续的谈话，不是转写里的一句）。
 ///
 /// - 只存句子下标、时间和（以后的）段摘要，不复制转写文字；原文以 transcript.json 为准。
-/// - 由转写算出来，可以随时重算：`transcriptHash` 和转写对不上（重新转写、词表回填改了字）、
+/// - 切法由转写算出来，可以随时重算：`transcriptHash` 和转写对不上（重新转写、词表回填改了字）、
 ///   切段规则或参数变了，就整份作废重算；重算时范围和文字都没变的段保留它的摘要。
+/// - 重算不换身份：新的段按共同的时间认出它就是哪一段旧的（`ConversationMatching`），接过 `uid` 和用户改过的内容。
 /// - 读的时候宽容：缺字段用默认值，多出来的字段忽略，坏掉的段跳过。日期写成 ISO 8601 字符串，
 ///   也认 App 的 JSONEncoder 默认格式（2001 年起的秒数）。
 public struct ConversationFile: Codable, Sendable, Hashable {
@@ -23,15 +24,23 @@ public struct ConversationFile: Codable, Sendable, Hashable {
     public var segments: [Conversation]
     /// 切段时当作语音输入跳过的句子下标（升序；见 VoiceTypingLog）。没有时文件里不写
     public var voiceTyping: [Int]
+    /// 下一个从没用过的 `Conversation.uid`：去掉的段的号不再给别的段用
+    public var nextUID: Int
 
     public init(version: Int = ConversationFile.currentVersion, segmenter: Int = Segmenter.version, transcriptHash: String,
-                params: Segmenter.Params, segments: [Conversation], voiceTyping: [Int] = []) {
+                params: Segmenter.Params, segments: [Conversation], voiceTyping: [Int] = [], nextUID: Int = 0) {
         self.version = version
         self.segmenter = segmenter
         self.transcriptHash = transcriptHash
         self.params = params
         self.segments = segments
         self.voiceTyping = voiceTyping
+        self.nextUID = Self.unused(nextUID, segments)
+    }
+
+    /// 文件里记的号小了（或旧文件没记）时，从现有的段推出来
+    private static func unused(_ stored: Int, _ segments: [Conversation]) -> Int {
+        max(stored, (segments.map(\.uid).max() ?? -1) + 1)
     }
 
     /// 和这份转写、这套参数、这组语音输入句子还对得上（对不上就该重算）
@@ -73,7 +82,8 @@ public struct ConversationFile: Codable, Sendable, Hashable {
         return end.timeIntervalSince(start) - duration > 5
     }
 
-    /// 切段并生成一份新文件。`previous` 里范围和文字都没变的段，留下它的种类和摘要。
+    /// 切段并生成一份新文件。`previous` 里范围和文字都没变的段，留下它的种类和摘要；
+    /// 时间对得上的段（不管文字变没变）接过旧段的 `uid` 和用户改过的内容，对不上的拿一个没用过的号。
     /// `marks` 是这条录音的重点标记（marks.json，秒）：先归句再归段（见 `MarkPlacement`），写进每段的 `marks`。
     /// `voiceTyping` 是要跳过的句子（录音豆在录时用语音输入说的话，见 VoiceTypingLog）：只用其余的句子切段、
     /// 算段的起止和指纹；为了让各段仍然首尾相接、盖住整份转写，跳过的句子归进它前面的那段（在开头的归第一段），
@@ -85,16 +95,24 @@ public struct ConversationFile: Codable, Sendable, Hashable {
         let kept = lines.indices.filter { !voiceTyping.contains($0) }
         let pieces = Segmenter.split(kept.map { Segmenter.Line(start: lines[$0].start, end: lines[$0].end) }, params: params)
         let old = Dictionary((previous?.segments ?? []).map { ("\($0.from)-\($0.to)-\($0.hash)", $0) }, uniquingKeysWith: { a, _ in a })
+        let matched = ConversationMatching.match(pieces.map { $0.start...max($0.start, $0.end) },
+                                                 to: (previous?.segments ?? []).map { $0.start...max($0.start, $0.end) })
+        var nextUID = previous?.nextUID ?? 0
         let segs = pieces.enumerated().map { k, p -> Conversation in
             let from = k == 0 ? 0 : kept[p.lines.lowerBound]
             let to = k == pieces.count - 1 ? lines.count : kept[pieces[k + 1].lines.lowerBound]
             let range = from..<to
             let skipped = range.filter { voiceTyping.contains($0) }
             let hash = fingerprint(range.filter { !voiceTyping.contains($0) }.map { lines[$0] })
-            var c = Conversation(index: k, from: from, to: to, start: p.start, end: p.end,
+            var c = Conversation(index: k, uid: nextUID, from: from, to: to, start: p.start, end: p.end,
                                  wallStart: recordingStart.addingTimeInterval(p.start), wallEnd: recordingStart.addingTimeInterval(p.end),
                                  wallApprox: wallApprox, cut: p.cut, candidates: p.candidates.map { kept[$0] }, hash: hash,
                                  marks: range.flatMap { markLines[$0] ?? [] }.sorted(), voiceTyping: skipped)
+            if let o = matched[k].flatMap({ previous?.segments[$0] }) {
+                c.inherit(from: o)
+            } else {
+                nextUID += 1
+            }
             if let o = old["\(c.from)-\(c.to)-\(hash)"] {
                 c.kind = o.kind
                 c.summary = o.summary
@@ -105,7 +123,7 @@ public struct ConversationFile: Codable, Sendable, Hashable {
             return c
         }
         return ConversationFile(transcriptHash: fingerprint(lines), params: params, segments: segs,
-                                voiceTyping: voiceTyping.filter { lines.indices.contains($0) }.sorted())
+                                voiceTyping: voiceTyping.filter { lines.indices.contains($0) }.sorted(), nextUID: nextUID)
     }
 
     // MARK: 读写
@@ -121,7 +139,7 @@ public struct ConversationFile: Codable, Sendable, Hashable {
         return try e.encode(self)
     }
 
-    enum Keys: String, CodingKey { case version, segmenter, transcriptHash, params, segments, voiceTyping }
+    enum Keys: String, CodingKey { case version, segmenter, transcriptHash, params, segments, voiceTyping, nextUID }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
@@ -131,6 +149,7 @@ public struct ConversationFile: Codable, Sendable, Hashable {
         params = (try? c.decodeIfPresent(Segmenter.Params.self, forKey: .params)) ?? .standard
         segments = ((try? c.decodeIfPresent([Lenient<Conversation>].self, forKey: .segments)) ?? []).compactMap(\.value)
         voiceTyping = (try? c.decodeIfPresent([Int].self, forKey: .voiceTyping)) ?? []
+        nextUID = Self.unused((try? c.decodeIfPresent(Int.self, forKey: .nextUID)) ?? 0, segments)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -141,13 +160,46 @@ public struct ConversationFile: Codable, Sendable, Hashable {
         try c.encode(params, forKey: .params)
         try c.encode(segments, forKey: .segments)
         if !voiceTyping.isEmpty { try c.encode(voiceTyping, forKey: .voiceTyping) }
+        try c.encode(nextUID, forKey: .nextUID)
     }
+}
+
+/// 重新切段以后，哪一段新的就是哪一段旧的
+public enum ConversationMatching {
+    /// 新段的下标 → 旧段的下标。共同的时间超过两段中较短那段的一半才算同一段；
+    /// 每段旧的只交给共同时间最长的那段新的，每段新的也只接一段旧的
+    public static func match(_ new: [ClosedRange<Double>], to old: [ClosedRange<Double>]) -> [Int: Int] {
+        func length(_ r: ClosedRange<Double>) -> Double { r.upperBound - r.lowerBound }
+        var pairs: [(new: Int, old: Int, shared: Double)] = []
+        for (n, a) in new.enumerated() {
+            for (o, b) in old.enumerated() where a.overlaps(b) {
+                let shared = length(a.clamped(to: b))
+                if a == b || shared > min(length(a), length(b)) / 2 { pairs.append((n, o, shared)) }
+            }
+        }
+        // 一样长时取靠前的，结果和输入的顺序无关
+        pairs.sort { ($1.shared, $0.old, $0.new) < ($0.shared, $1.old, $1.new) }
+        var out: [Int: Int] = [:]
+        var taken = Set<Int>()
+        for p in pairs where out[p.new] == nil && taken.insert(p.old).inserted { out[p.new] = p.old }
+        return out
+    }
+}
+
+/// 用户改过的内容，比以后每一次摘要都优先。没改过的项是 nil
+public struct ConversationEdits: Codable, Sendable, Hashable {
+    public var title: Stamped<String>?
+    public var summary: Stamped<String>?
+    public var keyPoints: Stamped<[String]>?
+    public var decisions: Stamped<[String]>?
 }
 
 /// 一段对话
 public struct Conversation: Codable, Sendable, Hashable, Identifiable {
-    /// 这条录音里的第几段（从 0 开始）
+    /// 现在排在这条录音的第几段（从 0 开始）。重新切段后会变，指代一段对话时用 `uid`
     public var index: Int
+    /// 这段对话的号，一直不变（`ConversationRef` 用它）。旧文件没写时等于 `index`
+    public var uid: Int
     /// 转写句子下标，左闭右开
     public var from: Int
     public var to: Int
@@ -175,8 +227,9 @@ public struct Conversation: Codable, Sendable, Hashable, Identifiable {
     public var summarizedAt: Date?
     /// 写段摘要时这段的「认出我的声音」统计（那时这条录音有能用的标签才有）；没有 = 摘要是不带标签写的
     public var wearer: WearerStats?
+    public var edits: ConversationEdits?
 
-    public var id: Int { index }
+    public var id: Int { uid }
     public var lines: Range<Int> { from..<max(from, to) }
     public var duration: Double { max(end - start, 0) }
     /// 段里不是语音输入的句子下标（段摘要、日记只用这些）
@@ -186,11 +239,25 @@ public struct Conversation: Codable, Sendable, Hashable, Identifiable {
         return lines.filter { !skip.contains($0) }
     }
 
-    public init(index: Int, from: Int, to: Int, start: Double, end: Double, wallStart: Date, wallEnd: Date,
+    /// 这段是不是照这份转写切的。不是时（语音输入记录读不出来，重新转写后留着旧的段）句子下标指着别的句子，
+    /// 跳过语音输入的那些也不对：这段的句子不能摘、不能发给模型
+    public func isCut(from transcript: [ConversationFile.Line]) -> Bool {
+        from >= 0 && to <= transcript.count && hash == ConversationFile.fingerprint(spokenLines.map { transcript[$0] })
+    }
+
+    /// 接过 `old` 的身份：不管摘要要不要重写都跟着走的内容（标签以后也放在这里）。待办记录按 `uid` 指过来，不用抄
+    mutating func inherit(from old: Conversation) {
+        uid = old.uid
+        edits = old.edits
+    }
+
+    /// `uid` 不给时等于 `index`
+    public init(index: Int, uid: Int? = nil, from: Int, to: Int, start: Double, end: Double, wallStart: Date, wallEnd: Date,
                 wallApprox: Bool = false, cut: Segmenter.Cut = .recordingStart, candidates: [Int] = [], hash: String = "",
                 marks: [Double] = [], voiceTyping: [Int] = [], kind: String? = nil, summary: ConversationSummary? = nil,
                 summaryModel: String? = nil, summarizedAt: Date? = nil, wearer: WearerStats? = nil) {
         self.index = index
+        self.uid = uid ?? index
         self.from = from
         self.to = to
         self.start = start
@@ -211,8 +278,8 @@ public struct Conversation: Codable, Sendable, Hashable, Identifiable {
     }
 
     enum Keys: String, CodingKey {
-        case index, from, to, start, end, wallStart, wallEnd, wallApprox, cut, candidates, hash, marks, voiceTyping, kind, summary,
-             summaryModel, summarizedAt, wearer
+        case index, uid, from, to, start, end, wallStart, wallEnd, wallApprox, cut, candidates, hash, marks, voiceTyping, kind, summary,
+             summaryModel, summarizedAt, wearer, edits
     }
 
     public init(from decoder: Decoder) throws {
@@ -224,6 +291,7 @@ public struct Conversation: Codable, Sendable, Hashable, Identifiable {
             throw DecodingError.dataCorruptedError(forKey: .to, in: c, debugDescription: "bad line range")
         }
         index = (try? c.decodeIfPresent(Int.self, forKey: .index)) ?? 0
+        uid = (try? c.decodeIfPresent(Int.self, forKey: .uid)) ?? index
         start = (try? c.decodeIfPresent(Double.self, forKey: .start)) ?? 0
         end = (try? c.decodeIfPresent(Double.self, forKey: .end)) ?? start
         wallStart = ISODate.decode(c, .wallStart) ?? .distantPast
@@ -239,11 +307,13 @@ public struct Conversation: Codable, Sendable, Hashable, Identifiable {
         summaryModel = try? c.decodeIfPresent(String.self, forKey: .summaryModel)
         summarizedAt = ISODate.decode(c, .summarizedAt)
         wearer = try? c.decodeIfPresent(WearerStats.self, forKey: .wearer)
+        edits = try? c.decodeIfPresent(ConversationEdits.self, forKey: .edits)
     }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: Keys.self)
         try c.encode(index, forKey: .index)
+        try c.encode(uid, forKey: .uid)
         try c.encode(from, forKey: .from)
         try c.encode(to, forKey: .to)
         try c.encode(start, forKey: .start)
@@ -262,6 +332,7 @@ public struct Conversation: Codable, Sendable, Hashable, Identifiable {
         try c.encode(summaryModel, forKey: .summaryModel)
         try c.encode(summarizedAt.map(ISODate.string), forKey: .summarizedAt)
         try c.encodeIfPresent(wearer, forKey: .wearer)
+        try c.encodeIfPresent(edits, forKey: .edits)
     }
 }
 

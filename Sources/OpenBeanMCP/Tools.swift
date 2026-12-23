@@ -265,12 +265,12 @@ public final class LibraryTools: @unchecked Sendable {
             } else {
                 lines.append("Marks (moments the user marked as important on the recorder; what they said usually follows within a second or two):")
                 lines += marks.map { m in
-                    "- \(clock(m)) (\(localDateTime(r.start.addingTimeInterval(m))))" + (conversation(m).map { ", conversation \($0.index)" } ?? "")
+                    "- \(clock(m)) (\(localDateTime(r.start.addingTimeInterval(m))))" + (conversation(m).map { ", conversation \($0.uid)" } ?? "")
                 }
             }
             o["marks"] = .array(marks.map { m in
                 var mo: [String: JSON] = ["seconds": .double(m), "time": .string(iso(r.start.addingTimeInterval(m)))]
-                mo["conversation"] = conversation(m).map { .int($0.index) } ?? .null
+                mo["conversation"] = conversation(m).map { .int($0.uid) } ?? .null
                 return .object(mo)
             })
         } else {
@@ -304,9 +304,9 @@ public final class LibraryTools: @unchecked Sendable {
         var conv: Conversation?
         if let n = try number(a, "conversation") {
             let all = library.conversations(r.id)
-            guard let c = all.first(where: { Double($0.index) == n }) else {
+            guard let c = all.first(where: { Double($0.uid) == n }) else {
                 throw ToolError(all.isEmpty ? "Recording \(r.id) isn't split into conversations; read it with start_seconds / end_seconds."
-                                : "Recording \(r.id) has conversations 0 to \(all.count - 1); there is no conversation \(seconds(n)).")
+                                : "Recording \(r.id) has conversations \(all.map { "\($0.uid)" }.joined(separator: ", ")); there is no conversation \(seconds(n)).")
             }
             conv = c
             from = c.start
@@ -335,7 +335,7 @@ public final class LibraryTools: @unchecked Sendable {
         }
         let s = library.summary(r.id).value
         var span = (from > 0 || to != nil) ? " from \(timestamp(from)) to \(to.map(timestamp) ?? "the end")" : ""
-        if let conv { span = ", conversation \(conv.index)" + span }
+        if let conv { span = ", conversation \(conv.uid)" + span }
         var lines = ["Transcript of recording \(r.id) (\(title(r, s) ?? "untitled"), started \(localDateTime(r.start)))\(span):"]
         if picked.isEmpty { lines.append("(nothing in this range; the recording is \(clock(r.duration)) long)") }
         lines += picked.map { "\(timestamp($0.start)) \($0.text)" }
@@ -480,8 +480,9 @@ public final class LibraryTools: @unchecked Sendable {
     /// 「09:12–09:40」（墙上时间只是近似时前面加 ~）
     func wall(_ c: Conversation) -> String { (c.wallApprox ? "~" : "") + "\(time(c.wallStart))–\(time(c.wallEnd))" }
 
+    /// `index` 这个键名留给已有的 agent 用，值是 `Conversation.uid`（日记的出处、get_transcript 的 conversation 都是它）
     func conversationJSON(_ r: LibraryRecording, _ c: Conversation) -> JSON {
-        var o: [String: JSON] = ["recording_id": .int(Int(r.id)), "index": .int(c.index), "start": .string(iso(c.wallStart)),
+        var o: [String: JSON] = ["recording_id": .int(Int(r.id)), "index": .int(c.uid), "start": .string(iso(c.wallStart)),
                                  "end": .string(iso(c.wallEnd)), "approximate_time": .bool(c.wallApprox),
                                  "start_seconds": .double(c.start), "end_seconds": .double(c.end), "kind": .from(c.kind)]
         if let s = c.summary {
@@ -500,7 +501,7 @@ public final class LibraryTools: @unchecked Sendable {
 
     func refText(_ ref: ConversationRef, _ byRef: [ConversationRef: DayConversation]) -> String {
         let at = byRef[ref].map { ($0.wallApprox ? "~" : "") + time($0.wallStart) + " " } ?? ""
-        return "\(at)id \(ref.recording) conversation \(ref.index)"
+        return "\(at)id \(ref.recording) conversation \(ref.uid)"
     }
 
     func diaryLines(_ f: DayFile, _ d: Diary) -> [String] {
@@ -527,7 +528,7 @@ public final class LibraryTools: @unchecked Sendable {
     }
 
     func diaryJSON(_ f: DayFile, _ d: Diary) -> JSON {
-        func refs(_ r: [ConversationRef]) -> JSON { .array(r.map { ["recording_id": .int(Int($0.recording)), "conversation": .int($0.index)] }) }
+        func refs(_ r: [ConversationRef]) -> JSON { .array(r.map { ["recording_id": .int(Int($0.recording)), "conversation": .int($0.uid)] }) }
         func items(_ xs: [DiaryItem]) -> JSON {
             .array(xs.map { x in
                 var o: [String: JSON] = ["text": .string(x.text), "owner": .from(x.owner), "sources": refs(x.refs)]
@@ -605,7 +606,7 @@ public final class LibraryTools: @unchecked Sendable {
     }
 
     func conversationLine(_ c: Conversation) -> String {
-        var line = "- conversation \(c.index): \(wall(c))"
+        var line = "- conversation \(c.uid): \(wall(c))"
         if let cs = c.summary {
             if !cs.title.isEmpty { line += " · \(cs.title)" }
             if !cs.summary.isEmpty { line += " — \(cs.summary)" }

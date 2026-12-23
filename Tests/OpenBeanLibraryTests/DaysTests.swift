@@ -15,11 +15,11 @@ final class DaysTests: XCTestCase {
     }
 
     func testRefRoundTrip() {
-        XCTAssertEqual(ConversationRef("1794550000#3"), ConversationRef(recording: 1_794_550_000, index: 3))
+        XCTAssertEqual(ConversationRef("1794550000#3"), ConversationRef(recording: 1_794_550_000, uid: 3))
         XCTAssertNil(ConversationRef("abc#1"))
         XCTAssertNil(ConversationRef("12"))
         XCTAssertNil(ConversationRef("12#-1"))
-        XCTAssertEqual(ConversationRef(recording: 5, index: 0).description, "5#0")
+        XCTAssertEqual(ConversationRef(recording: 5, uid: 0).description, "5#0")
     }
 
     func testKeyAndBack() {
@@ -62,7 +62,7 @@ final class DaysTests: XCTestCase {
     }
 
     func testDayFileRoundTripAndLenientRead() throws {
-        let r = ConversationRef(recording: 9, index: 1)
+        let r = ConversationRef(recording: 9, uid: 1)
         let day = DayFile(date: "2026-11-13", timeZone: "Asia/Shanghai", dayStartHour: 4, signature: "s", status: .diary,
                           conversations: [DayConversation(ref: r, wallStart: at(13, 9), wallEnd: at(13, 10), title: "t")],
                           diary: Diary(overview: "o", highlights: [DiaryItem(text: "h", refs: [r])], decisions: [DiaryItem(text: "d", refs: [r])],

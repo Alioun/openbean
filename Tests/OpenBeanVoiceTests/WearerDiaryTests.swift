@@ -226,7 +226,7 @@ final class WearerDiaryTests: XCTestCase {
 
     private func input(_ i: Int, at minutes: Double, share: Double?, keyPoints: [String] = [], todos: [String] = [],
                        mine: [Int]? = nil, chars: Int = 800) -> DiaryWriter.Input {
-        DiaryWriter.Input(ref: ConversationRef(recording: 1, index: i), wallStart: t0.addingTimeInterval(minutes * 60),
+        DiaryWriter.Input(ref: ConversationRef(recording: 1, uid: i), wallStart: t0.addingTimeInterval(minutes * 60),
                           wallEnd: t0.addingTimeInterval(minutes * 60 + 600), kind: "conversation",
                           summary: ConversationSummary(title: "段\(i)", summary: "摘要\(i)", keyPoints: keyPoints, todos: todos, mine: mine),
                           chars: chars, wearerShare: share)
@@ -315,7 +315,7 @@ final class WearerDiaryTests: XCTestCase {
     }
 
     func testNoteSplitsTodos() {
-        let ref = ConversationRef(recording: 1, index: 0)
+        let ref = ConversationRef(recording: 1, uid: 0)
         func render(_ todos: [DiaryItem]) -> String {
             let day = DayFile(date: "2026-11-16", timeZone: "Asia/Shanghai", dayStartHour: 4, signature: "s", status: .diary,
                               conversations: [DayConversation(ref: ref, wallStart: t0, wallEnd: t0.addingTimeInterval(60))],

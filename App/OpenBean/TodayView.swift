@@ -14,7 +14,7 @@ enum TodayBlock: Identifiable {
     var id: String {
         switch self {
         case let .recording(r): return "r\(r.id)"
-        case let .conversation(r, c): return "c\(r.id)#\(c.index)"
+        case let .conversation(r, c): return "c\(r.id)#\(c.uid)"
         }
     }
 

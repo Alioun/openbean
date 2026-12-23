@@ -85,7 +85,7 @@ final class DiaryWriterTests: XCTestCase {
 
     private func input(_ rec: UInt32, _ i: Int, at minutes: Double, kind: String? = "conversation", chars: Int = 400,
                        keyPoints: [String] = [], decisions: [String] = [], todos: [String] = [], people: [String] = []) -> DiaryWriter.Input {
-        DiaryWriter.Input(ref: ConversationRef(recording: rec, index: i), wallStart: t0.addingTimeInterval(minutes * 60),
+        DiaryWriter.Input(ref: ConversationRef(recording: rec, uid: i), wallStart: t0.addingTimeInterval(minutes * 60),
                           wallEnd: t0.addingTimeInterval(minutes * 60 + 600), kind: kind,
                           summary: ConversationSummary(title: "段\(i)", summary: "摘要\(i)", keyPoints: keyPoints, decisions: decisions,
                                                        todos: todos, people: people),
@@ -123,7 +123,7 @@ final class DiaryWriterTests: XCTestCase {
         XCTAssertEqual(d.overview, "上午开了会，下午打了电话。")
         XCTAssertEqual(d.decisions.map(\.text), ["报价按三万个算"])
         XCTAssertEqual(d.todos.map(\.text), ["周三前发报价", "数字出处"])
-        XCTAssertEqual(d.todos[0].refs, [ConversationRef(recording: 1, index: 0), ConversationRef(recording: 1, index: 1)])
+        XCTAssertEqual(d.todos[0].refs, [ConversationRef(recording: 1, uid: 0), ConversationRef(recording: 1, uid: 1)])
         XCTAssertEqual(d.todos[0].owner, "张伟")
         XCTAssertNil(d.todos[1].owner)
         XCTAssertEqual(out.dropped, 3)
@@ -182,7 +182,7 @@ final class DiaryWriterTests: XCTestCase {
         let d = try XCTUnwrap(out.diary)
         // 出处不存在（S9）、出处那段没有要点（S2）、没写出处的丢掉；重复的合并；和定了的事重复的不列
         XCTAssertEqual(d.highlights.map(\.text), ["三万个起每个 0.72 元", "打样要一周"])
-        XCTAssertEqual(d.highlights[0].refs, [ConversationRef(recording: 1, index: 0)])
+        XCTAssertEqual(d.highlights[0].refs, [ConversationRef(recording: 1, uid: 0)])
         XCTAssertNil(d.highlights[0].owner)
         XCTAssertEqual(d.decisions.map(\.text), ["报价按三万个算"])
         XCTAssertEqual(out.dropped, 3)
@@ -242,7 +242,7 @@ final class DiaryNoteTests: XCTestCase {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "Asia/Shanghai")!
         let t = cal.date(from: DateComponents(year: 2026, month: 11, day: 13, hour: 9, minute: 12))!
-        let a = ConversationRef(recording: 7, index: 0), b = ConversationRef(recording: 7, index: 1)
+        let a = ConversationRef(recording: 7, uid: 0), b = ConversationRef(recording: 7, uid: 1)
         let day = DayFile(date: "2026-11-13", timeZone: "Asia/Shanghai", dayStartHour: 4, signature: "x", status: .diary,
                           conversations: [DayConversation(ref: a, wallStart: t, wallEnd: t.addingTimeInterval(1680), title: "周会", summary: "过了进度。"),
                                           DayConversation(ref: b, wallStart: t.addingTimeInterval(7200), wallEnd: t.addingTimeInterval(7260), kind: "fragment")],
@@ -252,7 +252,7 @@ final class DiaryNoteTests: XCTestCase {
                                        people: [DiaryName(name: "小王", refs: [a])]),
                           model: "m", createdAt: t)
         let md = DiaryNote.render(.init(day: day, recordedSeconds: 3700, recordings: [7], timeZone: cal.timeZone) { r in
-            r.index == 0 ? DiaryNote.siblingLink("2026-11-13-周会 (1).md") : "openbean://open/\(r.recording)"
+            r.uid == 0 ? DiaryNote.siblingLink("2026-11-13-周会 (1).md") : "openbean://open/\(r.recording)"
         })
         XCTAssertTrue(md.hasPrefix("---\ndate: 2026-11-13\n"))
         XCTAssertTrue(md.contains("recorded: \"1:01:40\""))
@@ -271,7 +271,7 @@ final class DiaryNoteTests: XCTestCase {
     func testBriefDayListsAllConversations() {
         let t = Date(timeIntervalSince1970: 1_794_550_000)
         let day = DayFile(date: "2026-11-13", timeZone: "UTC", dayStartHour: 4, signature: "x", status: .brief,
-                          conversations: [DayConversation(ref: ConversationRef(recording: 1, index: 0), wallStart: t, wallEnd: t,
+                          conversations: [DayConversation(ref: ConversationRef(recording: 1, uid: 0), wallStart: t, wallEnd: t,
                                                           wallApprox: true, kind: "fragment")],
                           diary: nil, model: nil, createdAt: t)
         let md = DiaryNote.render(.init(day: day, recordedSeconds: 30, recordings: [1], timeZone: TimeZone(identifier: "UTC")!) { _ in "x" })

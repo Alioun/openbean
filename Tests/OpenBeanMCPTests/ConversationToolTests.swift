@@ -90,6 +90,18 @@ final class ConversationToolTests: XCTestCase {
         XCTAssertTrue(none.text.contains("isn't split"))
     }
 
+    /// After a new cut the numbers have gaps, and a number in a diary still leads to the same conversation
+    func testConversationNumberIsItsUIDNotItsPosition() throws {
+        var f = try XCTUnwrap(ConversationFile.read(fx.folder.appendingPathComponent("\(longID)/segments.json")))
+        f.segments[1].uid = 5
+        try fx.write("segments.json", String(decoding: try f.encoded(), as: UTF8.self), id: longID)
+        let r = try call("get_transcript", ["id": .int(Int(longID)), "conversation": 5])
+        XCTAssertEqual(r.structured?["segments"]?.array?.compactMap { $0["text"]?.string }, ["第二件事是招聘。", "下周面试。"])
+        let gone = try call("get_transcript", ["id": .int(Int(longID)), "conversation": 1])
+        XCTAssertTrue(gone.isError)
+        XCTAssertTrue(gone.text.contains("has conversations 0, 5, 2"), gone.text)
+    }
+
     func testStaleSegmentsAreIgnored() throws {
         // 转写改了、segments.json 还没重算：当作没有段
         var changed = lines
@@ -107,7 +119,7 @@ final class ConversationToolTests: XCTestCase {
         f.segments[0].summary = ConversationSummary(title: "报价", summary: "你答应发报价。", keyPoints: ["报价三万个起"],
                                                     todos: ["发报价", "小王订会议室"], mine: [0], said: [.other])
         try fx.write("segments.json", String(decoding: try f.encoded(), as: UTF8.self), id: longID)
-        let a = ConversationRef(recording: longID, index: 0)
+        let a = ConversationRef(recording: longID, uid: 0)
         let day = DayFile(date: "2026-11-12", timeZone: "Asia/Shanghai", dayStartHour: 4, signature: "s", status: .diary,
                           conversations: [DayConversation(ref: a, wallStart: longStart.addingTimeInterval(60), wallEnd: longStart.addingTimeInterval(70))],
                           diary: Diary(overview: "你和小王定了报价。",
@@ -144,7 +156,7 @@ final class ConversationToolTests: XCTestCase {
     }
 
     func testDiaryComesFirst() throws {
-        let a = ConversationRef(recording: longID, index: 0)
+        let a = ConversationRef(recording: longID, uid: 0)
         let day = DayFile(date: "2026-11-12", timeZone: "Asia/Shanghai", dayStartHour: 4, signature: "s", status: .diary,
                           conversations: [DayConversation(ref: a, wallStart: longStart.addingTimeInterval(60), wallEnd: longStart.addingTimeInterval(70))],
                           diary: Diary(overview: "晚上开了个会。", highlights: [DiaryItem(text: "三万个起 0.72 元", refs: [a])],

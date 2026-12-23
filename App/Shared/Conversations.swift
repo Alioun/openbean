@@ -45,6 +45,10 @@ final class ConversationStore {
         let segs = library.transcript(id)
         let lines = segs.map { ConversationFile.Line(start: $0.start, end: $0.end, text: $0.text) }
         let previous = cache[id] ?? ConversationFile.read(Self.url(id))
+        guard previous == nil || Self.dictationLogReadable(for: r) else {
+            Log.write("切段 \(id)：语音输入记录读不出来，留着原来的段")
+            return
+        }
         let skip = Self.voiceTypingLines(for: r, segments: segs)
         let f = ConversationFile.build(lines, recordingStart: r.start,
                                        wallApprox: ConversationFile.likelyPaused(start: r.start, end: r.end, duration: r.duration),
@@ -61,6 +65,11 @@ final class ConversationStore {
             ?? [0..<Double.greatestFiniteMagnitude]
     }
 
+    /// 语音输入记录坏了时不知道该跳过哪些句子：已有的段（号、用户改过的内容、摘要）不能据此重切，等记录能读了再说
+    nonisolated private static func dictationLogReadable(for recording: Recording) -> Bool {
+        recording.source != .heart || VoiceTypingLog.readForCloud(VoiceTypingLog.url(library: AppPaths.library)) != nil
+    }
+
     nonisolated static func voiceTypingLines(for recording: Recording, segments: [TranscriptSegment]) -> Set<Int> {
         guard recording.source == .heart else { return [] }
         if segments.contains(where: { $0.cloudTranscribed == true }) {
@@ -71,18 +80,18 @@ final class ConversationStore {
             .voiceTypingLines(segments.map { ($0.start, $0.end) }, recordingStart: Date(timeIntervalSince1970: TimeInterval(recording.id)))
     }
 
-    /// 写回一段的段摘要。等大模型的时候转写可能变了：段号和这段的指纹都还对得上才写，返回写没写
+    /// 写回一段的段摘要。等大模型的时候转写可能变了：这段还在、指纹也还对得上才写，返回写没写
     @discardableResult
-    func setSummary(_ id: UInt32, index: Int, hash: String, kind: String, summary: ConversationSummary?, model: String,
+    func setSummary(_ ref: ConversationRef, hash: String, kind: String, summary: ConversationSummary?, model: String,
                     wearer: WearerStats? = nil) -> Bool {
-        guard var f = cache[id] ?? ConversationFile.read(Self.url(id)),
-              let i = f.segments.firstIndex(where: { $0.index == index && $0.hash == hash }) else { return false }
+        guard var f = cache[ref.recording] ?? ConversationFile.read(Self.url(ref.recording)),
+              let i = f.segments.firstIndex(where: { $0.uid == ref.uid && $0.hash == hash }) else { return false }
         f.segments[i].kind = kind
         f.segments[i].summary = summary
         f.segments[i].summaryModel = model
         f.segments[i].summarizedAt = Date()
         f.segments[i].wearer = wearer
-        store(f, id)
+        store(f, ref.recording)
         return true
     }
 
@@ -165,6 +174,7 @@ final class ConversationStore {
            old.version == ConversationFile.currentVersion, old.segmenter == Segmenter.version, old.params == .standard {
             return nil
         }
+        guard old == nil || dictationLogReadable(for: recording) else { return nil }
         guard let d = try? Data(contentsOf: tURL), let segs = try? JSONDecoder().decode([TranscriptSegment].self, from: d) else { return nil }
         let lines = segs.map { ConversationFile.Line(start: $0.start, end: $0.end, text: $0.text) }
         let skip = voiceTypingLines(for: recording, segments: segs)
@@ -178,6 +188,10 @@ final class ConversationStore {
 }
 
 extension Conversation {
+    func isCut(from segments: [TranscriptSegment]) -> Bool {
+        isCut(from: segments.map { ConversationFile.Line(start: $0.start, end: $0.end, text: $0.text) })
+    }
+
     func spokenTexts(in segments: [TranscriptSegment]) -> [String] {
         spokenLines.compactMap { segments.indices.contains($0) ? segments[$0].text : nil }
     }

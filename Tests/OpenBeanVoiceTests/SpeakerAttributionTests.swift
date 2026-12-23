@@ -118,7 +118,7 @@ final class SpeakerAttributionSummaryTests: XCTestCase {
 
 final class SpeakerAttributionDiaryTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 1_794_550_000)
-    private let ref = ConversationRef(recording: 1, index: 0)
+    private let ref = ConversationRef(recording: 1, uid: 0)
 
     private func input(keyPoints: [String], said: [Speaker]?, chars: Int = 900) -> DiaryWriter.Input {
         DiaryWriter.Input(ref: ref, wallStart: t0, wallEnd: t0.addingTimeInterval(600), kind: "conversation",

@@ -299,6 +299,8 @@ struct DiarySections: View {
         switch p.kind {
         case .unreachable:
             return String(localized: "The diary wasn't written: the model service couldn't be reached. It will be tried again after the next sync.")
+        case .transcriptChanged:
+            return String(localized: "The diary wasn't written: this day's conversations don't match their transcripts yet. It will be tried again after the next sync.")
         case let .retrying(at):
             return String(localized: "The diary wasn't written: \(why). Trying again automatically after \(at.formatted(date: .omitted, time: .shortened)).")
         case .gaveUp:
@@ -359,7 +361,7 @@ struct DiarySections: View {
         return items.flatMap { item in
             let s = item.conversation.summary
             return (s?.todos ?? []).enumerated().filter { seen.insert($0.element).inserted }.map {
-                DiaryItem(text: $0.element, refs: [ConversationRef(recording: item.key.recording, index: item.key.index)],
+                DiaryItem(text: $0.element, refs: [item.key],
                           mine: s?.isMine($0.offset))
             }
         }

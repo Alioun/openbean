@@ -33,7 +33,7 @@ struct HeartTab: View {
                         .navigationTitle("Heart mode")
                 }
             }
-            .navigationDestination(for: ConversationKey.self) { key in
+            .navigationDestination(for: ConversationRef.self) { key in
                 ConversationDetailView(library: model.library, key: key)
             }
             .navigationDestination(for: HeartRoute.self) { r in
@@ -78,18 +78,12 @@ struct HeartTab: View {
 
 enum HeartRoute: Hashable { case settings }
 
-/// 一段对话：哪条录音的第几段
-struct ConversationKey: Hashable {
-    var recording: UInt32
-    var index: Int
-}
-
 /// 某一天里的一段对话
 struct DayItem: Identifiable {
-    var key: ConversationKey
+    var key: ConversationRef
     var recording: Recording
     var conversation: Conversation
-    var id: ConversationKey { key }
+    var id: ConversationRef { key }
 }
 
 // MARK: - 关着
@@ -233,7 +227,7 @@ struct HeartDayView: View {
         for r in library.recordings where r.transcribed && !r.isDictation && r.start < interval.end
             && r.start >= interval.start.addingTimeInterval(-86_400) {
             for c in library.conversations.conversations(r.id) where b.day(of: c.wallStart) == day {
-                out.append(DayItem(key: ConversationKey(recording: r.id, index: c.index), recording: r, conversation: c))
+                out.append(DayItem(key: ConversationRef(recording: r.id, uid: c.uid), recording: r, conversation: c))
             }
         }
         return out.sorted { $0.conversation.wallStart < $1.conversation.wallStart }

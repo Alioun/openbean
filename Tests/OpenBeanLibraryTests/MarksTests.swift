@@ -39,12 +39,34 @@ final class MarksTests: XCTestCase {
         // 日记里摘的：时刻、所在段、标记那句和前后各一句（不跨段）
         let marks = DiaryMark.collect(recording: 9, recordingStart: t0, conversations: f.segments,
                                       spans: lines.map { ($0.start, $0.end) }, texts: lines.map(\.text))
-        XCTAssertEqual(marks.map(\.ref), [ConversationRef(recording: 9, index: 0), ConversationRef(recording: 9, index: 1),
-                                          ConversationRef(recording: 9, index: 1)])
+        XCTAssertEqual(marks.map(\.ref), [ConversationRef(recording: 9, uid: 0), ConversationRef(recording: 9, uid: 1),
+                                          ConversationRef(recording: 9, uid: 1)])
         XCTAssertEqual(marks[0].quote, ["我们开始吧。", "先说报价。"])
         XCTAssertEqual(marks[1].quote, ["第二件事是招聘。", "下周面试。"]) // 段的第一句：前面那句在别的段，不带
         XCTAssertEqual(marks[2].quote, ["第二件事是招聘。", "下周面试。", "就这样。"])
         XCTAssertEqual(marks[0].wall, t0.addingTimeInterval(65))
+    }
+
+    /// The dictation log couldn't be read after a new transcription, so the old conversations stayed. Their sentence
+    /// numbers belong to the old transcript, and in the new one a dictated sentence sits at a number they call spoken.
+    func testMarksQuoteNothingFromAnotherTranscript() {
+        let t0 = Date(timeIntervalSince1970: 1_794_500_000)
+        let old: [ConversationFile.Line] = [
+            .init(start: 60, end: 64, text: "我们开始吧。"), .init(start: 66, end: 72, text: "密码是一二三。"),
+            .init(start: 74, end: 80, text: "先说报价。"), .init(start: 82, end: 88, text: "下周定。"),
+        ]
+        let new: [ConversationFile.Line] = [
+            .init(start: 60, end: 72, text: "我们开始吧。"), .init(start: 73, end: 74, text: "嗯。"),
+            .init(start: 74, end: 80, text: "密码是一二三。"), .init(start: 82, end: 88, text: "先说报价，下周定。"),
+        ]
+        let f = ConversationFile.build(old, recordingStart: t0, wallApprox: false, marks: [75], voiceTyping: [1])
+        func quotes(_ lines: [ConversationFile.Line]) -> [[String]] {
+            DiaryMark.collect(recording: 9, recordingStart: t0, conversations: f.segments,
+                              spans: lines.map { ($0.start, $0.end) }, texts: lines.map(\.text)).map(\.quote)
+        }
+        XCTAssertEqual(quotes(old), [["先说报价。", "下周定。"]])
+        XCTAssertEqual(quotes(new), [[]])
+        XCTAssertEqual(quotes(Array(old.prefix(3))), [[]])
     }
 
     func testMarksFileAndDayFileRoundTrip() throws {
@@ -55,7 +77,7 @@ final class MarksTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(RecordingMarks.self, from: Data(#"{"marks":[3,"x",1]}"#.utf8)).marks, [1, 3])
 
         let t = Date(timeIntervalSince1970: 1_794_500_000)
-        let ref = ConversationRef(recording: 1, index: 0)
+        let ref = ConversationRef(recording: 1, uid: 0)
         var day = DayFile(date: "2026-11-13", timeZone: "UTC", dayStartHour: 4, signature: "s", status: .brief,
                           conversations: [], diary: nil, model: nil, createdAt: t)
         // 没有标记：不写这个键

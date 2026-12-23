@@ -3,25 +3,25 @@
 import CryptoKit
 import Foundation
 
-/// 指向某条录音的某一段对话：写成 `<录音 id>#<段号>`，日记里每条结论都带一个或几个
+/// 指向某条录音的某一段对话：写成 `<录音 id>#<uid>`（`Conversation.uid`，重新切段后不变），日记里每条结论都带一个或几个
 public struct ConversationRef: Hashable, Sendable, Comparable, Codable, CustomStringConvertible {
     public var recording: UInt32
-    public var index: Int
+    public var uid: Int
 
-    public init(recording: UInt32, index: Int) {
+    public init(recording: UInt32, uid: Int) {
         self.recording = recording
-        self.index = index
+        self.uid = uid
     }
 
     public init?(_ s: String) {
         let p = s.split(separator: "#")
         guard p.count == 2, let r = UInt32(p[0]), let i = Int(p[1]), i >= 0 else { return nil }
         recording = r
-        index = i
+        uid = i
     }
 
-    public var description: String { "\(recording)#\(index)" }
-    public static func < (a: Self, b: Self) -> Bool { (a.recording, a.index) < (b.recording, b.index) }
+    public var description: String { "\(recording)#\(uid)" }
+    public static func < (a: Self, b: Self) -> Bool { (a.recording, a.uid) < (b.recording, b.uid) }
 
     public init(from decoder: Decoder) throws {
         let s = try decoder.singleValueContainer().decode(String.self)
@@ -351,16 +351,18 @@ public struct DiaryMark: Codable, Sendable, Hashable {
     }
 
     /// 一条录音里这些段的标记，按时刻排。`spans` 和 `texts` 是这条录音的转写（每句的起止、文字），
-    /// 用来找标记落在哪句、摘前后各一句；对不上（转写变了还没重算段）时只有时刻
+    /// 用来找标记落在哪句、摘前后各一句；段不是照这份转写切的（`Conversation.isCut`）只有时刻
     public static func collect(recording: UInt32, recordingStart: Date, conversations: [Conversation],
                                spans: [(start: Double, end: Double)], texts: [String]) -> [DiaryMark] {
-        conversations.flatMap { c in
-            c.marks.map { m in
+        let transcript = zip(spans, texts).map { ConversationFile.Line(start: $0.start, end: $0.end, text: $1) }
+        return conversations.flatMap { c in
+            let quotable = c.isCut(from: transcript)
+            return c.marks.map { m in
                 var quote: [String] = []
-                if spans.count == texts.count, let i = MarkPlacement.line(for: m, spans: spans), c.lines.contains(i) {
+                if quotable, let i = MarkPlacement.line(for: m, spans: spans), c.lines.contains(i) {
                     quote = MarkPlacement.quote(texts, line: i, within: c.lines, excluding: Set(c.voiceTyping))
                 }
-                return DiaryMark(ref: ConversationRef(recording: recording, index: c.index), at: m,
+                return DiaryMark(ref: ConversationRef(recording: recording, uid: c.uid), at: m,
                                  wall: recordingStart.addingTimeInterval(m), wallApprox: c.wallApprox, quote: quote)
             }
         }.sorted { $0.wall < $1.wall }
@@ -383,11 +385,11 @@ public struct DayStats: Codable, Sendable, Hashable {
 // MARK: - 归天
 
 public enum DayAssignment {
-    /// 一条录音的各段分别归哪天：按段的开始时刻（墙上时间）。返回 yyyy-MM-dd → 段号
+    /// 一条录音的各段分别归哪天：按段的开始时刻（墙上时间）。返回 yyyy-MM-dd → 各段的 uid
     public static func days(of conversations: [Conversation], boundary: DayBoundary) -> [String: [Int]] {
         var out: [String: [Int]] = [:]
         for c in conversations {
-            out[DayFile.key(boundary.day(of: c.wallStart), calendar: boundary.calendar), default: []].append(c.index)
+            out[DayFile.key(boundary.day(of: c.wallStart), calendar: boundary.calendar), default: []].append(c.uid)
         }
         return out
     }

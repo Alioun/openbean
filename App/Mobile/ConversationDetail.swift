@@ -10,14 +10,14 @@ import SwiftUI
 
 struct ConversationDetailView: View {
     let library: LibraryStore
-    let key: ConversationKey
+    let key: ConversationRef
     @State private var player = PlayerModel()
     @State private var loaded = false
 
     private var recording: Recording? { library.recordings.first { $0.id == key.recording } }
     private var conversation: Conversation? {
         _ = library.conversations.revision
-        return library.conversations.conversations(key.recording).first { $0.index == key.index }
+        return library.conversations.conversations(key.recording).first { $0.uid == key.uid }
     }
 
     var body: some View {

@@ -187,7 +187,7 @@ public struct RecordingLibrary: Sendable {
             for c in conversations(r.id) {
                 guard let cs = c.summary else { continue }
                 for t in [cs.title, cs.summary] where !t.isEmpty && TextMatch.contains(t, q) {
-                    out.append(Match(field: .conversation, snippet: TextMatch.snippet(t, q), conversation: c.index))
+                    out.append(Match(field: .conversation, snippet: TextMatch.snippet(t, q), conversation: c.uid))
                 }
             }
         } else if let segs = self.transcript(r.id).value {

@@ -51,6 +51,8 @@ final class DiaryService {
             case gaveUp
             /// 服务不通（下次同步再试）
             case unreachable
+            /// 有的段不是照现在的转写切的（下次同步再试）
+            case transcriptChanged
         }
         var kind: Kind
         /// 失败次数
@@ -69,7 +71,7 @@ final class DiaryService {
         }
     }
 
-    private static func segKey(_ id: UInt32, _ index: Int) -> String { "seg:\(id)#\(index)" }
+    private static func segKey(_ ref: ConversationRef) -> String { "seg:\(ref)" }
     private static func dayKey(_ key: String) -> String { "day:\(key)" }
 
     init(settings: Settings) {
@@ -149,19 +151,24 @@ final class DiaryService {
         var calls = 0, dropped = 0, droppedMine = 0, labelled = 0, unverified = 0
         let spans = segs.map { (start: $0.start, end: $0.end) }
         lastSegmentState = .allowed
-        for c in todo where c.to <= segs.count {
+        for c in todo {
             // 用户在这段里做了重点标记的句子：送给模型的转写里注明（下标相对这段）
             // 录音豆在录时用语音输入说的句子（Conversation.voiceTyping）不送给模型
             let spoken = c.spokenLines
             guard !spoken.isEmpty else { continue }
-            let lk = Self.segKey(id, c.index)
+            let ref = ConversationRef(recording: id, uid: c.uid)
+            guard c.isCut(from: segs) else {
+                Log.write("段摘要 \(ref)：段和现在的转写对不上，跳过")
+                continue
+            }
+            let lk = Self.segKey(ref)
             if force { ledger.reset(lk) }
             switch ledger.state(lk, signature: c.hash) {
             case .allowed: break
             case .gaveUp:
                 // 试够了：这段跳过，日记用其余的段写；内容变了或手动重试时再来
                 lastSegmentState = ledger.state(lk, signature: c.hash)
-                Log.write("段摘要 \(id)#\(c.index)：回复不能用已到 \(RetryLedger.maxFailures) 次，跳过这段")
+                Log.write("段摘要 \(ref)：回复不能用已到 \(RetryLedger.maxFailures) 次，跳过这段")
                 continue
             case let st:
                 lastSegmentState = st
@@ -177,7 +184,7 @@ final class DiaryService {
             let res: ConversationSummarizer.Result
             do {
                 // 用 agent 当大模型时告诉它这是哪一段
-                res = try await LLMPurpose.$current.withValue("conversation summary \(id)#\(c.index)") {
+                res = try await LLMPurpose.$current.withValue("conversation summary \(ref)") {
                     try await summarizer.summarize(spoken.map { TimedLine(start: segs[$0].start, text: segs[$0].text) }, marked: marked,
                                                    wearer: wearer, other: other)
                 }
@@ -197,7 +204,7 @@ final class DiaryService {
             droppedMine += res.droppedMine
             unverified += res.unverifiedMine
             if stats != nil { labelled += 1 }
-            library.conversations.setSummary(id, index: c.index, hash: c.hash, kind: res.kind, summary: res.summary,
+            library.conversations.setSummary(ref, hash: c.hash, kind: res.kind, summary: res.summary,
                                              model: backend.modelName, wearer: stats)
         }
         Log.write(String(format: "段摘要 %u：%d 段，%d 次调用，%.0f 秒，丢掉转写里找不到的名字 %d 个",
@@ -278,7 +285,7 @@ final class DiaryService {
         let k = key(day)
         // 手动重试：清掉这天和这天各段的退避记录，马上再试一次
         ledger.reset(Self.dayKey(k))
-        for (r, c) in gather(boundary.interval(of: day)) { ledger.reset(Self.segKey(r.id, c.index)) }
+        for (r, c) in gather(boundary.interval(of: day)) { ledger.reset(Self.segKey(ConversationRef(recording: r.id, uid: c.uid))) }
         saveLedger()
         problems[k] = nil
         notes?.enqueue { [weak self] in await self?.refreshDay(k, force: true) }
@@ -352,16 +359,21 @@ final class DiaryService {
         var shares: [ConversationRef: Double] = [:]
         for (id, items) in Dictionary(grouping: included, by: { $0.0.id }) {
             let t = library.transcript(id)
+            guard items.allSatisfy({ $0.1.isCut(from: t) }) else {
+                Log.write("日记 \(key)：录音 \(id) 的段和现在的转写对不上，下次再试")
+                problems[key] = DayProblem(kind: .transcriptChanged, failures: 0, reason: "")
+                return .failed
+            }
             for (r, c) in items {
-                if let s = wearerStats(r, c, t)?.share { shares[ConversationRef(recording: id, index: c.index)] = s }
+                if let s = wearerStats(r, c, t)?.share { shares[ConversationRef(recording: id, uid: c.uid)] = s }
             }
         }
         // 带标签的一天签名换一个版本（带标签的做法改了就换：v3 只标本人，v4 要点分说话人）；没有标签的日子签名和以前一样，不会重写
         let sig = DayFile.signature(included.map { r, c in
             // 键要排序：不排序时 JSONEncoder 的键顺序每次可能不同，签名跟着变，内容没变也会重写日记
             let s = (try? Self.signatureEncoder.encode(c.summary)).map { String(decoding: $0, as: UTF8.self) } ?? ""
-            let share = shares[ConversationRef(recording: r.id, index: c.index)].map { String(format: "|wearer=%.2f", $0) } ?? ""
-            return "\(r.id)#\(c.index)|\(c.hash)|\(c.kind ?? "")|\(s)|marks=\(c.marks)" + share
+            let share = shares[ConversationRef(recording: r.id, uid: c.uid)].map { String(format: "|wearer=%.2f", $0) } ?? ""
+            return "\(r.id)#\(c.uid)|\(c.hash)|\(c.kind ?? "")|\(s)|marks=\(c.marks)" + share
         } + [shares.isEmpty ? "diary-v2" : "diary-v4-speakers", "start=\(settings.dayStartHour)", "tz=\(TimeZone.current.identifier)"])
         if !force, let old = DayFile.read(url), old.version == DayFile.currentVersion, old.signature == sig {
             if notes.notesFolder != nil, noteRecord(key) == nil { writeNote(old) }
@@ -388,7 +400,7 @@ final class DiaryService {
         let inputs = included.map { r, c in
             let texts = c.spokenTexts(in: library.transcript(r.id))
             if sample.count < 4000 { sample += texts.joined().prefix(4000 - sample.count) }
-            let ref = ConversationRef(recording: r.id, index: c.index)
+            let ref = ConversationRef(recording: r.id, uid: c.uid)
             return DiaryWriter.Input(ref: ref, wallStart: c.wallStart, wallEnd: c.wallEnd,
                                      kind: c.kind, summary: c.summary, chars: texts.reduce(0) { $0 + $1.count },
                                      marks: marks.filter { $0.ref == ref }.map { $0.quote.joined(separator: " ") }
@@ -422,10 +434,10 @@ final class DiaryService {
         let day = DayFile(date: key, timeZone: TimeZone.current.identifier, dayStartHour: settings.dayStartHour, signature: sig,
                           status: out.status,
                           conversations: included.map { r, c in
-                              DayConversation(ref: ConversationRef(recording: r.id, index: c.index), wallStart: c.wallStart,
+                              DayConversation(ref: ConversationRef(recording: r.id, uid: c.uid), wallStart: c.wallStart,
                                               wallEnd: c.wallEnd, wallApprox: c.wallApprox, kind: c.kind,
                                               title: c.summary?.title, summary: c.summary?.summary,
-                                              wearerShare: shares[ConversationRef(recording: r.id, index: c.index)])
+                                              wearerShare: shares[ConversationRef(recording: r.id, uid: c.uid)])
                           },
                           diary: out.diary, model: backend.modelName, createdAt: Date(),
                           stats: DayStats(calls: out.calls, seconds: secs, dropped: out.dropped), marks: marks)

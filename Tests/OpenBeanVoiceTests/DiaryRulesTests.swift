@@ -93,7 +93,7 @@ final class DiaryFolderTests: XCTestCase {
 
     func testLabelsFollowTheApp() {
         let t = Date(timeIntervalSince1970: 1_794_550_000)
-        let r = ConversationRef(recording: 1, index: 0)
+        let r = ConversationRef(recording: 1, uid: 0)
         let day = DayFile(date: "2026-11-13", timeZone: "UTC", dayStartHour: 4, signature: "x", status: .diary,
                           conversations: [DayConversation(ref: r, wallStart: t, wallEnd: t, title: "会")],
                           diary: Diary(overview: "o", decisions: [DiaryItem(text: "d", refs: [r])]), model: nil, createdAt: t)
@@ -188,7 +188,7 @@ final class DiaryCleanupTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 1_794_550_000)
 
     private func input(_ i: Int, todos: [String] = [], decisions: [String] = [], people: [String] = []) -> DiaryWriter.Input {
-        DiaryWriter.Input(ref: ConversationRef(recording: 1, index: i), wallStart: t0.addingTimeInterval(Double(i) * 3600),
+        DiaryWriter.Input(ref: ConversationRef(recording: 1, uid: i), wallStart: t0.addingTimeInterval(Double(i) * 3600),
                           wallEnd: t0.addingTimeInterval(Double(i) * 3600 + 600), kind: "conversation",
                           summary: ConversationSummary(title: "段\(i)", summary: "摘要", decisions: decisions, todos: todos, people: people),
                           chars: 400)
