@@ -6,11 +6,11 @@ This file tracks the build of the [note sync spec](spec.md). The spec says what 
 
 | Slice | State | Commit |
 |---|---|---|
-| Shared to-do types | Building | |
-| 0. Dictation out of note transcripts | Waiting | |
-| 1. Stable conversations and to-dos | Waiting | |
+| Shared to-do types | In review | |
+| 0. Dictation out of note transcripts | In review | |
+| 1. Stable conversations and to-dos | Building | |
 | 2. Labels | Waiting | |
-| 3. Markdown sections, as a library | Waiting | |
+| 3. Markdown sections, as a library | Building | |
 | 4. Vault writer | Waiting | |
 | 5. Reading back | Waiting | |
 | 6. Old notes | Waiting | |
