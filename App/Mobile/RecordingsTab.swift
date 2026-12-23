@@ -329,7 +329,7 @@ struct RecordingRow: View {
                 if recording.audioRemoved {
                     Chip(text: Text("Transcript only"), icon: "waveform.slash", color: .secondary)
                 }
-                let todos = library.notes.openTodos(recording.id).count
+                let todos = library.notes.openTodoCount(recording.id)
                 if todos > 0 {
                     Chip(text: Text("\(todos)"), icon: "checklist", color: .blue)
                         .accessibilityLabel(Text("\(todos) open to-dos"))

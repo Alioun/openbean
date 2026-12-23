@@ -9,10 +9,10 @@ import SwiftUI
 
 enum TodayTodos {
     struct Item: Identifiable {
-        var todo: Todo
+        var todo: ListedTodo
         /// 哪段对话（小标题或时间）或哪条录音里说的
         var source: String
-        var id: TodoID { todo.id }
+        var id: String { todo.id }
     }
 
     /// 这天的待办（本人的在前）：有段摘要的录音按落在这天的各段列，别的列整条录音的
@@ -34,8 +34,8 @@ enum TodayTodos {
                 }
             }
         }
-        return library.notes.todos.todos(ofDay: places).map { t in
-            Item(todo: t, source: places.first { t.mention(in: $0) != nil }.flatMap { sources[$0] } ?? "")
+        return library.notes.listedTodos(in: places, day: library.notes.diary.key(d.day), cap: library.settings.todoCap).map { t in
+            Item(todo: t, source: places.first(where: t.places.contains).flatMap { sources[$0] } ?? "")
         }
     }
 }
@@ -73,7 +73,7 @@ struct TodayConversationBlock: View {
                             Label { Text(verbatim: recording.displayTitle) } icon: { Image(systemName: "waveform") }
                                 .lineLimit(1)
                         }
-                        let n = library.notes.todos.todos(in: .conversation(.init(recording: recording.id, uid: conversation.uid))).count
+                        let n = library.notes.listedTodos(in: [.conversation(.init(recording: recording.id, uid: conversation.uid))]).count
                         if n > 0 {
                             Label { Text("\(n) to-dos") } icon: { Image(systemName: "checklist") }
                         }

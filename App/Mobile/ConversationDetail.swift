@@ -97,7 +97,7 @@ struct ConversationDetailView: View {
                         }
                     }
                 }
-                TodoSections(todos: library.notes.todos.todos(ofDay: [.conversation(.init(recording: r.id, uid: c.uid))]), library: library)
+                TodoSections(todos: library.notes.listedTodos(in: [.conversation(.init(recording: r.id, uid: c.uid))]), library: library)
             }
             .safeAreaInset(edge: .bottom) { playerBar(r, c, audio: audio) }
             .onChange(of: currentLine(range, lines)) { _, i in

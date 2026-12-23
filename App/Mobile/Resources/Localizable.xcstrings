@@ -2432,6 +2432,16 @@
         }
       }
     },
+    "No limit": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不限"
+          }
+        }
+      }
+    },
     "No model is chosen yet. If you choose a cloud service, transcript text is sent to it.": {
       "localizations": {
         "zh-Hans": {
@@ -4242,6 +4252,16 @@
         }
       }
     },
+    "The diary wasn't written: this day's conversations don't match their transcripts yet. It will be tried again after the next sync.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日记没写成：这天的对话段和转写还对不上。下次同步后会再试。"
+          }
+        }
+      }
+    },
     "The download stopped. Check the internet connection and try again.": {
       "localizations": {
         "zh-Hans": {
@@ -4652,12 +4672,42 @@
         }
       }
     },
+    "This recording's conversations don't match its transcript yet. Try again after the next sync.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这条录音的对话段和转写还对不上。下次同步后再试。"
+          }
+        }
+      }
+    },
     "This term is already in the list.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "词表里已经有这个词条。"
+          }
+        }
+      }
+    },
+    "Ticking is paused": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时不能勾选"
+          }
+        }
+      }
+    },
+    "Ticking is paused for the to-dos with a dot, because OpenBean couldn't read some of its saved files. It tries again each time it starts.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带圆点的待办暂时不能勾选，因为 OpenBean 有些存着的文件读不出来。每次启动时会再试。"
           }
         }
       }
@@ -4698,6 +4748,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "待办"
+          }
+        }
+      }
+    },
+    "To-dos per conversation and day": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每段对话、每天列几条待办"
           }
         }
       }
@@ -5038,6 +5098,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "选好模型之前，OpenBean 照常同步和转写，只是不写摘要和日记。"
+          }
+        }
+      }
+    },
+    "Up to %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多 %lld 条"
           }
         }
       }

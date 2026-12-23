@@ -283,8 +283,9 @@ This is a bug fix for today's notes and goes upstream on its own.
 ### 1. Stable conversations and to-dos
 
 - **Code:** `Conversations.swift`, `Days.swift`, `ConversationSummarizer.swift`, `DiaryWriter.swift`, `NoteService.setDone` in `App/Shared/Notes.swift:101` and the day ticks in `HeartBackground.swift`.
-- **Build:** the `uid` and matching rule, the to-do store, and migration of today's `todos.json` ticks by exact text, once.
-- **Summarizer:** the request carries open to-dos from the last 14 days with their ids. The reply gives an existing id or a new to-do, an owner, and a date only when one was said. Code drops an unknown id and treats the to-do as new. Dates resolve against the conversation's day.
+- **Build:** the `uid` and matching rule, the to-do store, and migration of today's `todos.json` ticks, once. The same text comes first. An item that a merged list or the diary reworded passes its tick to the similar to-do it was copied from. A tick without a match becomes its own ticked to-do. The tick of a day without any conversation stays in its old file. When two different to-dos fit equally well, neither gets the tick.
+- **Missing records:** a to-do whose record or old tick can't be read is listed from its summary and can't be ticked. The migration tries it again at the next launch.
+- **Summarizer:** the request carries open to-dos from the last 14 days, and ticked ones from the same recording, with their ids. The reply gives an existing id or a new to-do, an owner, and a date only when one was said. Code drops an unknown id and treats the to-do as new. Dates resolve against the conversation's day.
 - **Caps:** one setting for to-dos, unlimited by default, replaces `maxTodos` in `ConversationSummarizer.swift:39` and `DiaryWriter.swift:77`. The prompt text follows the setting. Decisions, people and things keep their caps.
 - **Diary:** it lists to-dos from their records instead of asking the model to copy them.
 - **Done when:** a word-list fix, a new transcription and a new cut each keep the `uid`, ticks and edits of the matching conversation. A second mention of an open to-do adds a mention, not a record. Old ticks survive the first launch. A context too small for all open to-dos drops the oldest first.

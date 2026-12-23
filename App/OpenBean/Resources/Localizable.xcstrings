@@ -3442,6 +3442,16 @@
         }
       }
     },
+    "No limit": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不限"
+          }
+        }
+      }
+    },
     "No model is set up for summaries. Choose one in Settings.": {
       "localizations": {
         "zh-Hans": {
@@ -6062,6 +6072,16 @@
         }
       }
     },
+    "This recording's conversations don't match its transcript yet. Try again after the next sync.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这条录音的对话段和转写还对不上。下次同步后再试。"
+          }
+        }
+      }
+    },
     "This removes the text kept on this Mac. It does not change anything you already typed.": {
       "localizations": {
         "zh-Hans": {
@@ -6098,6 +6118,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "本周：%1$lld 次 · %2$lld 字"
+          }
+        }
+      }
+    },
+    "Ticking is paused": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时不能勾选"
+          }
+        }
+      }
+    },
+    "Ticking is paused for the to-dos with a dot, because OpenBean couldn't read some of its saved files. It tries again each time it starts.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带圆点的待办暂时不能勾选，因为 OpenBean 有些存着的文件读不出来。每次启动时会再试。"
           }
         }
       }
@@ -6158,6 +6198,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "待办"
+          }
+        }
+      }
+    },
+    "To-dos per conversation and day": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每段对话、每天列几条待办"
           }
         }
       }
@@ -6548,6 +6598,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "未命名录音"
+          }
+        }
+      }
+    },
+    "Up to %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多 %lld 条"
           }
         }
       }

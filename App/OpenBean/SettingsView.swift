@@ -251,6 +251,7 @@ private struct SummariesSection: View {
                 Text("Summarise recordings after transcription")
                 Text("Title, summary, key points and to-dos. Skipped while the model chosen below isn't available.")
             }
+            TodoCapPicker(settings: settings)
             Picker(selection: $settings.llmChoiceStored) {
                 Text("LLM server").tag(LLMChoice.service.rawValue)
                 cliOption(.claudeCode).tag(LLMChoice.claudeCode.rawValue)

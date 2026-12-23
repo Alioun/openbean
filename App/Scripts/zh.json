@@ -1074,5 +1074,12 @@
 "Couldn't delete the local copy": "无法删除本机副本",
 "Check disk space and file permissions, then try deleting again.": "请检查磁盘空间和文件权限，然后重新删除。",
 "Astra receives the remaining audio, including any Heart mode dictation. Each section can include up to 16 seconds of earlier audio to match speakers. Only the same verified account can receive examples from before this pause.": "Astra 会收到剩余的音频，包括心力模式录下的语音输入。为了识别说话人，每段还可能附带最多 16 秒之前的录音。只有经核实是同一账号，才会收到暂停前的声音样本。",
-"OpenBean couldn't match this Codex account to the one that started the batch.": "OpenBean 无法确认当前 Codex 账号和开始这批转写时的账号相同。"
+"OpenBean couldn't match this Codex account to the one that started the batch.": "OpenBean 无法确认当前 Codex 账号和开始这批转写时的账号相同。",
+"No limit": "不限",
+"To-dos per conversation and day": "每段对话、每天列几条待办",
+"Up to %lld": "最多 %lld 条",
+"This recording's conversations don't match its transcript yet. Try again after the next sync.": "这条录音的对话段和转写还对不上。下次同步后再试。",
+"The diary wasn't written: this day's conversations don't match their transcripts yet. It will be tried again after the next sync.": "日记没写成：这天的对话段和转写还对不上。下次同步后会再试。",
+"Ticking is paused": "暂时不能勾选",
+"Ticking is paused for the to-dos with a dot, because OpenBean couldn't read some of its saved files. It tries again each time it starts.": "带圆点的待办暂时不能勾选，因为 OpenBean 有些存着的文件读不出来。每次启动时会再试。"
 }

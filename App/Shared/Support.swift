@@ -181,6 +181,8 @@ final class Settings {
     var keepHistory: Bool { didSet { d.set(keepHistory, forKey: "keepHistory") } }
     /// 转写完用大模型（润色那个服务）写摘要
     var summarizeRecordings: Bool { didSet { d.set(summarizeRecordings, forKey: "summarizeRecordings") } }
+    /// 一段对话、一天各最多列几条待办；nil = 不限（存成 0）
+    var todoCap: Int? { didSet { d.set(todoCap ?? 0, forKey: "todoCap") } }
     /// 心力模式总开关。默认关，只有走完心力模式介绍（或之后在心力模式设置里打开）才开；
     /// 0.5 以前开着「每天写一篇日记」的人也一样，只是介绍里会提一句（见 HeartIntro）。
     /// 随模式变的取值都在 `mode`（ModeDefaults）里算，别处不直接判断这个开关
@@ -290,6 +292,8 @@ final class Settings {
         keepHistory = d.bool(forKey: "keepHistory")
         dayStartHour = d.integer(forKey: "dayStartHour")
         summarizeRecordings = d.bool(forKey: "summarizeRecordings")
+        let cap = d.integer(forKey: "todoCap")
+        todoCap = cap > 0 ? cap : nil
         notesEnabled = d.bool(forKey: "notesEnabled")
         let m = ModeDefaults(defaults: d)
         heartMode = m.heartMode

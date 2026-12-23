@@ -23,11 +23,15 @@ public final class TodoStore {
     /// Names of the files that exist but can't be read. They stay as they are, and their ids stay taken.
     public private(set) var unreadable: Set<String> = []
     /// False when the folder exists but can't be listed
-    public private(set) var isReadable = true
+    private(set) var isReadable = true
+    /// Set by `TodoMigration.run`
+    var gaps = TodoGaps.folders([])
 
     @ObservationIgnored private let folder: URL
     /// Which to-dos each recording mentions
     @ObservationIgnored private var byRecording: [UInt32: Set<TodoID>] = [:]
+    /// What `withoutRecord` found for a recording, until its records or its summaries change
+    @ObservationIgnored var foundWithoutRecord: [UInt32: (kept: KeptTodos, isWaiting: Bool, rows: [ListedTodo])] = [:]
 
     /// `library`: the folder that holds the recordings
     public init(library: URL) {
@@ -76,8 +80,6 @@ public final class TodoStore {
         }.filter { seen.insert($0.id).inserted }
     }
 
-    public func todos(in place: TodoPlace) -> [Todo] { todos(in: [place]) }
-
     /// Everything a recording mentions: its conversations' to-dos in order, then those only its own summary lists.
     public func todos(ofRecording id: UInt32) -> [Todo] {
         let places = mentioned(in: id).flatMap { $0.mentions.filter { $0.place.recording == id } }
@@ -86,13 +88,7 @@ public final class TodoStore {
         return todos(in: conversations.sorted { ($0.value, $0.key.rawValue) < ($1.value, $1.key.rawValue) }.map(\.key) + [.recording(id)])
     }
 
-    /// What a day lists: the to-dos of its places, the wearer's own first.
-    public func todos(ofDay places: [TodoPlace]) -> [Todo] {
-        let all = todos(in: places)
-        return all.filter { $0.mine == true } + all.filter { $0.mine != true }
-    }
-
-    private func mentioned(in recording: UInt32) -> [Todo] {
+    func mentioned(in recording: UInt32) -> [Todo] {
         // `todos` is read even when the recording has none, so that a view notices its first one
         let all = todos
         return (byRecording[recording] ?? []).compactMap { all[$0] }
@@ -161,10 +157,16 @@ public final class TodoStore {
     }
 
     private func index(_ t: Todo) {
-        for m in t.mentions { byRecording[m.place.recording, default: []].insert(t.id) }
+        for m in t.mentions {
+            byRecording[m.place.recording, default: []].insert(t.id)
+            foundWithoutRecord[m.place.recording] = nil
+        }
     }
 
     private func unindex(_ id: TodoID) {
-        for m in todos[id]?.mentions ?? [] { byRecording[m.place.recording]?.remove(id) }
+        for m in todos[id]?.mentions ?? [] {
+            byRecording[m.place.recording]?.remove(id)
+            foundWithoutRecord[m.place.recording] = nil
+        }
     }
 }

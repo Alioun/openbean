@@ -266,22 +266,31 @@ conversations' key points), decisions, to-dos and the people mentioned, every it
 came from. The model writes the overview, the highlights and the decisions. OpenBean lists the day's to-dos itself.
 Decisions and to-dos are only what still matters after the conversation, not how the meeting itself ran. Items whose source can't be found are dropped; so are names that don't appear in the
 transcript, pronouns and roles ("I", "the manager", "店长"), and an owner of a to-do unless a real name is given. The
-same thing is never listed both as a decision and as a to-do. Lists are kept short (at most 3 decisions and 2 to-dos
-per conversation, 5 and 6 per day, up to 8 highlights; conversations of a few sentences get no to-dos), and people are listed as spelled,
-never merged, the ones in most conversations first. A day with too little said gets no overview, only the list of
-conversations. The diary appears at the top of the Heart mode page and, with a notes folder, as `<notes folder>/Diary/<yyyy-MM-dd>.md`
+same thing is never listed both as a decision and as a to-do. Lists are kept short (at most 3 decisions per conversation
+and 5 per day, up to 8 highlights), and people are listed as spelled, never merged, the ones in most conversations
+first. A day with too little said gets no overview, only the list of conversations. The diary appears at the top of the Heart mode page and, with a notes folder, as `<notes folder>/Diary/<yyyy-MM-dd>.md`
 with headings in the app's language (the Chinese app uses `日记`), linking to each recording's note. The folder can be
 any path relative to the notes folder, as long as it stays inside it or inside the folder one level up (`Diary`,
 `../Journal`). Edited diary notes are left alone, as with recording notes.
 
-It uses the same LLM service as summaries and makes **several more requests**: one per conversation (more for long
+**To-dos** keep their tick when a recording is transcribed or summarised again, when the word list changes and when
+a recording is split differently. When a later conversation brings up an open to-do again, OpenBean adds that
+mention to the same to-do, so one tick covers both. A new summary may reword a to-do you haven't ticked, or remove
+it when the conversation no longer supports it. Ticked to-dos stay. Conversations of a few sentences get no to-dos.
+*To-dos per conversation and day*, under *Summaries and diary* in the settings, limits how many are listed. It
+starts at *No limit*. A new limit changes the day's list at once, and conversations and diary notes when they are
+written next. Deleting a recording removes its to-dos, except those another recording also mentions. Ticks from
+earlier versions are taken over at the first launch. If OpenBean can't read some of its saved files, the to-dos in
+question are still listed, with a dot in place of the checkbox, and can't be ticked. It tries again each time it starts.
+
+The diary uses the same LLM service as summaries and makes **several more requests**: one per conversation (more for long
 ones) and one or two per day. On our M5 Max with a local Qwen3-30B-A3B a day with a 99-minute meeting took about 25
 requests and a minute; with a cloud service the conversation summaries are sent there. With the diary on, a
 recording's own summary is put together from its conversation summaries instead of being written separately. Past
 days are not rewritten unless something in them changes (a new recording, a new transcription, a changed word
 list); the Heart mode page has *Write the diary for this day* for older days. If the service isn't running nothing half-done is
-kept and it is tried again later. Data: `<library>/<recording id>/segments.json` and
-`<library>/days/<yyyy-MM-dd>/day.json`.
+kept and it is tried again later. Data: `<library>/<recording id>/segments.json`,
+`<library>/days/<yyyy-MM-dd>/day.json` and one file per to-do in `<library>/todos/`.
 
 ## Recognise my voice
 

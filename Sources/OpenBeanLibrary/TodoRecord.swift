@@ -132,9 +132,7 @@ public struct Todo: Codable, Sendable, Hashable, Identifiable {
     }
 
     /// The owner, unless the text already names them
-    public var unnamedOwner: String? { Self.unnamedOwner(owner, in: text.value) }
-
-    private static func unnamedOwner(_ owner: String?, in text: String) -> String? {
+    static func unnamedOwner(_ owner: String?, in text: String) -> String? {
         guard let owner, !owner.isEmpty, !TextSimilarity.normalized(text).contains(TextSimilarity.normalized(owner)) else { return nil }
         return owner
     }

@@ -104,7 +104,9 @@ final class TodoStoreTests: XCTestCase {
         mine.mine = true
         both.add(TodoMention(place: place(1), at: t0 + 600, position: 1))
         try store.apply(TodoChange(saved: [mine, both, todo(c, "Another day", place(2))]))
-        XCTAssertEqual(store.todos(ofDay: [place(0), place(1)]).map(\.id), [b, a])
+        let places = [place(0), place(1)]
+        XCTAssertEqual(store.listed(in: places, day: "2026-12-14") { _ in ([], []) }.compactMap(\.record?.id), [b, a])
+        XCTAssertEqual(store.listed(in: places, cap: 1) { _ in ([], []) }.compactMap(\.record?.id), [b])
     }
 
     func testASummaryListsTheRecordsAsTheyAreNow() {

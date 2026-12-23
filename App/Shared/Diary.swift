@@ -149,7 +149,7 @@ final class DiaryService {
         // Keep the text and the indices of excluded dictations from the same transcript.
         let segs = library.transcript(id)
         guard await backend.check() == .ok else { throw URLError(.cannotConnectToHost) }
-        let summarizer = ConversationSummarizer(await notes.summarizer(backend))
+        let summarizer = ConversationSummarizer(await notes.summarizer(backend), todoCap: settings.todoCap)
         let t0 = Date()
         var calls = 0, dropped = 0, droppedMine = 0, labelled = 0, unverified = 0
         let spans = segs.map { (start: $0.start, end: $0.end) }
@@ -215,7 +215,7 @@ final class DiaryService {
             source.conversations = Set(live.map(\.uid))
             try notes.todos.reconcile(res.todos, from: source)
             // 段摘要里存一份记录现在的样子，MCP 和写日记时读
-            if notes.todosReady { res.summary?.list(notes.todos.todos(in: source.place)) }
+            res.summary?.list(notes.todos.todos(in: [source.place]))
             library.conversations.setSummary(ref, hash: c.hash, kind: res.kind, summary: res.summary,
                                              model: backend.modelName, wearer: stats)
         }
@@ -227,7 +227,7 @@ final class DiaryService {
 
     /// 重新切段后有的段没了，它们的话在别的段里。剩下的段都有摘要之后，只有没了的段提过的待办去掉
     private func dropLostTodos(_ id: UInt32) throws {
-        guard let notes, notes.todosReady, let live = library?.conversations.conversations(id),
+        guard let notes, let live = library?.conversations.conversations(id),
               !live.isEmpty, live.allSatisfy({ $0.kind != nil }) else { return }
         try notes.todos.dropLostConversations(of: id, conversations: Set(live.map(\.uid)))
     }
@@ -453,15 +453,8 @@ final class DiaryService {
         problems[key] = nil
         let secs = Date().timeIntervalSince(t0)
         var diary = out.diary
-        if notes.todosReady {
-            let places = included.flatMap { r, c in library.conversations.todoPlaces(r.id, only: c) }
-            diary?.list(notes.todos.todos(ofDay: places), conversations: inputs.map(\.ref))
-        } else {
-            // 记录读不出来：列段摘要里存着的那份
-            diary?.todos = inputs.flatMap { i in
-                (i.summary?.todos ?? []).enumerated().map { DiaryItem(text: $1, refs: [i.ref], mine: i.summary?.isMine($0)) }
-            }
-        }
+        let places = included.flatMap { r, c in library.conversations.todoPlaces(r.id, only: c) }
+        diary?.list(notes.listedTodos(in: places, cap: settings.todoCap), conversations: inputs.map(\.ref))
         let day = DayFile(date: key, timeZone: TimeZone.current.identifier, dayStartHour: settings.dayStartHour, signature: sig,
                           status: out.status,
                           conversations: included.map { r, c in

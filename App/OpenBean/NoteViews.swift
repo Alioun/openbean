@@ -7,7 +7,8 @@ import SwiftUI
 
 // MARK: - 界面
 
-/// 详情页标题下面的摘要：摘要做导语，接着是能勾选的待办和要点（按文档排，不再放在灰底卡片里）
+/// 详情页标题下面的摘要：摘要做导语，接着是能勾选的待办和要点（按文档排，不再放在灰底卡片里）。
+/// 整条录音没有摘要、只有各段记着待办时，也列待办
 struct SummaryCard: View {
     let recording: Recording
     let notes: NoteService
@@ -16,7 +17,8 @@ struct SummaryCard: View {
         let progress = notes.summarizing[recording.id]
         let s = notes.summary(recording.id)
         let error = notes.errors[recording.id]
-        if progress != nil || s != nil || error != nil {
+        let todos = notes.listedTodos(ofRecording: recording.id)
+        if progress != nil || s != nil || error != nil || !todos.isEmpty {
             VStack(alignment: .leading, spacing: 16) {
                 if let progress {
                     HStack(spacing: 10) {
@@ -35,21 +37,21 @@ struct SummaryCard: View {
                         .font(.system(size: 17)).lineSpacing(5)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
-                    let todos = notes.todos.todos(ofRecording: recording.id)
-                    if !todos.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("To-dos").font(.headline)
-                            ForEach(todos) { TodoRow(todo: $0, notes: notes) }
-                        }
+                }
+                if !todos.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("To-dos").font(.headline)
+                        PausedTodosNote(todos: todos)
+                        ForEach(todos) { TodoRow(todo: $0, notes: notes) }
                     }
-                    if !s.keyPoints.isEmpty {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("Key points").font(.headline)
-                            ForEach(Array(s.keyPoints.enumerated()), id: \.offset) { _, t in
-                                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                    Text(verbatim: "•").foregroundStyle(.secondary)
-                                    Text(t).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                                }
+                }
+                if let s, !s.keyPoints.isEmpty {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Key points").font(.headline)
+                        ForEach(Array(s.keyPoints.enumerated()), id: \.offset) { _, t in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(verbatim: "•").foregroundStyle(.secondary)
+                                Text(t).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                             }
                         }
                     }
@@ -63,26 +65,35 @@ struct SummaryCard: View {
     }
 }
 
-/// 一条能勾选的待办（详情页和「今天」共用）。勾掉的划线变灰
+/// 一条能勾选的待办（详情页和「今天」共用）。勾掉的划线变灰。没有记录的不能勾，前面是一个圆点
 struct TodoRow: View {
-    let todo: Todo
+    let todo: ListedTodo
     let notes: NoteService
     var source: String? = nil
 
     var body: some View {
-        let text = todo.line, done = todo.status != .open
-        Toggle(isOn: Binding(get: { done }, set: { notes.setDone(todo.id, $0) })) {
+        if let record = todo.record {
+            Toggle(isOn: Binding(get: { todo.isDone }, set: { notes.setDone(record.id, $0) })) { label }
+                .toggleStyle(.checkbox)
+                .accessibilityLabel(Text(todo.line))
+                .accessibilityValue(Text(todo.isDone ? "Done" : "Not done"))
+        } else {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(text)
-                    .strikethrough(done)
-                    .foregroundStyle(done ? .secondary : .primary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let source { Text(verbatim: "· \(source)").foregroundStyle(.secondary).lineLimit(1) }
+                PausedTodoDot().frame(width: 14)
+                label
             }
+            .accessibilityElement(children: .combine)
         }
-        .toggleStyle(.checkbox)
-        .accessibilityLabel(Text(text))
-        .accessibilityValue(Text(done ? "Done" : "Not done"))
+    }
+
+    private var label: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(todo.line)
+                .strikethrough(todo.isDone)
+                .foregroundStyle(todo.isDone ? .secondary : .primary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let source { Text(verbatim: "· \(source)").foregroundStyle(.secondary).lineLimit(1) }
+        }
     }
 }
 

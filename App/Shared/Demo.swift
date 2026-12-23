@@ -14,6 +14,7 @@
 //   sync/downloading|transcribing|diary|llm-down|cleanup-busy|cleaned|failed|finished|finished-expanded|none（心力模式页的四步条）
 //   heart-intro/<0–3>|diary（心力模式介绍的各步；diary = 以前开着每日日记的人看到的第一步）
 // 数据档：启动参数 -demoProfile empty 用空数据目录 openbean-demo-empty（第一次用：空库、没连过设备、向导未完成）。
+// -demoProfile paused（目录 openbean-demo-paused）：今天切成三段的那条录音（select/segmented）旧的待办文件坏了，它的待办只能看不能勾。
 // Debug 构建里也编进来：Xcode 预览（Previews.swift）用同一套假数据，见 Flavor.isPreview。
 #if DEMO || DEBUG || os(iOS)
 import Observation
@@ -227,7 +228,12 @@ enum DemoData {
         #if os(macOS)
         try? JSONEncoder.iso.encode(dictationEntries(today)).write(to: AppPaths.support.appendingPathComponent("dictation.json"))
         #endif
-        writeDays(dayConvs, recordings: list, todos: todoRecords(dayConvs))
+        let todos = todoRecords(dayConvs)
+        if DemoState.profile == "paused", let (r, _) = dayConvs.filter({ $0.0.start >= today }).max(by: { $0.1.uid < $1.1.uid }) {
+            try? todos.forget(r.id)
+            try? Data("{".utf8).write(to: AppPaths.library.appendingPathComponent("\(r.id)/todos.json"))
+        }
+        writeDays(dayConvs, recordings: list, todos: todos)
     }
 
     /// 各段的待办记成记录，从早到晚：几天里又说到的同一件事（咖啡袋报价、数据库扩容、1:1 的提案）是一条记录、两处提到。
@@ -324,7 +330,7 @@ enum DemoData {
             people: people,
             things: [DiaryName(name: "Q4 路线图", refs: ref(today, "Q4 路线图评审"))])
         let refs = today.map { ConversationRef(recording: $0.0.id, uid: $0.1.uid) }
-        diary.list(todos.todos(ofDay: refs.map(TodoPlace.conversation)), conversations: refs)
+        diary.list(todos.listed(in: refs.map(TodoPlace.conversation)) { _ in ([], []) }, conversations: refs)
         write(0, .diary, diary)
         write(4, .brief, nil)
     }

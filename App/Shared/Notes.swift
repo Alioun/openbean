@@ -50,8 +50,6 @@ final class NoteService {
     @ObservationIgnored let diary: DiaryService
     /// 待办的记录。摘要、日记和笔记里的待办都从这里来
     @ObservationIgnored let todos = TodoStore(library: AppPaths.library)
-    /// 旧的待办已经搬进记录。没搬成时（索引或 todos 文件夹读不出来）不写记录，显示摘要里存着的那份，下次启动再搬
-    @ObservationIgnored let todosReady: Bool
 
     init(settings: Settings) {
         self.settings = settings
@@ -62,10 +60,8 @@ final class NoteService {
                                                 boundary: DayBoundary(startHour: settings.dayStartHour), by: settings.deviceID) {
                 Log.write("待办搬进记录：\(r.todos) 条" + (r.unread.isEmpty ? "" : "，读不出来、下次再试：\(r.unread.joined(separator: "、"))"))
             }
-            todosReady = true
         } catch {
             Log.write("待办没搬成，下次启动再试：\(error)")
-            todosReady = false
         }
         if !todos.unreadable.isEmpty { Log.write("读不出来的待办，原样留着：\(todos.unreadable.sorted().joined(separator: "、"))") }
         diary = DiaryService(settings: settings)
@@ -93,11 +89,26 @@ final class NoteService {
 
     // MARK: 待办
 
+    /// 界面、导出和笔记里的待办都从 listedTodos 来：有记录的能勾，记录读不出来的照摘要里存着的列，不能勾
+    func listedTodos(ofRecording id: UInt32) -> [ListedTodo] {
+        todos.listed(ofRecording: id) { keptTodos($0, stored($0)?.summary) }
+    }
+
+    /// 这些地方说的待办，本人的在前。day：这是哪天的列表（DayFile.key），那天以前勾过的还没搬进记录时不能勾
+    func listedTodos(in places: [TodoPlace], day: String? = nil, cap: Int? = nil) -> [ListedTodo] {
+        todos.listed(in: places, day: day, cap: cap) { keptTodos($0, stored($0)?.summary) }
+    }
+
+    /// 段摘要和整条摘要里存着的待办
+    private func keptTodos(_ id: UInt32, _ summary: RecordingSummary?) -> TodoStore.KeptTodos {
+        _ = revision
+        return (library?.conversations.conversations(id) ?? [], summary?.actionItems ?? [])
+    }
+
     /// 摘要里的待办换成记录里现在的样子
     private func withTodos(_ s: RecordingSummary, _ id: UInt32) -> RecordingSummary {
-        guard todosReady else { return s }
         var s = s
-        s.actionItems = todos.todos(ofRecording: id).map(\.line)
+        s.actionItems = todos.listed(ofRecording: id) { keptTodos($0, s) }.map(\.line)
         return s
     }
 
@@ -105,21 +116,15 @@ final class NoteService {
         do { try todos.setStatus(id, done ? .done : .open, by: settings.deviceID) } catch { Log.write("待办 \(id) 没勾上：\(error)") }
     }
 
-    /// 这条录音还没勾掉的待办
-    func openTodos(_ id: UInt32) -> [Todo] { todos.todos(ofRecording: id).filter { $0.status == .open } }
-
-    /// 写摘要时给模型看的已有待办
-    func knownTodos(for source: TodoMatching.Source) -> [Todo] { todosReady ? todos.candidates(for: source) : [] }
-
-    /// 新摘要列出的待办并进记录
-    func reconcileTodos(_ reports: [TodoReport], from source: TodoMatching.Source) throws {
-        if todosReady { try todos.reconcile(reports, from: source) }
+    /// 这条录音还有几条没勾掉的待办。筛选时每条录音都要问一遍，所以摘要只看缓存，不读盘（配合 preload）
+    func openTodoCount(_ id: UInt32) -> Int {
+        todos.openCount(ofRecording: id) { keptTodos($0, summaries[$0]?.summary) }
     }
 
     /// 整条录音自己的摘要列出的待办
     private func reconcileTodos(_ actionItems: [String], _ r: Recording) throws {
-        try reconcileTodos(actionItems.map { TodoReport(text: $0) },
-                           from: .init(place: .recording(r.id), at: r.start, conversations: library?.conversations.uids(r.id) ?? []))
+        try todos.reconcile(actionItems.map { TodoReport(text: $0) },
+                            from: .init(place: .recording(r.id), at: r.start, conversations: library?.conversations.uids(r.id) ?? []))
     }
 
     /// 只看缓存，不读盘（侧栏数字、「今天」这类一次要看很多条的地方用；配合 preload）
@@ -291,7 +296,7 @@ final class NoteService {
         summarizing[id] = 0.02
         let t0 = Date()
         do {
-            let s: RecordingSummary
+            var s: RecordingSummary
             let fromConversations = settings.mode.writesDiary
             if fromConversations {
                 // 开着每日日记：以段摘要为准，整条的摘要由它们合成（一段时直接用，多段时合并一次）
@@ -313,7 +318,8 @@ final class NoteService {
                 return await runSummary(id, manual: manual)
             }
             // 由段摘要合成的：待办已经记在各段上，合并出来的不要
-            try reconcileTodos(fromConversations ? [] : s.actionItems, r)
+            if fromConversations { s.actionItems = [] }
+            try reconcileTodos(s.actionItems, r)
             let old = stored(id)
             keep(StoredSummary(summary: s, createdAt: Date(), model: backend.modelName, appliedTitle: old?.appliedTitle), for: r)
             errors[id] = nil

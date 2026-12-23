@@ -308,9 +308,9 @@ struct DiarySections: View {
 
     /// 这天各段的待办
     private var todoSections: some View {
-        TodoSections(todos: model.library.notes.todos.todos(ofDay: conversations.flatMap {
+        TodoSections(todos: model.library.notes.listedTodos(in: conversations.flatMap {
             model.library.conversations.todoPlaces($0.recording.id, only: $0.conversation)
-        }), library: model.library)
+        }, day: diaryService.key(day), cap: model.settings.todoCap), library: model.library)
     }
 
     private static func time(_ c: DayConversation) -> String {

@@ -61,6 +61,7 @@ struct MobileSettingsTab: View {
                         get: { settings.summarizeRecordings && settings.llmBackend != nil },
                         set: { settings.summarizeRecordings = $0 }))
                         .disabled(settings.llmBackend == nil)
+                    TodoCapPicker(settings: settings)
                     Toggle("Sync automatically", isOn: $settings.autoSync)
                     // 入口：心力模式（每天的日记）在这里加一行
                 } header: {

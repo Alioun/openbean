@@ -188,23 +188,27 @@ struct TodayView: View {
     @ViewBuilder private func todos(_ d: DayDigest) -> some View {
         let items = TodayTodos.items(d, library: library)
         let mine = library.speakers.showsMarks ? items.filter { $0.todo.mine == true } : []
-        if mine.isEmpty {
-            todoGroup("To-dos", items)
-        } else {
+        if !items.isEmpty {
             VStack(alignment: .leading, spacing: 16) {
-                todoGroup("My to-dos", mine)
-                todoGroup("Other people's to-dos", items.filter { $0.todo.mine != true })
+                PausedTodosNote(todos: items.map(\.todo))
+                if mine.isEmpty {
+                    todoGroup("To-dos", items)
+                } else {
+                    todoGroup("My to-dos", mine)
+                    todoGroup("Other people's to-dos", items.filter { $0.todo.mine != true })
+                }
             }
         }
     }
 
     @ViewBuilder private func todoGroup(_ title: LocalizedStringKey, _ items: [TodayTodos.Item]) -> some View {
         if !items.isEmpty {
-            let done = items.filter { $0.todo.status != .open }.count
             VStack(alignment: .leading, spacing: 7) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(title).font(.headline)
-                    Text("\(done) of \(items.count) done").font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                    if let done = items.map(\.todo).doneCount {
+                        Text("\(done) of \(items.count) done").font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                    }
                 }
                 ForEach(items) { TodoRow(todo: $0.todo, notes: library.notes, source: $0.source) }
             }
@@ -292,7 +296,7 @@ struct TodayRecordingBlock: View {
 
     var body: some View {
         let s = library.notes.cachedSummary(recording.id)
-        let open = library.notes.openTodos(recording.id).count
+        let open = library.notes.openTodoCount(recording.id)
         Button(action: self.open) {
             HStack(alignment: .top, spacing: 14) {
                 VStack(alignment: .trailing, spacing: 2) {

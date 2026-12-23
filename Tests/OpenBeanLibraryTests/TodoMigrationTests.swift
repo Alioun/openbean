@@ -106,6 +106,12 @@ final class TodoMigrationTests: XCTestCase {
         let todos = TodoStore(library: fake.folder).todos(ofRecording: 1)
         XCTAssertEqual(todos.map(\.mine), [true, false])
         XCTAssertEqual(todos.map(\.status), [.done, .done], "the tick was on the words of both")
+
+        // Whose the reworded one is, nobody knows.
+        try FileManager.default.removeItem(at: fake.folder.appendingPathComponent("todos"))
+        try fake.write("todos.json", #"{"done":["Call Sam tomorrow"]}"#, id: 1)
+        try migrate()
+        XCTAssertEqual(statuses(), ["Call Sam": .open, "Call Sam tomorrow": .done])
     }
 
     /// The merged list rewords the conversations' to-dos. Each record is the source of one item at most.
@@ -122,6 +128,138 @@ final class TodoMigrationTests: XCTestCase {
         try FileManager.default.removeItem(at: fake.folder.appendingPathComponent("todos/migration.json"))
         XCTAssertEqual(try migrate()?.todos, 0)
         XCTAssertEqual(statuses(), wanted)
+    }
+
+    /// Several records are similar to a reworded item. The closest one counts, and between two equally close ones nobody knows.
+    func testARewordedItemBelongsToTheClosestTodo() throws {
+        let alex = "Email the contract to Alex", jamie = "Email the contract to Jamie"
+        let cases: [(items: [String], ticked: String, done: [String])] = [
+            (["Email the contract to Jamie tomorrow"], "Email the contract to Jamie tomorrow", [jamie]),
+            (["Email the contract"], "Email the contract", ["Email the contract"]),
+            // The order of the items doesn't matter, and an item whose to-do is taken doesn't get the next best one
+            (["Email contract to Jamie", "Email the contract to Jamie tomorrow"], "Email the contract to Jamie tomorrow", [jamie]),
+            (["Email contract to Jamie", "Email the contract to Jamie tomorrow"], "Email contract to Jamie", ["Email contract to Jamie"]),
+            ([jamie, "Email the contract to Jamie tomorrow"], "Email the contract to Jamie tomorrow", ["Email the contract to Jamie tomorrow"]),
+        ]
+        for c in cases {
+            fake.remove()
+            fake = try FakeLibrary()
+            try fake.writeJSON("index.json", [FakeLibrary.entry(1, start: t0)])
+            try fake.write("segments.json", conversations([[alex], [jamie]]), id: 1)
+            try fake.writeJSON("summary.json", FakeLibrary.summary(title: "A", summary: "a", actionItems: c.items), id: 1)
+            try fake.write("todos.json", String(decoding: JSONEncoder().encode(["done": [c.ticked]]), as: UTF8.self), id: 1)
+            try migrate()
+            XCTAssertEqual(statuses().filter { $0.value == .done }.map(\.key), c.done, "\(c.items)")
+        }
+    }
+
+    /// A later summary left out what the user had ticked. The tick stays, and a second run neither repeats it nor redoes it.
+    func testATickWithoutAnItemBecomesATodo() throws {
+        try fake.writeJSON("index.json", [FakeLibrary.entry(1, start: t0), FakeLibrary.entry(2, start: t0 + 9000)])
+        try fake.write("segments.json", conversations([["Send the quote to Priya by Friday"], ["Buy stamps"]]), id: 1)
+        try fake.write("todos.json", #"{"done":["Call Tom","Send the quote to Priya"]}"#, id: 1)
+        try fake.writeJSON("summary.json", FakeLibrary.summary(title: "B", summary: "b", actionItems: ["Water plants"]), id: 2)
+        try fake.write("todos.json", #"{"done":["Pay the rent"]}"#, id: 2)
+        try migrate()
+        let wanted: [String: TodoStatus] = ["Send the quote to Priya by Friday": .done, "Buy stamps": .open, "Call Tom": .done,
+                                            "Water plants": .open, "Pay the rent": .done]
+        XCTAssertEqual(statuses(), wanted)
+        let store = TodoStore(library: fake.folder)
+        XCTAssertEqual(store.todos(ofRecording: 1).map(\.text.value), ["Send the quote to Priya by Friday", "Buy stamps", "Call Tom"])
+        for t in store.todos.values where t.status == .done { try store.setStatus(t.id, .open, at: Date(), by: "mac") }
+        try FileManager.default.removeItem(at: fake.folder.appendingPathComponent("todos/migration.json"))
+        XCTAssertEqual(try migrate()?.todos, 0)
+        XCTAssertEqual(statuses(), wanted.mapValues { _ in .open })
+    }
+
+    /// Both to-dos were ticked, and a later summary kept one of them or only reworded it.
+    func testALostTickIsNotTakenForAnotherTick() throws {
+        let alex = "Email the contract to Alex", jamie = "Email the contract to Jamie", kim = "Email the contract to Kim"
+        let friday = "Email the contract to Alex by Friday"
+        let cases: [(kept: [String], ticked: [String], wanted: [String: TodoStatus])] = [
+            ([alex], [alex, jamie], [alex: .done, jamie: .done]),
+            ([alex, kim], [alex, jamie], [alex: .done, kim: .open, jamie: .done]),
+            ([friday], [alex], [friday: .done]),
+        ]
+        try fake.writeJSON("index.json", [FakeLibrary.entry(1, start: t0)])
+        for ofDay in [false, true] {
+            for (kept, ticked, wanted) in cases {
+                for hasConversations in [true, false] where hasConversations || !ofDay {
+                    try? FileManager.default.removeItem(at: fake.folder.appendingPathComponent("todos"))
+                    try? FileManager.default.removeItem(at: fake.folder.appendingPathComponent("1"))
+                    let ticks = String(decoding: try JSONEncoder().encode(["done": ticked]), as: UTF8.self)
+                    if hasConversations { try fake.write("segments.json", conversations([kept]), id: 1) }
+                    try fake.writeJSON("summary.json", FakeLibrary.summary(title: "A", summary: "a", actionItems: kept), id: 1)
+                    if ofDay { try writeDay("todos.json", ticks) } else { try fake.write("todos.json", ticks, id: 1) }
+                    try migrate()
+                    XCTAssertEqual(statuses(), wanted, "\(kept) \(ofDay) \(hasConversations)")
+                    try FileManager.default.removeItem(at: fake.folder.appendingPathComponent("todos/migration.json"))
+                    XCTAssertEqual(try migrate()?.todos, 0)
+                }
+            }
+        }
+    }
+
+    /// The merged list splits one to-do of a conversation. The user reopened it before a second run.
+    func testASplitItemKeepsItsSourceInASecondRun() throws {
+        let alex = "Email the contract to Alex", jamie = "Email the contract to Jamie"
+        try fake.writeJSON("index.json", [FakeLibrary.entry(1, start: t0)])
+        try fake.write("segments.json", conversations([["Email the contract"]]), id: 1)
+        try fake.writeJSON("summary.json", FakeLibrary.summary(title: "A", summary: "a", actionItems: [alex, jamie]), id: 1)
+        try fake.write("todos.json", String(decoding: JSONEncoder().encode(["done": [alex]]), as: UTF8.self), id: 1)
+        try migrate()
+        XCTAssertEqual(statuses(), ["Email the contract": .done, jamie: .open])
+        let store = TodoStore(library: fake.folder)
+        try store.setStatus(XCTUnwrap(store.todos.values.first { $0.status == .done }).id, .open, at: Date(), by: "mac")
+        try FileManager.default.removeItem(at: fake.folder.appendingPathComponent("todos/migration.json"))
+        XCTAssertEqual(try migrate()?.todos, 0)
+        XCTAssertEqual(statuses(), ["Email the contract": .open, jamie: .open])
+    }
+
+    /// Two recordings of a day have the same to-do. A reworded tick belongs to the first one.
+    func testARewordedTickFindsATodoThatTwoRecordingsShare() throws {
+        try fake.writeJSON("index.json", [FakeLibrary.entry(1, start: t0), FakeLibrary.entry(2, start: t0 + 3600)])
+        try fake.write("segments.json", conversations([["Call Sam"]]), id: 1)
+        try fake.write("segments.json", conversations([["Call Sam"]], from: t0 + 3600), id: 2)
+        try writeDay("todos.json", #"{"done":["Call Sam tomorrow"]}"#)
+        try migrate()
+        let store = TodoStore(library: fake.folder)
+        XCTAssertEqual([1, 2].map { store.todos(ofRecording: $0).map { "\($0.text.value) \($0.status.rawValue)" } }, [["Call Sam done"], ["Call Sam open"]])
+    }
+
+    /// The iPhone ticked a row of a day, and maybe the same words in the recording's own list. Later summaries left it out.
+    func testADayTickWithoutAnItemBecomesOneTodo() throws {
+        for (hasDay, isInRecording, hasTodos) in [(true, false, true), (true, true, true), (false, false, true), (false, true, true), (false, false, false)] {
+            fake.remove()
+            fake = try FakeLibrary()
+            try fake.writeJSON("index.json", [FakeLibrary.entry(1, start: t0)])
+            try fake.write("segments.json", conversations(hasTodos ? [["Send the quote to Priya by Friday"], ["Buy stamps"]] : [[]]), id: 1)
+            if hasDay { try writeDay("day.json", day([])) }
+            // Two rewordings of one to-do. It belongs to one of them, in a second run as well.
+            try writeDay("todos.json", #"{"done":["Call Tom","Send the quote to Priya on Monday","Send the quote to Priya on Tuesday"]}"#)
+            if isInRecording { try fake.write("todos.json", #"{"done":["Call Tom"]}"#, id: 1) }
+            try migrate()
+            var wanted: [String: TodoStatus] = ["Call Tom": .done, "Send the quote to Priya on Monday": .done, "Send the quote to Priya on Tuesday": .done]
+            if hasTodos {
+                wanted["Send the quote to Priya on Monday"] = nil
+                wanted["Send the quote to Priya by Friday"] = .done
+                wanted["Buy stamps"] = .open
+            }
+            let name = "\(hasDay) \(isInRecording) \(hasTodos)"
+            XCTAssertEqual(statuses(), wanted, name)
+            XCTAssertEqual(TodoStore(library: fake.folder).todos.count, wanted.count, name)
+            try FileManager.default.removeItem(at: fake.folder.appendingPathComponent("todos/migration.json"))
+            XCTAssertEqual(try migrate()?.todos, 0, name)
+        }
+    }
+
+    /// Nothing is left that could say where the to-do came from.
+    func testADayTickWithoutAConversationStaysInItsFile() throws {
+        try fake.writeJSON("index.json", [FakeLibrary.entry(1, start: t0 - 3 * 86_400)])
+        try fake.write("segments.json", conversations([["Call Sam"]], from: t0 - 3 * 86_400), id: 1)
+        try writeDay("todos.json", #"{"done":["Call Tom"]}"#)
+        XCTAssertEqual(try migrate(), .init(todos: 1, unread: []))
+        XCTAssertEqual(statuses(), ["Call Sam": .open])
     }
 
     func testDiaryTicksFindTheTodoTheyWereCopiedFrom() throws {
@@ -230,5 +368,99 @@ final class TodoMigrationTests: XCTestCase {
     func testAnEmptyLibraryIsDoneAtOnce() throws {
         XCTAssertEqual(try migrate(), .init(todos: 0, unread: []))
         XCTAssertNil(try migrate())
+    }
+
+    // MARK: What the screens list meanwhile
+
+    private func kept(_ id: UInt32) -> (conversations: [Conversation], actionItems: [String]) {
+        let folder = fake.folder.appendingPathComponent(String(id))
+        return (ConversationFile.read(folder.appendingPathComponent("segments.json"))?.segments ?? [],
+                RecordingLibrary(folder: fake.folder).summary(id).value?.actionItems ?? [])
+    }
+
+    private func migrated() -> TodoStore {
+        let store = TodoStore(library: fake.folder)
+        _ = try? TodoMigration.run(library: fake.folder, store: store, boundary: DayBoundary(startHour: 4), by: "mac")
+        return store
+    }
+
+    private func rows(_ list: [ListedTodo]) -> [String] { list.map { "\($0.record == nil ? "-" : "[]") \($0.line)" } }
+
+    func testARecordingWithoutRecordsListsWhatItsSummariesKept() throws {
+        try fake.writeJSON("index.json", [FakeLibrary.entry(1, start: t0), FakeLibrary.entry(2, start: t0 + 9000)])
+        try fake.write("segments.json", conversations([["Call Tom", "Send the quote"], ["Buy stamps"]], mine: [1]), id: 1)
+        try fake.writeJSON("summary.json", FakeLibrary.summary(title: "A", summary: "a", actionItems: ["Send quote", "Order filters"]), id: 1)
+        try fake.write("todos.json", "{\"done\":", id: 1)
+        try fake.write("segments.json", conversations([["Pay the rent"]], from: t0 + 9000), id: 2)
+        let store = migrated(), places = [0, 1].map { TodoPlace.conversation(.init(recording: 1, uid: $0)) }
+        let list = store.listed(ofRecording: 1, kept: kept)
+        XCTAssertEqual(rows(list), ["- Call Tom", "- Send the quote", "- Buy stamps", "- Order filters"])
+        XCTAssertEqual(Set(list.map(\.id)).count, 4)
+        XCTAssertNil(list.doneCount)
+        XCTAssertEqual(rows(store.listed(in: places, cap: 2, kept: kept)), ["- Send the quote", "- Call Tom"])
+        XCTAssertEqual(rows(store.listed(ofRecording: 2, kept: kept)), ["[] Pay the rent"])
+        XCTAssertEqual(rows(store.listed(in: [places[1], .conversation(.init(recording: 2, uid: 0))], kept: kept)), ["[] Pay the rent", "- Buy stamps"])
+
+        try store.reconcile([TodoReport(text: "Buy stamps")], from: .init(place: places[1], at: t0 + 600, conversations: [0, 1]))
+        XCTAssertEqual(rows(store.listed(ofRecording: 1, kept: kept)), ["[] Buy stamps", "- Call Tom", "- Send the quote", "- Order filters"])
+        XCTAssertEqual(store.openCount(ofRecording: 1, kept: kept), 4)
+        try store.setStatus(XCTUnwrap(store.todos(in: [places[1]]).first).id, .done, by: "mac")
+        XCTAssertEqual(store.openCount(ofRecording: 1, kept: kept), 3)
+
+        try fake.write("segments.json", conversations([["Call Tom"], ["Buy stamps"]]), id: 1)
+        XCTAssertEqual(rows(store.listed(ofRecording: 1, kept: kept)), ["[] Buy stamps", "- Call Tom", "- Send quote", "- Order filters"])
+        XCTAssertEqual(store.openCount(ofRecording: 1, kept: kept), 3)
+        XCTAssertEqual(store.openCount(ofRecording: 2, kept: kept), 1)
+    }
+
+    func testATodoWithADamagedRecordStaysInItsConversation() throws {
+        let alex = "Email the contract to Alex", jamie = "Email the contract to Jamie"
+        // The similar to-do is one of the merged list, or of another conversation
+        for (talks, merged) in [([[alex]], [alex, jamie]), ([[alex], [jamie]], ["Email the contract to both"])] {
+            fake.remove()
+            fake = try FakeLibrary()
+            try fake.writeJSON("index.json", [FakeLibrary.entry(1, start: t0)])
+            try fake.write("segments.json", conversations(talks), id: 1)
+            try fake.writeJSON("summary.json", FakeLibrary.summary(title: "A", summary: "a", actionItems: merged), id: 1)
+            let id = try XCTUnwrap(migrated().todos.values.first { $0.text.value == alex }).id
+            try fake.write("todos/\(id.rawValue).json", "{")
+            XCTAssertEqual(rows(migrated().listed(in: [.conversation(.init(recording: 1, uid: 0))], kept: kept)), ["- \(alex)"])
+        }
+    }
+
+    func testADayWhoseTicksAreMissingCannotBeTicked() throws {
+        try fake.writeJSON("index.json", [FakeLibrary.entry(1, start: t0)])
+        try fake.write("segments.json", conversations([["Send the quote"]]), id: 1)
+        try writeDay("todos.json", "{\"done\":")
+        let store = migrated(), places = [TodoPlace.conversation(.init(recording: 1, uid: 0))]
+        XCTAssertEqual(rows(store.listed(in: places, day: dayKey, kept: kept)), ["- Send the quote"])
+        XCTAssertEqual(rows(store.listed(in: places, day: "2026-01-01", kept: kept)), ["[] Send the quote"])
+        XCTAssertEqual(rows(store.listed(ofRecording: 1, kept: kept)), ["[] Send the quote"])
+    }
+
+    func testAnUnreadableLibraryListsWhatTheSummariesKept() throws {
+        try fake.write("index.json", "[{")
+        try fake.write("segments.json", conversations([["Send the quote"]]), id: 1)
+        XCTAssertEqual(rows(migrated().listed(ofRecording: 1, kept: kept)), ["- Send the quote"])
+    }
+
+    /// The migration was done long ago. Now the folder with its records can't be listed.
+    func testAnUnreadableFolderListsWhatTheSummariesKept() throws {
+        try fake.writeJSON("index.json", [FakeLibrary.entry(1, start: t0)])
+        try fake.write("segments.json", conversations([["Send the quote"]]), id: 1)
+        try migrate()
+        let folder = fake.folder.appendingPathComponent(TodoStore.folderName).path
+        try FileManager.default.setAttributes([.posixPermissions: 0o300], ofItemAtPath: folder)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
+        XCTAssertEqual(rows(migrated().listed(ofRecording: 1, kept: kept)), ["- Send the quote"])
+    }
+
+    func testAnUnreadableRecordIsListedFromTheSummary() throws {
+        try fake.writeJSON("index.json", [FakeLibrary.entry(1, start: t0)])
+        try fake.write("segments.json", conversations([["Send the quote", "Buy stamps"]]), id: 1)
+        try migrate()
+        let lost = try XCTUnwrap(TodoStore(library: fake.folder).todos.values.first { $0.text.value == "Buy stamps" })
+        try Data("{".utf8).write(to: fake.folder.appendingPathComponent("todos/\(lost.id).json"))
+        XCTAssertEqual(rows(migrated().listed(ofRecording: 1, kept: kept)), ["[] Send the quote", "- Buy stamps"])
     }
 }

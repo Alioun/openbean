@@ -5,15 +5,19 @@ import Foundation
 /// 文字相近：去掉空白标点后，一条包含另一条，或者两两相邻字（bigram）的重合度够高
 public enum TextSimilarity {
     public static func similar(_ a: String, _ b: String, threshold: Double = 0.7) -> Bool {
+        closeness(a, b, threshold: threshold) != nil
+    }
+
+    /// 相近的两条有多近：共有几个 bigram，去掉空白标点后一样的最近。不相近时 nil
+    static func closeness(_ a: String, _ b: String, threshold: Double = 0.7) -> Int? {
         let x = normalized(a), y = normalized(b)
-        guard !x.isEmpty, !y.isEmpty else { return false }
-        if x == y { return true }
-        if numbersDiffer(a, b) { return false }
-        if min(x.count, y.count) >= 4, x.contains(y) || y.contains(x) { return true }
-        let bx = bigrams(x), by = bigrams(y)
-        guard !bx.isEmpty, !by.isEmpty else { return false }
+        guard !x.isEmpty, !y.isEmpty else { return nil }
+        if x == y { return .max }
+        if numbersDiffer(a, b) { return nil }
+        let bx = bigrams(x), by = bigrams(y), shared = bx.intersection(by).count
+        if min(x.count, y.count) >= 4, x.contains(y) || y.contains(x) { return shared }
         // 按短的那条算：短的大部分都在长的里面，就算同一件事
-        return Double(bx.intersection(by).count) / Double(min(bx.count, by.count)) >= threshold
+        return Double(shared) / Double(min(bx.count, by.count)) >= threshold ? shared : nil
     }
 
     /// 数字对不上就不是同一件事：「发票 101」不是「发票 102」。阿拉伯数字两边要一样；

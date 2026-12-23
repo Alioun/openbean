@@ -98,7 +98,7 @@ final class DaysTests: XCTestCase {
         var diary = Diary(overview: "o")
         diary.list([todo("ob-aaaaaa", "Send Priya the quote", mine: true, in: [.conversation(yesterday), .conversation(a), .conversation(b)]),
                     todo("ob-bbbbbb", "Order samples", owner: "Priya", in: [.conversation(b)]),
-                    todo("ob-cccccc", "Priya books a room", owner: "Priya", mine: false, in: [.recording(2)])],
+                    todo("ob-cccccc", "Priya books a room", owner: "Priya", mine: false, in: [.recording(2)])].map { ListedTodo($0) },
                    conversations: [a, b, c])
         XCTAssertEqual(diary.todos, [
             DiaryItem(text: "Send Priya the quote", refs: [a, b], mine: true, todo: TodoID("ob-aaaaaa")),

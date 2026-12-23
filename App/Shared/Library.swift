@@ -224,7 +224,7 @@ final class LibraryStore {
         case .all: return true
         case .onRecorder: return !r.downloaded
         case .untranscribed: return r.downloaded && !r.transcribed
-        case .todos: return !notes.openTodos(r.id).isEmpty
+        case .todos: return notes.openTodoCount(r.id) > 0
         }
     }
 
@@ -1387,12 +1387,13 @@ final class LibraryStore {
         guard let r = recordings.first(where: { $0.id == id }) else { return "" }
         var s = "# \(r.displayTitle)\n\n"
         s += "\(r.start.formatted(date: .long, time: .shortened)) · \(Self.clock(r.duration))\n\n"
-        if let sum = notes.summary(id) {
+        let summary = notes.summary(id), todos = notes.listedTodos(ofRecording: id)
+        if let sum = summary {
             s += "## Summary\n\n\(sum.summary)\n\n"
             if !sum.keyPoints.isEmpty { s += "## Key points\n\n" + sum.keyPoints.map { "- \($0)\n" }.joined() + "\n" }
-            if !sum.actionItems.isEmpty { s += "## To-dos\n\n" + sum.actionItems.map { "- [ ] \($0)\n" }.joined() + "\n" }
-            s += "## Transcript\n\n"
         }
+        if !todos.isEmpty { s += "## To-dos\n\n" + todos.map { "- [ ] \($0.line)\n" }.joined() + "\n" }
+        if summary != nil || !todos.isEmpty { s += "## Transcript\n\n" }
         // 转写跟着「去掉语气词」的设置；干净版里空了的句子不写
         for (seg, text) in zip(transcript(id), exportLines(id)) where !text.isEmpty {
             s += "**[\(Self.clock(seg.start))]** \(text)\n\n"

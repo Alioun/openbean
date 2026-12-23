@@ -244,12 +244,12 @@ public struct Diary: Codable, Sendable, Hashable {
         self.things = things
     }
 
-    /// 列出这天的待办记录。conversations：这天的段，出处只写这些；只有整条录音提过的，出处是这条录音当天的各段
-    public mutating func list(_ records: [Todo], conversations: [ConversationRef]) {
-        todos = records.map { t in
-            var refs = conversations.filter { t.mention(in: .conversation($0)) != nil }
-            if refs.isEmpty { refs = conversations.filter { t.mention(in: .recording($0.recording)) != nil } }
-            return DiaryItem(text: t.text.value, owner: t.unnamedOwner, refs: refs, mine: t.mine, todo: t.id)
+    /// 列出这天的待办。conversations：这天的段，出处只写这些；只有整条录音提过的，出处是这条录音当天的各段
+    public mutating func list(_ listed: [ListedTodo], conversations: [ConversationRef]) {
+        todos = listed.map { t in
+            var refs = conversations.filter { t.places.contains(.conversation($0)) }
+            if refs.isEmpty { refs = conversations.filter { t.places.contains(.recording($0.recording)) } }
+            return DiaryItem(text: t.text, owner: t.unnamedOwner, refs: refs, mine: t.mine, todo: t.record?.id)
         }
     }
 

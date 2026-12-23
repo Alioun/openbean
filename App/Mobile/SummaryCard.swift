@@ -4,7 +4,7 @@ import OpenBeanLibrary
 import OpenBeanVoice
 import SwiftUI
 
-/// 摘要卡片：标题、摘要、要点、待办（可勾选）。没有摘要时可以手动生成；排队中、生成中、失败各有说法
+/// 摘要卡片：标题、摘要、要点、待办（可勾选）。没有摘要时可以手动生成；排队中、生成中、失败各有说法，待办另列一节
 struct SummaryCard: View {
     let library: LibraryStore
     let recording: Recording
@@ -14,7 +14,7 @@ struct SummaryCard: View {
 
     var body: some View {
         let summary = notes.summary(id)
-        let todos = summary == nil ? [] : notes.todos.todos(ofRecording: id)
+        let todos = notes.listedTodos(ofRecording: id)
         Section {
             if let s = summary {
                 VStack(alignment: .leading, spacing: 8) {
@@ -34,6 +34,7 @@ struct SummaryCard: View {
                     }
                     .padding(.vertical, 2)
                 }
+                PausedTodosNote(todos: todos)
                 ForEach(todos) { TodoRow(todo: $0, notes: notes) }
             }
             state(summary)
@@ -41,12 +42,12 @@ struct SummaryCard: View {
             HStack {
                 Text("Summary")
                 Spacer()
-                if !todos.isEmpty {
-                    let open = todos.filter { $0.status == .open }.count
-                    Text(open == 0 ? String(localized: "All done") : String(localized: "\(open) to do"))
+                if summary != nil, !todos.isEmpty, let done = todos.doneCount {
+                    Text(done == todos.count ? String(localized: "All done") : String(localized: "\(todos.count - done) to do"))
                 }
             }
         }
+        if summary == nil { TodoSections(todos: todos, library: library) }
     }
 
     @ViewBuilder
@@ -93,53 +94,59 @@ struct SummaryCard: View {
     }
 }
 
-/// 一条能勾选的待办（摘要卡片、心力模式的一天、对话段共用）
+/// 一条能勾选的待办（摘要卡片、心力模式的一天、对话段共用）。没有记录的不能勾，前面是一个圆点
 struct TodoRow: View {
-    let todo: Todo
+    let todo: ListedTodo
     let notes: NoteService
 
     var body: some View {
-        let done = todo.status != .open
-        Button { notes.setDone(todo.id, !done) } label: {
-            Label {
-                Text(todo.line).strikethrough(done).foregroundStyle(done ? .secondary : .primary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } icon: {
-                Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(done ? Color.accentColor : .secondary)
-                    .contentTransition(.symbolEffect(.replace))
+        let done = todo.isDone
+        let text = Text(todo.line).strikethrough(done).foregroundStyle(done ? .secondary : .primary)
+            .fixedSize(horizontal: false, vertical: true)
+        if let record = todo.record {
+            Button { notes.setDone(record.id, !done) } label: {
+                Label { text } icon: {
+                    Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(done ? Color.accentColor : .secondary)
+                        .contentTransition(.symbolEffect(.replace))
+                }
             }
+            .buttonStyle(.plain)
+            .accessibilityValue(done ? Text("Done") : Text("Not done"))
+            .accessibilityHint("Double-tap to toggle")
+        } else {
+            Label { text } icon: { PausedTodoDot() }
+                .accessibilityElement(children: .combine)
         }
-        .buttonStyle(.plain)
-        .accessibilityValue(done ? Text("Done") : Text("Not done"))
-        .accessibilityHint("Double-tap to toggle")
     }
 }
 
 /// 几条待办。「认出我的声音」标出了佩戴者自己的待办时分两节：我的在前，别人的在后（没有就不显示这一节）
 struct TodoSections: View {
-    let todos: [Todo]
+    let todos: [ListedTodo]
     let library: LibraryStore
 
     var body: some View {
         let mine = library.speakers.showsMarks ? todos.filter { $0.mine == true } : []
         if mine.isEmpty {
-            section("To-dos", todos)
+            section("To-dos", todos, note: true)
         } else {
-            section("My to-dos", mine)
+            section("My to-dos", mine, note: true)
             section("Other people's to-dos", todos.filter { $0.mine != true })
         }
     }
 
-    @ViewBuilder private func section(_ title: LocalizedStringKey, _ items: [Todo]) -> some View {
+    /// note：第一节，不能勾的原因只在这里说一次
+    @ViewBuilder private func section(_ title: LocalizedStringKey, _ items: [ListedTodo], note: Bool = false) -> some View {
         if !items.isEmpty {
             Section {
+                if note { PausedTodosNote(todos: todos) }
                 ForEach(items) { TodoRow(todo: $0, notes: library.notes) }
             } header: {
                 HStack {
                     Text(title)
                     Spacer()
-                    Text("\(items.filter { $0.status != .open }.count) of \(items.count) done").textCase(nil).monospacedDigit()
+                    if let done = items.doneCount { Text("\(done) of \(items.count) done").textCase(nil).monospacedDigit() }
                 }
             }
         }

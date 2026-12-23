@@ -104,7 +104,7 @@ extension LibraryStore {
         case .untranscribed: return r.downloaded && !r.transcribed
         case .summarized: return r.transcribed && notes.cachedSummary(r.id) != nil
         case .marked: return r.downloaded && !marks(r.id).isEmpty
-        case .todos: return !notes.openTodos(r.id).isEmpty
+        case .todos: return notes.openTodoCount(r.id) > 0
         }
     }
 
@@ -178,9 +178,10 @@ extension LibraryStore {
             s += sum.summary + "\n\n"
             for p in sum.keyPoints { s += "• \(p)\n" }
             if !sum.keyPoints.isEmpty { s += "\n" }
-            for a in sum.actionItems { s += "☐ \(a)\n" }
-            if !sum.actionItems.isEmpty { s += "\n" }
         }
+        let todos = notes.listedTodos(ofRecording: id)
+        for t in todos { s += "☐ \(t.line)\n" }
+        if !todos.isEmpty { s += "\n" }
         for p in TranscriptParagraphs.group(segs) {
             var line = ""
             for i in p where !shown[i].isEmpty {

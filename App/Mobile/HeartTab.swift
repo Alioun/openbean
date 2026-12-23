@@ -304,7 +304,7 @@ struct ConversationRow: View {
                      + "–" + conversation.wallEnd.formatted(date: .omitted, time: .shortened))
                 Text(verbatim: "·")
                 Text(verbatim: LibraryStore.clock(conversation.duration))
-                let n = library.notes.todos.todos(in: .conversation(.init(recording: recording.id, uid: conversation.uid))).count
+                let n = library.notes.listedTodos(in: [.conversation(.init(recording: recording.id, uid: conversation.uid))]).count
                 if n > 0 {
                     Label { Text("\(n) to-dos") } icon: { Image(systemName: "checklist") }
                         .labelStyle(.titleAndIcon)
