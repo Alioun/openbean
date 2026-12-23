@@ -40,6 +40,7 @@ final class AppModel {
             self?.autoSync.handle(e)
         }
         library.onListRefreshed = { [weak self] in self?.autoSync.listRefreshed() }
+        library.onSyncStopped = { [weak self] in self?.autoSync.syncStopped() }
         device.onConnected = { [weak self] in Task { await self?.library.refreshDeviceList() } }
         dictation.onStarted = { [weak self] id in self?.library.markDictation(id) }
         // 先删这次语音输入的设备文件（占着连接），再让暂停的同步继续
@@ -198,6 +199,13 @@ struct OpenBeanApp: App {
         }
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(model.settings.onboardingDone ? .suppressed : .presented)
+
+        // The cloud queue belongs to the app. Closing this window doesn't stop it.
+        Window("Cloud transcription", id: CloudQueueView.windowID) {
+            CloudQueueView(library: model.library)
+        }
+        .defaultSize(width: 620, height: 520)
+        .defaultLaunchBehavior(.suppressed)
 
         // 心力模式介绍：已经用过 OpenBean 的人升级后第一次启动时出现；心力模式页关着时也可以从那里打开
         Window("Heart mode", id: "heart-intro") {

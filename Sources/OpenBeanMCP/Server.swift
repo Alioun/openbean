@@ -50,7 +50,7 @@ public final class MCPServer {
 
     var serverInfo: JSON {
         ["name": "openbean", "title": "OpenBean", "version": .string(version),
-         "websiteUrl": "https://github.com/imraywang/openbean"]
+         "websiteUrl": "https://github.com/Alioun/openbean"]
     }
 
     var capabilities: JSON { ["tools": ["listChanged": false], "prompts": ["listChanged": false]] }

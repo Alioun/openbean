@@ -78,6 +78,18 @@ final class SyncPolicyTests: XCTestCase {
         XCTAssertEqual(DownloadCheck.tolerance(expected: 3000), 50)
     }
 
+    func testMissingEndPacketRequiresEveryFrameEvenWithAStaleList() {
+        XCTAssertFalse(check(SeqRanges([0...999]), frames: 1003, list: 1000, done: false).verdict.isUsable)
+        // 续传头的 180 可能是剩余片数。较短的列表不能证明文件已经收完。
+        for (list, count) in [(120, 180), (220, 210), (180, 180), (300, 300)] {
+            let result = DownloadCheck.evaluate(requestedId: 9, head: head(frames: 180), decrypted: true,
+                received: SeqRanges([0...UInt32(count - 1)]), gotDone: false, listFrames: list,
+                tocConsistency: 1, resumedFrom: 120)
+            XCTAssertEqual(result.expectedFrames, 300)
+            XCTAssertEqual(result.verdict.isUsable, count == 300)
+        }
+    }
+
     // MARK: 语音输入 vs 同步
 
     func testDictationDecision() {

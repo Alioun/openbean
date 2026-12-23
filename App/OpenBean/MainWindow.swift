@@ -430,7 +430,9 @@ struct LibraryPage: View {
                     .frame(minWidth: 240, idealWidth: 300, maxWidth: 480)
             }
             Group {
-                if let id = library.selection, let r = library.recordings.first(where: { $0.id == id }) {
+                if library.multiSelection.count > 1 {
+                    SelectedRecordings(ids: library.multiSelection, library: library)
+                } else if let id = library.selection, let r = library.recordings.first(where: { $0.id == id }) {
                     RecordingDetail(recording: r, library: library, device: model.device).id(id)
                 } else if library.visible.isEmpty {
                     // 筛选是空的：列表那边已经说明了，这边不再叫人「选择一条录音」

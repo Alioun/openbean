@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AVFoundation
+import OpenBeanKit
 import OpenBeanVoice
 import Observation
 import OpenBeanLibrary
@@ -15,40 +16,74 @@ struct RecordingList: View {
     @Binding var query: String
     @State private var confirmDelete: Recording?
     @State private var confirmDeleteLocal: Recording?
-    @State private var cloudRecording: Recording?
+    @State private var cloudRequest: CloudRequest?
     @State private var replaceLocally: Recording?
     @State private var deleteError: String?
+    @State private var localDeleteFailed = false
+    /// ⌘-click and ⇧-click select several. One selected recording is the window's `selection`.
+    @State private var selected: Set<UInt32> = []
 
     private var items: [Recording] { library.visible.filter { library.matches($0, query: query) } }
 
     var body: some View {
         ScrollViewReader { proxy in
-            List(selection: $selection) {
+            List(selection: $selected) {
                 ForEach(sections, id: \.title) { section in
                     Section(section.title) {
                         ForEach(section.items) { r in
-                            RecordingRow(recording: r, snippet: library.snippet(r.id), transcribing: library.transcribing[r.id])
+                            RecordingRow(recording: r, snippet: library.snippet(r.id), transcribing: library.transcriptionProgress(r.id),
+                                         transfer: library.transfers.transfer(r.id), waiting: library.transfers.waiting.contains(r.id))
                                 .tag(r.id)
                                 .id(r.id)
                                 // 从概览点进来的那条亮一下再退回选中色
                                 .background(RoundedRectangle(cornerRadius: 6)
                                     .fill(Color.accentColor.opacity(nav.flash == r.id ? 0.45 : 0))
                                     .padding(.horizontal, -6).padding(.vertical, -3))
-                                .contextMenu {
-                                    RecordingMenu(recording: r, library: library,
-                                                  transcribeInCloud: { cloudRecording = r },
-                                                  replaceLocally: { replaceLocally = r },
-                                                  deleteLocal: { confirmDeleteLocal = r },
-                                                  deleteFromRecorder: { confirmDelete = r })
-                                }
                         }
                     }
                 }
             }
             .listStyle(.inset)
-            .onAppear { if let id = selection { proxy.scrollTo(id, anchor: .center) } }
+            .contextMenu(forSelectionType: UInt32.self) { ids in
+                let chosen = items.filter { ids.contains($0.id) }
+                if chosen.count == 1, let r = chosen.first {
+                    RecordingMenu(recording: r, library: library,
+                                  transcribeInCloud: { cloudRequest = CloudRequest([r]) },
+                                  replaceLocally: { replaceLocally = r },
+                                  deleteLocal: { confirmDeleteLocal = r },
+                                  deleteFromRecorder: { confirmDelete = r })
+                } else if chosen.count > 1 {
+                    Button("Transcribe \(chosen.count) recordings in the cloud…") { cloudRequest = CloudRequest(chosen) }
+                        .disabled(!chosen.contains(where: library.canRequestCloudTranscript))
+                }
+            }
+            .onChange(of: nav.flash) { _, id in
+                guard let id else { return }
+                query = ""
+                selected = [id]
+                proxy.scrollTo(id, anchor: .center)
+            }
+            .onAppear {
+                if let id = selection {
+                    selected = [id]
+                    proxy.scrollTo(id, anchor: .center)
+                }
+            }
         }
-        .sheet(item: $cloudRecording) { CloudTranscriptionSheet(recording: $0, library: library) }
+        .onChange(of: selected) { _, now in
+            library.multiSelection = now.count > 1 ? now : []
+            if now.isEmpty { selection = nil }
+            if now.count == 1, let id = now.first, id != selection { selection = id }
+        }
+        .onChange(of: selection) { _, id in
+            if let id, !selected.contains(id) { selected = [id] }
+        }
+        .onChange(of: items.map(\.id)) { _, visible in
+            selected.formIntersection(visible)
+        }
+        .onChange(of: library.filter) { selected = selection.map { [$0] } ?? [] }
+        .onDisappear { library.multiSelection = [] }
+        .sheet(item: $cloudRequest) { CloudTranscriptionSheet(request: $0, library: library) }
         .modifier(ConfirmLocalTranscription(recording: $replaceLocally, library: library))
         .confirmationDialog("Delete this recording from the recorder?",
                             isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }),
@@ -59,15 +94,21 @@ struct RecordingList: View {
         } message: { _ in
             Text("This cannot be undone. The copy on this Mac is kept.")
         }
-        // 录音豆上已经没有了：删掉本机副本就再也找不回来，先确认（还在录音豆上的不问，下次同步会再下载）
+        // 云端队列里的预览和已完成的部分也会删除。
         .confirmationDialog(confirmDeleteLocal.map { String(localized: "Delete \($0.displayTitle) from this Mac?") } ?? "",
                             isPresented: Binding(get: { confirmDeleteLocal != nil }, set: { if !$0 { confirmDeleteLocal = nil } }),
                             presenting: confirmDeleteLocal) { r in
-            Button("Delete from Mac", role: .destructive) { library.deleteLocal(r.id) }
+            Button("Delete from Mac", role: .destructive) { localDeleteFailed = !library.deleteLocal(r.id) }
             Button("Cancel", role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
-        } message: { _ in
-            Text("Deletes the audio, transcript and summary. It's no longer on the recorder, so this can't be undone.")
+        } message: { r in
+            Text("This deletes the audio, transcript, summary and any cloud previews or saved sections on this Mac.")
+            if !r.onDevice { Text("The recording is no longer on the recorder. This can't be undone.") }
+        }
+        .alert("Couldn't delete the local copy", isPresented: $localDeleteFailed) {
+            Button("OK") {}
+        } message: {
+            Text("Check disk space and file permissions, then try deleting again.")
         }
         .alert("Couldn't delete from the recorder", isPresented: Binding(
             get: { deleteError != nil }, set: { if !$0 { deleteError = nil } }
@@ -94,8 +135,16 @@ struct RecordingList: View {
             if !items.isEmpty {
                 VStack(spacing: 0) {
                     Divider()
-                    Text(footer).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                        .frame(maxWidth: .infinity).padding(.vertical, 6)
+                    VStack(spacing: 5) {
+                        Text(footer).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        // Every eligible untranscribed recording in one confirmation. Never sent without it.
+                        let eligible = library.filter == .untranscribed ? items.filter(library.canRequestCloudTranscript) : []
+                        if !eligible.isEmpty {
+                            Button("Transcribe all in the cloud…") { cloudRequest = CloudRequest(eligible) }
+                                .controlSize(.small)
+                        }
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 .background(.bar)
             }
@@ -163,10 +212,74 @@ enum RelativeDate {
     }
 }
 
+/// 一条录音传输进度的说法（列表行和详情页共用，蓝牙和 Wi‑Fi 一样）
+enum TransferText {
+    static func percent(_ t: RecordingTransfer) -> String {
+        let fraction = Double(t.wholePercent) / 100
+        return fraction.formatted(.percent.precision(.fractionLength(0)))
+    }
+
+    static func waiting(_ transfer: RecordingTransfer?) -> String {
+        guard let transfer else { return String(localized: "Waiting to download") }
+        if transfer.fraction == 1 { return String(localized: "Waiting · Checking the download") }
+        return String(localized: "Waiting · \(percent(transfer)) saved")
+    }
+
+    /// 列表行的第二行：「43% · 约剩 12 分钟」「暂停 · 43%」
+    static func row(_ t: RecordingTransfer) -> String {
+        let p = percent(t)
+        switch t.phase {
+        case let .receiving(left?): return String(localized: "\(p) · \(SyncStatus.phrase(left)) left")
+        case .receiving: return String(localized: "Downloading · \(p)")
+        case .pausedForVoiceTyping: return String(localized: "Paused · \(p)")
+        case .interrupted where t.fraction == 1: return String(localized: "Download unconfirmed")
+        case .interrupted: return String(localized: "Interrupted · \(p)")
+        }
+    }
+
+    /// 详情页的小标题
+    static func title(_ t: RecordingTransfer) -> String {
+        switch t.phase {
+        case .receiving: return t.route == .wifi ? String(localized: "Downloading over Wi‑Fi") : String(localized: "Downloading over Bluetooth")
+        case .pausedForVoiceTyping: return String(localized: "Download paused")
+        case .interrupted: return String(localized: "Download interrupted")
+        }
+    }
+
+    /// 详情页进度条下面那行。`resumes`：会不会自己接着下；`recorderGone`：录音豆还没连回来
+    static func detail(_ t: RecordingTransfer, resumes: Bool, recorderGone: Bool) -> String {
+        let p = percent(t)
+        switch t.phase {
+        case .receiving(nil): return p
+        case .receiving: return row(t)
+        case .pausedForVoiceTyping: return String(localized: "\(p) saved · Continues after voice typing")
+        case .interrupted where t.fraction == 1:
+            guard resumes else { return row(t) }
+            return recorderGone ? String(localized: "Download unconfirmed · Continues when the recorder reconnects")
+                                : String(localized: "Download unconfirmed · Continues automatically")
+        case .interrupted:
+            guard resumes else { return String(localized: "\(p) saved") }
+            return recorderGone ? String(localized: "\(p) saved · Continues when the recorder reconnects")
+                                : String(localized: "\(p) saved · Continues automatically")
+        }
+    }
+
+    static func icon(_ t: RecordingTransfer) -> String {
+        switch t.phase {
+        case .receiving: return "arrow.down.circle"
+        case .pausedForVoiceTyping: return "pause.circle"
+        case .interrupted: return "arrow.clockwise.circle"
+        }
+    }
+}
+
 struct RecordingRow: View {
     let recording: Recording
     let snippet: String?
     let transcribing: Double?
+    /// 正在下载或停在半路时的进度
+    var transfer: RecordingTransfer? = nil
+    var waiting = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -192,6 +305,8 @@ struct RecordingRow: View {
     private var subtitle: String {
         if let snippet { return snippet }
         if transcribing != nil { return String(localized: "Transcribing…") }
+        if waiting { return TransferText.waiting(transfer) }
+        if let transfer { return TransferText.row(transfer) }
         if !recording.downloaded { return String(localized: "On your recorder") }
         if !recording.transcribed { return String(localized: "Not transcribed") }
         return String(localized: "No speech")
@@ -200,6 +315,15 @@ struct RecordingRow: View {
     @ViewBuilder private var status: some View {
         if let p = transcribing {
             ProgressView(value: p).progressViewStyle(.circular).controlSize(.mini)
+        } else if waiting {
+            Image(systemName: "clock").foregroundStyle(.secondary).help(TransferText.waiting(transfer))
+        } else if let transfer {
+            if case .receiving = transfer.phase {
+                ProgressView(value: transfer.fraction).progressViewStyle(.circular).controlSize(.mini)
+                    .accessibilityLabel(Text("Download progress"))
+            } else {
+                Image(systemName: TransferText.icon(transfer)).foregroundStyle(.secondary).help(TransferText.title(transfer))
+            }
         } else if !recording.downloaded {
             Image(systemName: "arrow.down.circle").foregroundStyle(.secondary).help("On your recorder")
         } else if recording.isDictation {
@@ -213,12 +337,12 @@ struct RecordingMenu: View {
     let library: LibraryStore
     let transcribeInCloud: () -> Void
     let replaceLocally: () -> Void
-    /// 「删除本机副本…」：录音豆上已经没有这条时由列表弹确认框
+    /// 「删除本机副本…」：由列表弹确认框
     let deleteLocal: () -> Void
     /// 「从录音豆删除…」：由列表弹确认框
     let deleteFromRecorder: () -> Void
     var body: some View {
-        if recording.onDevice && !recording.downloaded {
+        if recording.onDevice && !recording.downloaded && !library.syncRunning && !library.wifiRunning {
             Button("Download") { Task { await library.syncAll(ids: [recording.id]) } }
         }
         if recording.downloaded {
@@ -230,11 +354,7 @@ struct RecordingMenu: View {
             }
             Button("Show in Finder") { library.showInFinder(recording) }
             Divider()
-            if recording.onDevice {
-                Button("Delete local copy", role: .destructive) { library.deleteLocal(recording.id) }
-            } else {
-                Button("Delete local copy…", role: .destructive, action: deleteLocal)
-            }
+            Button("Delete local copy…", role: .destructive, action: deleteLocal)
         }
         if library.mayDeleteFromRecorder(recording) {
             Button("Delete from recorder…", role: .destructive, action: deleteFromRecorder)
@@ -253,7 +373,7 @@ private struct LocalTranscriptionButton: View {
             if recording.transcribed { replace() }
             else { Task { await library.transcribe(recording.id) } }
         }
-        .disabled(recording.audioRemoved || library.transcribing[recording.id] != nil || library.cloudProgress[recording.id] != nil)
+        .disabled(recording.audioRemoved || library.transcriptionProgress(recording.id) != nil)
     }
 }
 
@@ -295,7 +415,7 @@ struct RecordingDetail: View {
     @State private var title = ""
     @State private var player = PlayerModel()
     @State private var confirmWifi = false
-    @State private var cloudRecording: Recording?
+    @State private var cloudRequest: CloudRequest?
     @State private var replaceLocally: Recording?
     @State private var saveNote = false
     @State private var editingTitle = false
@@ -309,7 +429,13 @@ struct RecordingDetail: View {
                 VStack(alignment: .leading, spacing: 16) {
                     header
                     Divider()
-                    notDownloaded
+                    if library.transfers.waiting.contains(recording.id) {
+                        Label(TransferText.waiting(library.transfers.transfer(recording.id)), systemImage: "clock").font(.headline)
+                    } else if let t = library.transfers.transfer(recording.id) {
+                        transferProgress(t)
+                    } else {
+                        notDownloaded
+                    }
                     Spacer()
                 }
                 .frame(maxWidth: 680, alignment: .leading)
@@ -319,7 +445,7 @@ struct RecordingDetail: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .toolbar { toolbar }
-        .sheet(item: $cloudRecording) { CloudTranscriptionSheet(recording: $0, library: library) }
+        .sheet(item: $cloudRequest) { CloudTranscriptionSheet(request: $0, library: library) }
         .modifier(ConfirmLocalTranscription(recording: $replaceLocally, library: library))
         .onAppear {
             title = recording.title ?? ""
@@ -438,8 +564,12 @@ struct RecordingDetail: View {
             ? recording.start.formatted(date: .complete, time: .shortened)
             : recording.start.formatted(.dateTime.weekday(.wide))
         var parts = [when, LibraryStore.clock(recording.duration)]
-        if library.transcribing[recording.id] != nil { parts.append(String(localized: "Transcribing…")) }
-        else if !recording.downloaded { parts.append(String(localized: "On your recorder")) }
+        if library.transcriptionProgress(recording.id) != nil { parts.append(String(localized: "Transcribing…")) }
+        else if !recording.downloaded {
+            if library.transfers.transfer(recording.id) == nil, !library.transfers.waiting.contains(recording.id) {
+                parts.append(String(localized: "On your recorder"))
+            }
+        }
         else if !recording.transcribed { parts.append(String(localized: "Not transcribed")) }
         return parts.joined(separator: " · ")
     }
@@ -459,7 +589,7 @@ struct RecordingDetail: View {
 
     @ViewBuilder private var transcribeButton: some View {
         if prefersAstra {
-            Button { cloudRecording = recording } label: {
+            Button { cloudRequest = CloudRequest([recording]) } label: {
                 Label("Transcribe with Astra…", systemImage: "icloud")
             }
             .disabled(!library.canRequestCloudTranscript(for: recording))
@@ -467,7 +597,7 @@ struct RecordingDetail: View {
             Button { Task { await library.transcribe(recording.id) } } label: {
                 Label("Transcribe on this Mac", systemImage: "text.bubble")
             }
-            .disabled(recording.audioRemoved || library.cloudProgress[recording.id] != nil)
+            .disabled(recording.audioRemoved || library.transcriptionProgress(recording.id) != nil)
         }
     }
 
@@ -475,7 +605,7 @@ struct RecordingDetail: View {
         // 一个带文字的主操作（还没做的那一步：转写或摘要），其余的在「更多」里
         ToolbarItem(placement: .primaryAction) {
             if recording.downloaded {
-                if let p = library.transcribing[recording.id] {
+                if let p = library.transcriptionProgress(recording.id) {
                     ProgressView(value: p) { Text("Transcribing…") }.frame(width: 140)
                 } else if !recording.transcribed {
                     transcribeButton.labelStyle(.titleAndIcon)
@@ -488,7 +618,7 @@ struct RecordingDetail: View {
         ToolbarItem(placement: .primaryAction) {
             if recording.downloaded {
                 Menu {
-                    CloudTranscriptionButton(recording: recording, library: library) { cloudRecording = recording }
+                    CloudTranscriptionButton(recording: recording, library: library) { cloudRequest = CloudRequest([recording]) }
                     if recording.transcribed || prefersAstra {
                         LocalTranscriptionButton(recording: recording, library: library) { replaceLocally = recording }
                     }
@@ -521,10 +651,9 @@ struct RecordingDetail: View {
         let paras = sections.paragraphs
         if segs.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                if library.usingAstra(recording.id) {
-                    Text("Transcribing with GPT-6.3 Astra…")
-                    Button("Cancel transcription") { library.cancelAstra(recording.id) }
-                } else if library.transcribing[recording.id] != nil {
+                if library.cloud.owns(recording.id) {
+                    CloudQueueNotice(recording: recording, library: library)
+                } else if library.transcriptionProgress(recording.id) != nil {
                     Text("Transcribing…").foregroundStyle(.secondary)
                 } else {
                     if let failure = library.astraFailures[recording.id] {
@@ -550,6 +679,7 @@ struct RecordingDetail: View {
                     Spacer()
                     TranscriptStylePicker(settings: library.settings)
                 }
+                CloudQueueNotice(recording: recording, library: library)
                 if segs.contains(where: { $0.speakerLabel != nil || $0.sound != nil }) {
                     Text("GPT-6.3 Astra estimates who spoke and when. Brackets describe sounds and changes in tone.")
                         .font(.callout).fixedSize(horizontal: false, vertical: true)
@@ -579,6 +709,36 @@ struct RecordingDetail: View {
         }
     }
 
+    /// 正在下载或停在半路：进度条、百分比、剩余时间或怎么接着下，代替下载按钮和预计时长
+    private func transferProgress(_ t: RecordingTransfer) -> some View {
+        let detail = TransferText.detail(t, resumes: library.resumesOnItsOwn(recording.id), recorderGone: !device.isReady)
+        return VStack(alignment: .leading, spacing: 8) {
+            Label(TransferText.title(t), systemImage: TransferText.icon(t))
+                .font(.headline)
+            ProgressView(value: t.fraction)
+                .frame(maxWidth: 360)
+                .accessibilityLabel(Text("Download progress"))
+                .accessibilityValue(Text(detail))
+            Text(detail)
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            // 停在半路、连接空着：不用等自动重试，从收过的地方接着下
+            if case .interrupted = t.phase, device.isReady, device.activity == .idle, !library.syncRunning, !library.wifiRunning {
+                Button("Resume download") { Task { await library.syncAll(ids: [recording.id]) } }
+                    .padding(.top, 4)
+                wifiDownload
+            }
+        }
+    }
+
+    @ViewBuilder private var wifiDownload: some View {
+        if recording.duration > 600 {
+            Button("Download over Wi‑Fi (faster)…") { confirmWifi = true }
+                .disabled(!device.isReady || device.activity != .idle)
+        }
+    }
+
     private var notDownloaded: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("This recording is still on your recorder.",
@@ -591,10 +751,7 @@ struct RecordingDetail: View {
                 // 和侧栏、概览的「蓝牙约需 N 分钟」同一套算法和说法
                 Text("About \(SyncStatus.phrase(library.downloadSeconds(recording))) over Bluetooth").font(.caption).foregroundStyle(.secondary)
             }
-            if recording.duration > 600 {
-                Button("Download over Wi‑Fi (faster)…") { confirmWifi = true }
-                    .disabled(!device.isReady || device.activity != .idle)
-            }
+            wifiDownload
         }
     }
 }
@@ -795,5 +952,28 @@ struct WaveScrubber: View {
             let a = i * peaks.count / n, b = max(a + 1, (i + 1) * peaks.count / n)
             return peaks[a..<min(b, peaks.count)].max() ?? 0
         }
+    }
+}
+
+/// The detail pane while several recordings are selected.
+struct SelectedRecordings: View {
+    let ids: Set<UInt32>
+    let library: LibraryStore
+    @State private var cloudRequest: CloudRequest?
+
+    private var recordings: [Recording] { library.recordings.filter { ids.contains($0.id) } }
+
+    var body: some View {
+        let eligible = recordings.filter(library.canRequestCloudTranscript)
+        let total = recordings.reduce(0) { $0 + $1.duration }
+        ContentUnavailableView {
+            Label("^[\(recordings.count) recording](inflect: true) selected", systemImage: "waveform")
+        } description: {
+            Text(LibraryStore.clock(total)).monospacedDigit()
+        } actions: {
+            Button("Transcribe in the cloud…") { cloudRequest = CloudRequest(recordings) }
+                .disabled(eligible.isEmpty)
+        }
+        .sheet(item: $cloudRequest) { CloudTranscriptionSheet(request: $0, library: library) }
     }
 }

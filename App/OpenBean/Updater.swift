@@ -10,7 +10,8 @@ import Sparkle
 /// appcast.xml 由 bin/release 签名 DMG 后写入仓库根目录。
 @MainActor @Observable
 final class Updater: NSObject {
-    /// 开发版、演示版不建更新器：它不该被正式包覆盖
+    /// 开发版、演示版不建更新器：它不该被正式包覆盖。
+    /// Info.plist 里没有 SUPublicEDKey 时也不建：没有分支版自己的公钥，就没有能信任的更新包
     @ObservationIgnored private var controller: SPUStandardUpdaterController?
     @ObservationIgnored private var watch: AnyCancellable?
 
@@ -23,9 +24,13 @@ final class Updater: NSObject {
         set { withMutation(keyPath: \.automaticallyChecks) { controller?.updater.automaticallyChecksForUpdates = newValue } }
     }
 
+    /// 这个 App 有更新器：正式版，且 Info.plist 里配了 Sparkle 公钥
+    var isAvailable: Bool { controller != nil }
+
     override init() {
         super.init()
-        guard Flavor.updates else { return }
+        let key = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String ?? ""
+        guard Flavor.updates, !key.isEmpty else { return }
         // startingUpdater: true 即启动时开始按计划在后台检查
         let c = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: self)
         controller = c

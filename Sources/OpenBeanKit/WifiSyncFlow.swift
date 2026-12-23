@@ -188,7 +188,7 @@ public struct WifiSyncFlow {
                 let before = sp.count
                 await step(.downloading(index: n, count: files.count, percent: 0))
                 let r = try await w.fetch(f, spool: sp, shouldCancel: shouldCancel) { p in
-                    let pct = p.expected > 0 ? min(100, Int(Double(p.received) / Double(p.expected) * 100)) : 0
+                    let pct = p.expected > 0 ? min(100, p.received * 100 / p.expected) : 0
                     await step(.downloading(index: n, count: files.count, percent: pct))
                 }
                 let kbps = Double(r.bytesThisAttempt) / 1024 / max(r.seconds, 0.1)

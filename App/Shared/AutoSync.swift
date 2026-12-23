@@ -12,6 +12,9 @@ import OpenBeanKit
 /// 失败后退避（SyncPolicy.retryDelay）：连接断开 / Mac 睡眠这类中断，第一次重连就试；
 /// 下不完或出错，短文件 1、2、4…分钟、长文件 5、10、20…分钟后再试，最多 30 分钟；成功一次就清零。
 /// 没有断点续传时每次重试都从头请求，所以长文件不要狂试（收过的片留在临时文件里，不会白收）。
+/// 自动同步关着时，用户亲手要下载的录音（LibraryStore.requested）没下完也按同一套退避接着下，只下这几条（ResumeScope）。
+/// 不是这里跑的同步（手动点的、听写后接着下的）停下时也来这里算失败和退避（syncStopped）：
+/// 睡醒重连时旧的一轮还没退出，那次列表刷新会因为连接正忙被跳过，靠这一下接上。
 @MainActor
 final class AutoSync {
     private let device: DeviceController
@@ -42,6 +45,8 @@ final class AutoSync {
             pending?.cancel()
         case .recordingStopped:
             recorderRecording = false
+            // 录音开始时取消了重试。走列表刷新回调，保留 iPhone 第一次同步前的询问。
+            if !running, library.sync != .paused { library.onListRefreshed() }
         case let .charging(recorder, _) where recorder:
             schedule("录音豆放回充电盒", refresh: true)
         default:
@@ -49,19 +54,44 @@ final class AutoSync {
         }
     }
 
+    /// 这次接着下哪些：自动同步开着时全部，关着时只有用户要过、还没下完的；都没有为 nil
+    private var scope: ResumeScope? {
+        ResumeScope.after(autoSync: settings.mode.autoSync, requested: library.unfinishedRequest)
+    }
+
     /// 读到了设备文件列表（LibraryStore 回调）
     func listRefreshed() {
         // 自己跑的同步里也会刷新列表，不能再触发自己
-        guard !running, !library.pendingDownloads().isEmpty else { return }
-        schedule("有 \(library.pendingDownloads().count) 条新录音", refresh: false)
+        guard !running, let scope else { return }
+        let n = library.pendingDownloads(ids: scope.ids).count
+        guard n > 0 else { return }
+        schedule(scope.ids == nil ? "有 \(n) 条新录音" : "要过的 \(n) 条还没下完", refresh: false)
+    }
+
+    /// 一轮蓝牙同步停了（LibraryStore 回调）。自己跑的那轮由 run() 算；别的没下完就按同一套退避接着下
+    func syncStopped() {
+        guard !running, library.sync != .paused else { return }
+        guard let scope, !library.pendingDownloads(ids: scope.ids).isEmpty else {
+            failures = 0
+            notBefore = .distantPast
+            return
+        }
+        if let kind = library.lastFailure {
+            failed(kind == .interrupted ? "连接中断" : "同步出错", kind: kind, long: library.lastFailureLong)
+        } else {
+            // 手动下另一条时，前一条的重试可能因为连接正忙被跳过。
+            schedule("继续未完成的下载", refresh: false)
+        }
     }
 
     private func schedule(_ reason: String, refresh: Bool, after delay: TimeInterval = debounce) {
-        guard settings.mode.autoSync else { Log.write("自动同步（\(reason)）：设置里关着，不同步"); return }
+        guard scope != nil else { Log.write("自动同步（\(reason)）：设置里关着，不同步"); return }
         pending?.cancel()
         pending = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             guard !Task.isCancelled else { return }
+            // pending 只管定时器。新的录音事件不能取消已经开始的下载。
+            self?.pending = nil
             await self?.run(reason, refresh: refresh)
         }
     }
@@ -75,12 +105,7 @@ final class AutoSync {
             schedule(reason, refresh: refresh, after: 5)
             return
         }
-        // 触发了却没跑，写一行原因：排查时分得清是没触发、忙、还是没东西可下
-        if let busy = Self.busyReason(autoSync: settings.mode.autoSync, running: running, syncRunning: library.syncRunning || library.wifiRunning,
-                                      ready: device.isReady, activity: device.activity) {
-            Log.write("自动同步（\(reason)）：\(busy)，这次不同步")
-            return
-        }
+        guard !deferIfBusy(reason, refresh: refresh, alreadyRunning: running) else { return }
         let wait = notBefore.timeIntervalSinceNow
         if wait > 0 {
             // 退避中：到点再试一次，不在这之前反复重试
@@ -99,23 +124,20 @@ final class AutoSync {
             return
         }
         if refresh { await library.refreshDeviceList() }
-        let before = Set(library.pendingDownloads().map(\.id))
+        guard let scope else { Log.write("自动同步（\(reason)）：设置里关着，不同步"); return }
+        let before = Set(library.pendingDownloads(ids: scope.ids).map(\.id))
         if before.isEmpty {
             Log.write("自动同步（\(reason)）：没有要下载的录音")
             return
         }
-        if let busy = Self.busyReason(autoSync: true, running: false, syncRunning: library.syncRunning || library.wifiRunning,
-                                      ready: device.isReady, activity: device.activity) {
-            Log.write("自动同步（\(reason)）：\(busy)，这次不同步")
-            return
-        }
+        guard !deferIfBusy(reason, refresh: refresh, alreadyRunning: false) else { return }
 
-        Log.write("自动同步（\(reason)）：\(before.count) 条")
-        await library.syncAll()
+        Log.write("自动同步（\(reason)）：\(before.count) 条" + (scope.ids == nil ? "" : "（自动同步关着，只接着下要过的）"))
+        await library.syncAll(ids: scope.ids, byUser: false)
 
         // 让给了语音输入：听写结束后 LibraryStore 自己会接着同步，不算失败
         if library.sync == .paused || device.activity == .dictating { return }
-        let left = before.intersection(library.pendingDownloads().map(\.id))
+        let left = before.intersection(library.pendingDownloads(ids: scope.ids).map(\.id))
         let kind = library.lastFailure ?? .failed
         if case .failed = library.sync {
             failed(kind == .interrupted ? "连接中断" : "同步出错", kind: kind, long: library.lastFailureLong)
@@ -125,6 +147,18 @@ final class AutoSync {
             failures = 0
             notBefore = .distantPast
         }
+    }
+
+    // 删除也会占用连接，但它结束时没有同步回调。保留重试，等连接空出来再看。
+    private func deferIfBusy(_ reason: String, refresh: Bool, alreadyRunning: Bool) -> Bool {
+        let transferring = library.syncRunning || library.wifiRunning
+        guard let busy = Self.busyReason(autoSync: scope != nil, running: alreadyRunning, syncRunning: transferring,
+                                         ready: device.isReady, activity: device.activity) else { return false }
+        Log.write("自动同步（\(reason)）：\(busy)，这次不同步")
+        if !alreadyRunning, !transferring, device.isReady, device.activity == .syncing {
+            schedule(reason, refresh: refresh)
+        }
+        return true
     }
 
     /// 现在不能跑自动同步的原因；nil = 可以跑

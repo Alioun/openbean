@@ -55,7 +55,7 @@ struct AstraTranscript: Decodable {
 }
 
 /// One recording owns its examples. Each new thread hears at most 16 seconds of references.
-struct AstraReferences: Sendable {
+struct AstraReferences: Codable, Equatable, Sendable {
     private var examples: [String: Data] = [:]
     private var known: Set<String> = []
 

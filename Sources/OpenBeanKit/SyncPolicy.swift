@@ -24,7 +24,7 @@ public enum DownloadCheck {
 
     public struct Result: Equatable, Sendable {
         public let verdict: Verdict
-        /// 按哪个口径算的应有片数（文件头 size÷166 和列表时长÷20 里和收到的最接近的那个）
+        /// 按哪个口径算的应有片数（文件头 size÷166 和列表时长÷20：有结束包时取和收到的最接近的那个，没有时按文件头）
         public let expectedFrames: Int
         /// 从哪个 seq 开始算（收到的第一片）
         public let firstSeq: UInt32
@@ -39,12 +39,13 @@ public enum DownloadCheck {
     /// 解密正确时几乎所有帧的 TOC 字节都一样；低于这个比例当成密钥不对
     public static let minTOCConsistency = 0.8
 
-    /// 文件头说这个文件有多少片。续传时设备的文件头 size 是全文件还是剩下的部分没测过：
-    /// 两种读法里取和列表时长更接近的那个
-    public static func headFrames(_ head: FileHead, fromSeq: UInt32, listFrames: Int) -> Int {
+    /// 续传头可能只报剩余片数。列表和全长一致、已收片数也没超过全长时，按全长显示。
+    /// 收到结束包后按与列表更接近的口径校验。
+    public static func headFrames(_ head: FileHead, fromSeq: UInt32, listFrames: Int, receiving count: Int? = nil) -> Int {
         let f = Int(head.size) / 166
-        guard fromSeq > 0, listFrames > 0 else { return f }
+        guard fromSeq > 0, f > 0 else { return f }
         let rest = f + Int(fromSeq)
+        if let count { return f == listFrames && count <= f ? f : rest }
         return abs(rest - listFrames) < abs(f - listFrames) ? rest : f
     }
 
@@ -63,21 +64,28 @@ public enum DownloadCheck {
         guard let first = received.first, let last = received.last else {
             return result(.incomplete(head == nil ? "没收到文件头和数据" : "一片数据也没收到"))
         }
-        if head == nil { return result(.incomplete("没收到文件头")) }
+        guard let head else { return result(.incomplete("没收到文件头")) }
         let count = received.count
         if count >= 50, tocConsistency < minTOCConsistency {
             return result(.rejected("解出来的不像 Opus（TOC 一致率 \(Int(tocConsistency * 100))%）"))
         }
         let span = Int(last - first) + 1
         let holes = span - count
-        let headFrames = Self.headFrames(head!, fromSeq: resumedFrom, listFrames: listFrames)
-        let candidates = [headFrames, listFrames].filter { $0 > 0 }
-        // 末尾（或开头）比应有的少多少：取和收到的范围最接近的口径
-        let expected = candidates.min { abs($0 - span) < abs($1 - span) } ?? span
+        let expected: Int
+        if gotDone {
+            let estimate = headFrames(head, fromSeq: resumedFrom, listFrames: listFrames)
+            let candidates = [estimate, listFrames].filter { $0 > 0 }
+            expected = candidates.min { abs($0 - span) < abs($1 - span) } ?? span
+        } else {
+            // 没有结束包时不能靠列表猜：续传头可能只算剩下的片。宁可保留临时文件再要一次末片。
+            let frames = Int(head.size) / 166
+            guard frames > 0 else { return result(.incomplete("文件头没有片数，也没收到结束包")) }
+            expected = Int(resumedFrom) + frames
+        }
         let short = max(0, expected - span)
         let missing = holes + short
         let tol = tolerance(expected: expected)
-        if missing == 0, gotDone || span >= expected { return result(.complete, expected: expected) }
+        if missing == 0 { return result(.complete, expected: expected) }
         if gotDone, missing <= tol { return result(.completeWithGaps(missing: missing), expected: expected, missing: missing) }
         let why = "收到 \(count) / \(expected) 片（\(received.summary)）"
             + (gotDone ? "，有结束包但缺 \(missing) 片" : "，没收到结束包")

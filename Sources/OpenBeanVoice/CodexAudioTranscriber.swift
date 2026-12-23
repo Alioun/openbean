@@ -10,9 +10,17 @@ public enum CodexAudioTranscriber {
     static let model = "gpt-6.3-astra"
 
     public static func configuredProvider(backend: CLIBackend = CLIBackend(.codex)) async throws -> String {
+        guard let provider = try await configuredIdentity(backend: backend).codexProvider else {
+            throw CloudTranscriptionError.codexUnavailable
+        }
+        return provider
+    }
+
+    /// The provider and any account, workspace or local gateway. No audio is sent.
+    public static func configuredIdentity(backend: CLIBackend = CLIBackend(.codex)) async throws -> CloudIdentity {
         try await withCLI(backend) { command, env, directory in
             try await backend.runner.exchange(command, environment: env, timeout: 60) { stream in
-                try CodexAudioSession(stream).start(directory: directory, expectedProvider: nil).provider
+                try CodexAudioSession(stream).start(directory: directory, expected: nil).identity
             }
         }
     }
@@ -20,34 +28,53 @@ public enum CodexAudioTranscriber {
     public static func transcribe(url: URL, backend: CLIBackend = CLIBackend(.codex), expectedProvider: String,
                                   dictationWindows: [Range<Double>] = [],
                                   progress: @Sendable (Double) -> Void) async throws -> [TranscriptSegment] {
+        let identity = try await configuredIdentity(backend: backend)
+        guard identity.codexProvider == expectedProvider else { throw CloudTranscriptionError.codexProviderChanged }
+        return try await transcribe(url: url, backend: backend, expected: identity, dictationWindows: dictationWindows,
+                                    resume: CloudResume(), progress: progress) { _ in }.segments
+    }
+
+    /// Every slice starts a fresh Codex process and checks the destination before it sends audio.
+    public static func transcribe(url: URL, backend: CLIBackend = CLIBackend(.codex), expected: CloudIdentity,
+                                  dictationWindows: [Range<Double>] = [], resume: CloudResume,
+                                  progress: @Sendable (Double) -> Void,
+                                  save: CloudTranscriber.Save) async throws -> CloudResume {
         try Task.checkCancellation()
         guard CloudAudio.isRecording(url) else { throw CloudTranscriptionError.invalidAudio }
         progress(0)
-        let audio = try CloudAudio(url)
         return try await withCLI(backend) { command, env, directory in
-            var references = AstraReferences()
-            var segments: [TranscriptSegment] = []
-            let boundaries = dictationWindows.flatMap { [$0.lowerBound, $0.upperBound] }.sorted()
-            while let slice = try audio.nextSlice(targetSeconds: 90, endingBy: boundaries.first { $0 > audio.position }) {
-                let turns = try await backend.runner.exchange(command, environment: env, timeout: 180) { [references] stream in
-                    let session = CodexAudioSession(stream)
-                    let thread = try session.start(directory: directory, expectedProvider: expectedProvider)
-                    return try session.transcribe(slice, references: references, threadID: thread.id)
+            var state = resume
+            if !state.finished {
+                let audio = try CloudAudio(url)
+                try audio.skip(to: state.nextSample)
+                var references = state.references ?? AstraReferences()
+                let boundaries = dictationWindows.flatMap { [$0.lowerBound, $0.upperBound] }.sorted()
+                while let slice = try audio.nextSlice(targetSeconds: 90, endingBy: boundaries.first { $0 > audio.position }) {
+                    let first = state.nextSample
+                    let turns = try await backend.runner.exchange(command, environment: env, timeout: 180) { [references] stream in
+                        let session = CodexAudioSession(stream)
+                        let thread = try session.start(directory: directory, expected: expected)
+                        return try session.transcribe(slice, references: references, threadID: thread.id)
+                    }
+                    // Dictation is transcribed in full but never replayed to label speakers in later slices.
+                    let target = slice.window.lowerBound..<slice.window.upperBound
+                    if !dictationWindows.contains(where: { $0.overlaps(target) }) {
+                        references.learn(from: turns, in: slice)
+                    }
+                    state.sections.append(CloudSection(start: first, end: audio.sample, segments: turns))
+                    state.references = references
+                    try await save(state)
+                    try Task.checkCancellation()
+                    progress(min(audio.position / audio.estimatedDuration, 0.99))
                 }
-                try Task.checkCancellation()
-                // Dictation is transcribed in full but never replayed to label speakers in later slices.
-                let target = slice.window.lowerBound..<slice.window.upperBound
-                if !dictationWindows.contains(where: { $0.overlaps(target) }) {
-                    references.learn(from: turns, in: slice)
-                }
-                segments += turns
-                progress(min(audio.position / audio.estimatedDuration, 0.99))
+                guard audio.sample > 0 else { throw CloudTranscriptionError.invalidAudio }
+                state.finished = true
+                try await save(state)
             }
             try Task.checkCancellation()
-            guard audio.position > 0 else { throw CloudTranscriptionError.invalidAudio }
-            guard segments.contains(where: { !$0.text.isEmpty }) else { throw CloudTranscriptionError.noSpeech }
+            guard state.hasSpeech else { throw CloudTranscriptionError.noSpeech }
             progress(1)
-            return segments
+            return state
         }
     }
 
@@ -65,8 +92,7 @@ public enum CodexAudioTranscriber {
             let env = backend.environment.merging(files.environment) { $1 }
             return try await run(command, env, directory)
         } catch {
-            if Task.isCancelled || error is CancellationError { throw CancellationError() }
-            throw error as? CloudTranscriptionError ?? .codexUnavailable
+            throw CloudTranscriber.mapped(error, fallback: .codexUnavailable)
         }
     }
 }
@@ -81,8 +107,10 @@ private final class CodexAudioSession {
 
     init(_ stream: FileHandle) { self.stream = stream }
 
-    func start(directory: String, expectedProvider: String?) throws -> (provider: String, id: String) {
-        _ = try request(1, "initialize", ["clientInfo": ["name": "openbean", "title": "OpenBean", "version": "1.0"]])
+    func start(directory: String, expected: CloudIdentity?) throws -> (identity: CloudIdentity, id: String) {
+        // Experimental fields carry the ChatGPT workspace in account/read.
+        _ = try request(1, "initialize", ["clientInfo": ["name": "openbean", "title": "OpenBean", "version": "1.0"],
+                                          "capabilities": ["experimentalApi": true]])
         try send(["method": "initialized", "params": Object()])
         let models = try request(2, "model/list", ["includeHidden": true, "limit": 200])
         let model = CodexAudioTranscriber.model
@@ -94,12 +122,45 @@ private final class CodexAudioSession {
             "baseInstructions": "You transcribe audio exactly as spoken. Use only the supplied audio. No tools.",
             "developerInstructions": "Return only the transcript. Do not use tools."
         ])
-        // A fresh CLI can pick up a provider switch. Check before sending any audio.
-        guard let provider = start["modelProvider"] as? String, !provider.isEmpty else { throw unavailable }
-        if let expectedProvider, expectedProvider != provider { throw CloudTranscriptionError.codexProviderChanged }
+        // A fresh CLI can pick up a provider or account switch. Check before sending any audio.
+        guard let provider = start["modelProvider"] as? String,
+              !provider.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw unavailable }
+        if let expected, expected.codexProvider != provider { throw CloudTranscriptionError.codexProviderChanged }
         guard start["model"] as? String == model, let thread = start["thread"] as? Object,
               let id = thread["id"] as? String, !id.isEmpty else { throw unavailable }
-        return (provider, id)
+        // Older CLIs lack account/read, and API-key logins report no user. Both leave the IDs empty.
+        let account = try request(6, "account/read", ["refreshToken": false], optional: true) ?? [:]
+        let routing = account["workspaceRouting"] as? Object
+            ?? (account["account"] as? Object)?["workspaceRouting"] as? Object
+        var gatewayURL: String?
+        if account["account"] is NSNull, account["userId"] is NSNull, isFalse(account["requiresOpenaiAuth"]) {
+            gatewayURL = try localGateway(directory: directory, provider: provider, expected: expected)
+        }
+        let identity = CloudIdentity(provider: .codex, codexProvider: provider, userID: account["userId"] as? String,
+                                     accountID: routing?["chatgptAccountId"] as? String,
+                                     backendOrigin: routing?["backendOrigin"] as? String, gatewayURL: gatewayURL)
+        if let expected, expected.gatewayURL != identity.gatewayURL { throw CloudTranscriptionError.codexProviderChanged }
+        if let expected, expected != identity { throw CloudTranscriptionError.codexAccountChanged }
+        return (identity, id)
+    }
+
+    private func localGateway(directory: String, provider: String, expected: CloudIdentity?) throws -> String? {
+        let result: Object?
+        do {
+            result = try request(7, "config/read", ["cwd": directory, "includeLayers": false], optional: true)
+        } catch where expected?.gatewayURL != nil {
+            throw CloudTranscriptionError.codexProviderChanged
+        }
+        guard let config = result?["config"] as? Object, config["model_provider"] as? String == provider,
+              let providers = config["model_providers"] as? Object, let route = providers[provider] as? Object,
+              isFalse(route["requires_openai_auth"]),
+              route["query_params"] == nil || route["query_params"] is NSNull else { return nil }
+        return route["base_url"] as? String
+    }
+
+    private func isFalse(_ value: Any?) -> Bool {
+        guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return false }
+        return !number.boolValue
     }
 
     func transcribe(_ slice: CloudAudio.Slice, references: AstraReferences, threadID id: String) throws -> [TranscriptSegment] {
@@ -111,6 +172,7 @@ private final class CodexAudioSession {
         var final: String?
         while true {
             let message = try receive()
+            guard message["error"] == nil else { throw unavailable }
             guard let params = message["params"] as? Object, params["threadId"] as? String == id else { continue }
             switch message["method"] as? String {
             case "item/completed":
@@ -127,12 +189,21 @@ private final class CodexAudioSession {
     }
 
     private func request(_ id: Int, _ method: String, _ params: Object) throws -> Object {
+        guard let result = try request(id, method, params, optional: false) else { throw unavailable }
+        return result
+    }
+
+    private func request(_ id: Int, _ method: String, _ params: Object, optional: Bool) throws -> Object? {
         try send(["id": id, "method": method, "params": params])
         while true {
             let message = try receive()
-            guard message["id"] as? Int == id else { continue }
-            guard let result = message["result"] as? Object else { throw unavailable }
-            return result
+            guard message["id"] as? Int == id else {
+                guard message["error"] == nil else { throw unavailable }
+                continue
+            }
+            if let result = message["result"] as? Object { return result }
+            if optional, message["error"] != nil { return nil }
+            throw unavailable
         }
     }
 
@@ -149,7 +220,7 @@ private final class CodexAudioSession {
                 buffer.removeSubrange(...end)
                 // A login shell can print a greeting before it launches Codex.
                 guard let message = try? JSONSerialization.jsonObject(with: line) as? Object else { continue }
-                guard message["error"] == nil, message["method"] as? String != "error",
+                guard message["method"] as? String != "error",
                       message["method"] == nil || message["id"] == nil else { throw unavailable }
                 return message
             }

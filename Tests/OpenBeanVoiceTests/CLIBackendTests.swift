@@ -3,6 +3,7 @@
 @testable import OpenBeanVoice
 import OpenBeanKit
 import XCTest
+import os
 
 final class CLICommandTests: XCTestCase {
     func testStoredValuesStayStable() {
@@ -289,7 +290,11 @@ final class CLIBackendProcessTests: XCTestCase {
         return url
     }
 
-    private var audioStart: String {
+    private var audioStart: String { audioStart() }
+
+    /// `account` is the reply to `account/read`, which Codex answers after `thread/start`.
+    private func audioStart(provider: String = "first",
+                            account: String = #"{"id":6,"result":{"requiresOpenaiAuth":true}}"#) -> String {
         #"""
         set -eu
         case "$*" in
@@ -311,7 +316,11 @@ final class CLIBackendProcessTests: XCTestCase {
         for field in '"ephemeral":true' '"sandbox":"read-only"' '"approvalPolicy":"never"'; do
           case "$start" in *"$field"*) ;; *) exit 4 ;; esac
         done
-        echo '{"id":3,"result":{"modelProvider":"first","model":"gpt-6.3-astra","thread":{"id":"fixture"}}}'
+        echo '{"id":3,"result":{"modelProvider":"\#(provider)","model":"gpt-6.3-astra","thread":{"id":"fixture"}}}'
+        if IFS= read -r account; then
+          case "$account" in *'"account/read"'*) ;; *) exit 8 ;; esac
+          printf '%s\n' '\#(account)'
+        fi
         """# + "\n"
     }
 
@@ -404,6 +413,176 @@ final class CLIBackendProcessTests: XCTestCase {
             XCTAssertEqual(error as? CloudTranscriptionError, .codexProviderChanged)
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: bin.appendingPathComponent("leaked").path))
+    }
+
+    func testCodexIdentityComesFromAccountReadAndAnotherAccountGetsNoAudio() async throws {
+        let account = #"{"id":6,"result":{"requiresOpenaiAuth":true,"userId":"user-1","workspaceRouting":"#
+            + #"{"chatgptAccountId":"ws-1","backendOrigin":"https://chatgpt.com","accountRoutingOverride":"NO_CONSTRAINT"}}}"#
+        try fake("codex", audioStart(account: account) + #"""
+        if IFS= read -r next; then touch "$(dirname "$0")/leaked"; fi
+        """#)
+        let cli = backend(.codex)
+        let identity = try await CodexAudioTranscriber.configuredIdentity(backend: cli)
+        XCTAssertEqual(identity, CloudIdentity(provider: .codex, codexProvider: "first", userID: "user-1",
+                                               accountID: "ws-1", backendOrigin: "https://chatgpt.com"))
+        XCTAssertTrue(identity.isVerified)
+        let other = CloudIdentity(provider: .codex, codexProvider: "first", userID: "user-1", accountID: "ws-2",
+                                  backendOrigin: "https://chatgpt.com")
+        for expected in [other, CloudIdentity.codex("first")] {
+            do {
+                _ = try await CodexAudioTranscriber.transcribe(url: codexRecording(), backend: cli, expected: expected,
+                                                              resume: CloudResume(), progress: { _ in }) { _ in }
+                XCTFail("Another account must stop the request before audio")
+            } catch {
+                XCTAssertEqual(error as? CloudTranscriptionError, .codexAccountChanged)
+            }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: bin.appendingPathComponent("leaked").path))
+    }
+
+    func testProviderOnlyCallPinsTheVerifiedAccountForTheRecording() async throws {
+        let start = audioStart(account: #"{"id":6,"result":{"userId":"user-1"}}"#)
+        let script = audioHandshake.replacingOccurrences(of: audioStart, with: start)
+        let reply = #"{"turns":[{"start":0,"end":1,"voice":"A","text":"Hello","sound":""}]}"#
+        try fake("codex", script + audioCompletion(reply))
+        let output = try await CodexAudioTranscriber.transcribe(url: codexRecording(), backend: backend(.codex),
+                                                               expectedProvider: "first") { _ in }
+        XCTAssertEqual(output.first?.text, "Hello")
+    }
+
+    func testCodexWithoutAccountIDsOrAccountReadIsUnverified() async throws {
+        for account in [#"{"id":6,"result":{"requiresOpenaiAuth":false,"userId":null}}"#,
+                        #"{"id":6,"error":{"code":-32601,"message":"unknown method"}}"#] {
+            try fake("codex", audioStart(account: account))
+            let identity = try await CodexAudioTranscriber.configuredIdentity(backend: backend(.codex))
+            XCTAssertEqual(identity, .codex("first"))
+            XCTAssertFalse(identity.isVerified)
+        }
+    }
+
+    private let gatewayAccount = #"{"id":6,"result":{"account":null,"userId":null,"requiresOpenaiAuth":false}}"#
+    private let gatewayConfig = #"{"id":7,"result":{"config":{"model_provider":"home","model_providers":{"home":"#
+        + #"{"base_url":"http://127.0.0.1:8000/v1","requires_openai_auth":false}}}}}"#
+    private let missingConfig = #"{"id":7,"error":{"code":-32601,"message":"unknown method"}}"#
+
+    private func fakeGateway(config: String, afterFirstSlice: String? = nil, account: String? = nil) throws {
+        let reply = #"{"turns":[{"start":0,"end":1,"voice":"A","text":"Hello","sound":""}]}"#
+        try fake("codex", audioStart(provider: "home", account: account ?? gatewayAccount) + #"""
+        turns="$(dirname "$0")/turns"
+        IFS= read -r next
+        case "$next" in *'"config/read"'*)
+          case "$next" in *'"includeLayers":false'*) ;; *) exit 9 ;; esac
+          case "$next" in *'"cwd":"'"$OPENBEAN_CLI_WORK"'"'*) ;; *) exit 10 ;; esac
+          if [ -e "$turns" ]; then
+            printf '%s\n' '\#(afterFirstSlice ?? config)'
+          else
+            printf '%s\n' '\#(config)'
+          fi
+          IFS= read -r next
+        esac
+        case "$next" in *'data:audio/'*) echo audio >> "$turns" ;; *) exit 11 ;; esac
+        echo '{"id":4,"result":{"turn":{"id":"one"}}}'
+        """# + "\n" + audioCompletion(reply))
+    }
+
+    func testCodexGatewayIdentityOnlyKeepsCanonicalLoopbackURLs() throws {
+        let url = "http://127.0.0.1:8000/v1"
+        let identity = CloudIdentity(provider: .codex, codexProvider: "home", gatewayURL: url)
+        XCTAssertEqual(identity.gatewayURL, url)
+        XCTAssertFalse(identity.isVerified)
+        XCTAssertNotEqual(identity, .codex("home"))
+        for port in [1, 65535] {
+            let other = "http://127.0.0.1:\(port)/v1"
+            let gateway = CloudIdentity(provider: .codex, codexProvider: "home", gatewayURL: other)
+            XCTAssertEqual(gateway.gatewayURL, other)
+            XCTAssertNotEqual(identity, gateway)
+        }
+        XCTAssertNil(CloudIdentity(provider: .codex, codexProvider: " ", gatewayURL: url).gatewayURL)
+        XCTAssertNil(CloudIdentity(provider: .openAI, codexProvider: "home", gatewayURL: url).gatewayURL)
+        XCTAssertNil(CloudIdentity(provider: .codex, codexProvider: "home", userID: "user", gatewayURL: url).gatewayURL)
+        for invalid in ["http://localhost:8000/v1", "http://127.0.0.2:8000/v1", "https://127.0.0.1:8000/v1",
+                        "http://name@127.0.0.1:8000/v1", "http://127.0.0.1/v1", "http://127.0.0.1:0/v1",
+                        "http://127.0.0.1:65536/v1", "http://127.0.0.1:08000/v1", "http://127.0.0.1:+8000/v1",
+                        url + "/", url + "?x", url + "#x", url + " ", " " + url] {
+            XCTAssertNil(CloudIdentity(provider: .codex, codexProvider: "home", gatewayURL: invalid).gatewayURL, invalid)
+        }
+        let decoder = JSONDecoder()
+        let old = Data(#"{"provider":"codex","codexProvider":"home"}"#.utf8)
+        let unsafe = Data(#"{"provider":"codex","codexProvider":"home","gatewayURL":"http://127.0.0.1:8000/v1?x"}"#.utf8)
+        XCTAssertEqual(try decoder.decode(CloudIdentity.self, from: old), .codex("home"))
+        XCTAssertNil(try decoder.decode(CloudIdentity.self, from: unsafe).gatewayURL)
+        XCTAssertEqual(try decoder.decode(CloudIdentity.self, from: JSONEncoder().encode(identity)), identity)
+    }
+
+    func testCodexGatewayPinMustStillMatchBeforeFirstSlice() async throws {
+        let cli = backend(.codex)
+        try fakeGateway(config: gatewayConfig)
+        let expected = try await CodexAudioTranscriber.configuredIdentity(backend: cli)
+        XCTAssertEqual(expected, CloudIdentity(provider: .codex, codexProvider: "home", gatewayURL: "http://127.0.0.1:8000/v1"))
+        let url = try codexRecording()
+        for config in [missingConfig,
+                       gatewayConfig.replacingOccurrences(of: ":8000", with: ":8001"),
+                       gatewayConfig.replacingOccurrences(of: #""model_provider":"home""#, with: #""model_provider":"other""#),
+                       gatewayConfig.replacingOccurrences(of: "false", with: "true"),
+                       gatewayConfig.replacingOccurrences(of: "false", with: "0"),
+                       gatewayConfig.replacingOccurrences(of: "false", with: #"false,"query_params":{"route":"other"}"#)] {
+            try fakeGateway(config: config)
+            do {
+                _ = try await CodexAudioTranscriber.transcribe(url: url, backend: cli, expected: expected,
+                                                              resume: CloudResume(), progress: { _ in }) { _ in }
+                XCTFail("The gateway changed after consent")
+            } catch { XCTAssertEqual(error as? CloudTranscriptionError, .codexProviderChanged) }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: bin.appendingPathComponent("turns").path))
+    }
+
+    func testCodexAPIKeyOrMissingConfigStaysManual() async throws {
+        let apiKey = #"{"id":6,"result":{"account":{"type":"apiKey"},"userId":null,"requiresOpenaiAuth":false}}"#
+        let cli = backend(.codex)
+        let authRequired = gatewayAccount.replacingOccurrences(of: "false", with: "true")
+        let differentDefault = gatewayConfig.replacingOccurrences(of: #""model_provider":"home""#, with: #""model_provider":"other""#)
+        for (account, config) in [(apiKey, gatewayConfig), (authRequired, gatewayConfig),
+                                  (gatewayAccount, missingConfig), (gatewayAccount, differentDefault)] {
+            try fakeGateway(config: config, account: account)
+            let identity = try await CodexAudioTranscriber.configuredIdentity(backend: cli)
+            XCTAssertEqual(identity, .codex("home"))
+            let result = try await CodexAudioTranscriber.transcribe(url: codexRecording(), backend: cli, expected: identity,
+                                                                    resume: CloudResume(), progress: { _ in }) { _ in }
+            XCTAssertEqual(result.segments.first?.text, "Hello")
+        }
+    }
+
+    func testCodexStopsBeforeSecondSliceWhenGatewayPortChanges() async throws {
+        try fakeGateway(config: gatewayConfig, afterFirstSlice: gatewayConfig.replacingOccurrences(of: ":8000", with: ":8001"))
+        let cli = backend(.codex)
+        let expected = try await CodexAudioTranscriber.configuredIdentity(backend: cli)
+        XCTAssertFalse(expected.isVerified)
+        XCTAssertEqual(expected.gatewayURL, "http://127.0.0.1:8000/v1")
+        do {
+            _ = try await CodexAudioTranscriber.transcribe(url: codexRecording(seconds: 100), backend: cli, expected: expected,
+                                                          resume: CloudResume(), progress: { _ in }) { _ in }
+            XCTFail("The second slice needs consent for the new port")
+        } catch { XCTAssertEqual(error as? CloudTranscriptionError, .codexProviderChanged) }
+        XCTAssertEqual(try String(contentsOf: bin.appendingPathComponent("turns"), encoding: .utf8), "audio\n")
+    }
+
+    func testCodexResumesAfterSavedSlicesWithTheirReferences() async throws {
+        try fake("codex", audioHandshake + (try audioCompletion(#"{"turns":[{"start":0,"end":1,"voice":"A","text":"Weiter","sound":""}]}"#)))
+        let url = try codexRecording(seconds: 100)
+        var resume = CloudResume()
+        resume.sections = [CloudSection(start: 0, end: 90 * 16_000, segments: [TranscriptSegment(start: 0, end: 2, text: "Vorher")])]
+        resume.references = AstraReferences()
+        let saved = OSAllocatedUnfairLock(initialState: [CloudResume]())
+        let output = try await CodexAudioTranscriber.transcribe(url: url, backend: backend(.codex), expected: .codex("first"),
+                                                               resume: resume, progress: { _ in }) { state in
+            saved.withLock { $0.append(state) }
+        }
+        XCTAssertTrue(output.finished)
+        XCTAssertEqual(output.segments.map(\.text), ["Vorher", "Weiter"])
+        XCTAssertEqual(output.sections.count, 2, "only the last ten seconds were sent")
+        XCTAssertEqual(output.sections[1].start, 90 * 16_000)
+        XCTAssertEqual(output.segments[1].start, 90, accuracy: 0.01)
+        XCTAssertEqual(saved.withLock { $0.first?.sections.count }, 2, "each slice is saved before the next one")
     }
 
     func testCodexAudioRejectsMalformedTurnsAndRecordingsWithoutSpeech() async throws {

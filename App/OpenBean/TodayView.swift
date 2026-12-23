@@ -315,7 +315,7 @@ struct TodayRecordingBlock: View {
                     if let lead = s?.summary {
                         Text(lead).lineLimit(4).fixedSize(horizontal: false, vertical: true)
                     } else {
-                        Text(status).foregroundStyle(library.transcribing[recording.id] != nil ? Color.accentColor : .secondary)
+                        Text(status).foregroundStyle(library.transcriptionProgress(recording.id) != nil ? Color.accentColor : .secondary)
                             .lineLimit(2)
                     }
                     if open > 0 {
@@ -343,7 +343,7 @@ struct TodayRecordingBlock: View {
     }
 
     private var status: String {
-        if let p = library.transcribing[recording.id] { return String(localized: "Transcribing \(Int(p * 100))%") }
+        if let p = library.transcriptionProgress(recording.id) { return String(localized: "Transcribing \(Int(p * 100))%") }
         if !recording.downloaded { return String(localized: "Still on the recorder. It's transcribed after you sync it.") }
         if !recording.transcribed { return String(localized: "Not transcribed") }
         return library.snippet(recording.id) ?? String(localized: "No speech")

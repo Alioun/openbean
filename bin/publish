@@ -1,17 +1,21 @@
 #!/bin/zsh
 # 发版的后半段，在 bin/release 之后运行：建 GitHub Release → 等下载地址能用 → 下载回来核对 → 才提交并推送 appcast.xml。
-# 已装的 App 从 master 上的 appcast.xml 读更新：appcast 先推上去、DMG 还下不了，用户就会更新失败，所以顺序不能乱。
+# 已装的 App 从发布分支上的 appcast.xml 读更新：appcast 先推上去、DMG 还下不了，用户就会更新失败，所以顺序不能乱。
 #
 #   bin/publish --dry-run   # 只做本地只读检查，把每一步要执行的命令打印出来，不建 Release、不提交、不推送
 #   bin/publish             # 真的发布；任何一步失败立即停止，不做后面的
 #
+# 发布目标只有一个：Scripts/appcast.py 里的 REPO 和 BRANCH（Alioun/openbean 的 master）。
+# 发布目标不对（origin 不是这个仓库、不在这个分支上）时 dry-run 也立即停止，什么都不读远端。
+#
 # 步骤：
-#   0. 检查（只读）：在 master、工作区只改了 appcast.xml、HEAD 已推到 origin/master、v<版本> 还不存在、
-#      DMG 和 .sha256 对得上、appcast 里这个版本的地址 / 字节数 / Sparkle 签名和 DMG 对得上
+#   0. 检查（只读）：origin 是发布目标的仓库、在发布分支上、工作区只改了 appcast.xml、HEAD 已推到 origin、
+#      项目配置和 appcast 都指向发布目标、v<版本> 还不存在、DMG 和 .sha256 对得上、DMG 里的 App 读发布目标的订阅源
+#      并只信任分支版的公钥、appcast 里这个版本的地址 / 字节数 / Sparkle 签名和 DMG 对得上
 #   1. gh release create v<版本> --target <HEAD 完整提交号>，上传 DMG 和 .sha256（说明取 docs/release-notes/<版本>.*.md）
 #   2. 轮询公开下载地址直到 200（刚上传的资产会 404 几十秒），最多 10 分钟
 #   3. 下载回来：sha256、字节数、stapler validate、Sparkle 签名都要对
-#   4. 提交 appcast.xml（appcast: <版本>），推送 origin master 和 private master
+#   4. 提交 appcast.xml（chore(release): add <版本> to the appcast），推送 origin 的发布分支
 set -euo pipefail
 ROOT="${0:A:h}/.."
 cd "$ROOT"
@@ -24,52 +28,83 @@ for a in "$@"; do
   esac
 done
 
-REPO=imraywang/openbean
-VERSION=$(sed -nE 's/^ *MARKETING_VERSION: *"?([^"]+)"?/\1/p' App/project.yml | head -1)
-TAG="v$VERSION"
-DMG=".build/release/OpenBean-$VERSION.dmg"
-SHA="$DMG.sha256"
-URL="https://github.com/$REPO/releases/download/$TAG/${DMG:t}"
-APPCAST=appcast.xml
-SPARKLE_BIN=App/build-release/SourcePackages/artifacts/sparkle/Sparkle/bin
-# 提交用公开的 noreply 地址，不把本机 git 配置里的邮箱带进公开仓库
-EMAIL="${OPENBEAN_COMMIT_EMAIL:-16276127+imraywang@users.noreply.github.com}"
-POLL_TIMEOUT=600
-
 problems=0
 # 检查不通过：真发布时立即停止；dry-run 记下来继续，最后汇总
 fail() {
   echo "✗ $*" >&2
   if (( DRY )); then problems=$((problems + 1)); else exit 1; fi
 }
+# 发布目标不对：dry-run 也停止（后面的检查会去读错的远端）
+die() { echo "✗ $*" >&2; exit 1; }
 ok() { echo "  ✓ $*"; }
 # 有副作用的命令：dry-run 只打印
 run() {
   if (( DRY )); then echo "  [dry-run] ${(q-)@}"; else "$@"; fi
 }
 
-echo "▸ 0. 检查 OpenBean $VERSION（$TAG）"
+IFS=$'\t' read -r REPO BRANCH FEED <<<"$(python3 -I Scripts/appcast.py --target)"
+APPCAST=appcast.xml
+
+echo "▸ 0. 检查发布目标 $REPO（$BRANCH）"
+git remote get-url origin | python3 -I Scripts/appcast.py --check-remote \
+  || die "origin 不是发布目标 $REPO"
+git remote get-url --push --all origin | python3 -I Scripts/appcast.py --check-remote \
+  || die "origin 的推送地址必须只有 $REPO"
+branch=$(git rev-parse --abbrev-ref HEAD)
+[[ "$branch" == "$BRANCH" ]] && ok "在 $BRANCH" || die "要在 $BRANCH 上发布，现在在 $branch"
+cfg=$(python3 -I Scripts/appcast.py --config App/project.yml) && ok "App/project.yml 的订阅源和公钥是分支版的" \
+  || die "App/project.yml 的发布配置不对（见上面），先按 docs/DEVELOPMENT.md 配好"
+IFS=$'\t' read -r VERSION BUILD EDKEY <<<"$cfg"
+python3 -I Scripts/appcast.py --check-feed $APPCAST && ok "appcast.xml 只指向 $REPO" \
+  || die "appcast.xml 里有不指向 $REPO 的条目"
+
+TAG="v$VERSION"
+DMG=".build/release/OpenBean-$VERSION.dmg"
+SHA="$DMG.sha256"
+URL=$(python3 -I Scripts/appcast.py --download-url "$VERSION")
+SPARKLE_BIN=App/build-release/SourcePackages/artifacts/sparkle/Sparkle/bin
+POLL_TIMEOUT=600
+TMP=$(mktemp -d -t openbean-publish)
+MNT="$TMP/mnt"
+cleanup() { [[ -d $MNT ]] && hdiutil detach -quiet "$MNT" 2>/dev/null || true; rm -rf "$TMP"; }
+trap cleanup EXIT
+
+echo "\n▸ 0. 检查 OpenBean $VERSION ($BUILD)（$TAG）"
 command -v gh >/dev/null || fail "需要 gh（brew install gh）"
 gh auth status >/dev/null 2>&1 || fail "gh 没登录：gh auth login"
-branch=$(git rev-parse --abbrev-ref HEAD)
-[[ "$branch" == master ]] && ok "在 master" || fail "要在 master 上发布，现在在 $branch"
+gh repo view "$REPO" --json nameWithOwner >/dev/null 2>&1 && ok "gh 能访问 $REPO" || fail "gh 访问不了 $REPO"
+# 提交用发布者的 GitHub noreply 地址，不把本机 git 配置里的邮箱带进公开仓库
+EMAIL="${OPENBEAN_COMMIT_EMAIL:-$(gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"' 2>/dev/null || true)}"
+[[ -n "$EMAIL" ]] && ok "提交邮箱 $EMAIL" || fail "拿不到提交邮箱：设 OPENBEAN_COMMIT_EMAIL"
 dirty=$(git status --porcelain | grep -v '^ M appcast.xml$' || true)
 [[ -z "$dirty" ]] && ok "工作区只改了 appcast.xml" || fail "工作区除了 appcast.xml 还有改动：
 $dirty"
 git diff --quiet -- $APPCAST && fail "appcast.xml 没有改动：先运行 bin/release" || ok "appcast.xml 有新条目待提交"
-git remote get-url private >/dev/null 2>&1 || fail "没有名为 private 的远端"
-git fetch -q origin master || fail "git fetch origin master 失败"
+git fetch -q origin "$BRANCH" || fail "git fetch origin $BRANCH 失败"
 HEAD_SHA=$(git rev-parse HEAD)
-[[ "$HEAD_SHA" == "$(git rev-parse origin/master)" ]] && ok "HEAD 已推到 origin/master（$HEAD_SHA）" \
-  || fail "HEAD 和 origin/master 不一致：先把版本号等提交推上去（Release 要指向 GitHub 上已有的提交）"
+[[ "$HEAD_SHA" == "$(git rev-parse "origin/$BRANCH" 2>/dev/null)" ]] && ok "HEAD 已推到 origin/$BRANCH（$HEAD_SHA）" \
+  || fail "HEAD 和 origin/$BRANCH 不一致：先把版本号等提交推上去（Release 要指向 GitHub 上已有的提交）"
 [[ -z "$(git ls-remote --tags origin "refs/tags/$TAG")" ]] && ok "远端还没有标签 $TAG" || fail "远端已有标签 $TAG"
-gh release view "$TAG" --repo $REPO >/dev/null 2>&1 && fail "GitHub 上已有 Release $TAG" || ok "GitHub 上还没有 Release $TAG"
+gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 && fail "GitHub 上已有 Release $TAG" || ok "GitHub 上还没有 Release $TAG"
 
 if [[ -f $DMG && -f $SHA ]]; then
   want=$(awk '{print $1}' "$SHA")
   have=$(shasum -a 256 "$DMG" | awk '{print $1}')
   [[ "$want" == "$have" ]] && ok "DMG 和 .sha256 对得上" || fail "$DMG 和 $SHA 对不上"
   size=$(stat -f %z "$DMG")
+  xcrun stapler validate "$DMG" >/dev/null 2>&1 || fail "本地 DMG 没有有效的公证票"
+  # DMG 里的 App：读发布目标的订阅源、只信任分支版的公钥、版本和构建号对得上（只读挂载，退出时卸载）
+  mkdir -p "$MNT"
+  if hdiutil attach -quiet -readonly -nobrowse -noautoopen -mountpoint "$MNT" "$DMG"; then
+    plist="$MNT/OpenBean.app/Contents/Info.plist"
+    for kv in "SUFeedURL=$FEED" "SUPublicEDKey=$EDKEY" "CFBundleVersion=$BUILD" "CFBundleShortVersionString=$VERSION"; do
+      got=$(/usr/libexec/PlistBuddy -c "Print :${kv%%=*}" "$plist" 2>/dev/null || true)
+      [[ "$got" == "${kv#*=}" ]] && ok "DMG 里 App 的 ${kv%%=*}" || fail "DMG 里 App 的 ${kv%%=*} 是 ${got:-（没有）}，应为 ${kv#*=}"
+    done
+    hdiutil detach -quiet "$MNT"
+  else
+    fail "挂载不了 $DMG"
+  fi
 else
   fail "没有 $DMG 或 $SHA：先运行 bin/release"
   want=""; size=""
@@ -83,15 +118,16 @@ else
   enc_sig=""
 fi
 if [[ -x $SPARKLE_BIN/sign_update && -f $DMG && -n "$enc_sig" ]]; then
+  [[ "$("$SPARKLE_BIN/generate_keys" -p 2>/dev/null)" == "$EDKEY" ]] || fail "本机 Sparkle 公钥和 App 的 SUPublicEDKey 不一致"
   "$SPARKLE_BIN/sign_update" --verify "$DMG" "$enc_sig" >/dev/null 2>&1 && ok "本地 DMG 的 Sparkle 签名对" \
     || fail "本地 DMG 和 appcast 里的 Sparkle 签名对不上"
 else
   fail "没法核对 Sparkle 签名（缺 $SPARKLE_BIN/sign_update、DMG 或签名）"
 fi
 
-# Release 的说明：英文在前，中文在后
-NOTES_FILE=$(mktemp -t openbean-notes)
-trap 'rm -f "$NOTES_FILE"' EXIT
+# Release 的说明：英文在前，中文在后。上游发过的版本号在上面的配置检查里就被拦下，这里不会取到上游的说明
+NOTES_FILE="$TMP/notes.md"
+: >"$NOTES_FILE"
 for lang in en zh-Hans; do
   f="docs/release-notes/$VERSION.$lang.md"
   if [[ -f $f ]]; then
@@ -106,8 +142,8 @@ if (( problems )); then
   echo "\n（dry-run）上面有 $problems 项检查没过；真发布时会在第一项就停下。下面是之后的步骤："
 fi
 
-echo "\n▸ 1. 建 GitHub Release $TAG，上传 DMG 和 .sha256"
-run gh release create "$TAG" "$DMG" "$SHA" --repo $REPO --target "${HEAD_SHA}" \
+echo "\n▸ 1. 在 $REPO 建 GitHub Release $TAG，上传 DMG 和 .sha256"
+run gh release create "$TAG" "$DMG" "$SHA" --repo "$REPO" --target "${HEAD_SHA}" \
   --title "OpenBean $VERSION" --notes-file "$NOTES_FILE" || fail "建 Release 失败，什么都没推"
 
 echo "\n▸ 2. 等下载地址能用：$URL"
@@ -124,8 +160,6 @@ else
 fi
 
 echo "\n▸ 3. 下载回来核对"
-TMP=$(mktemp -d -t openbean-publish)
-trap 'rm -f "$NOTES_FILE"; rm -rf "$TMP"' EXIT
 GOT="$TMP/${DMG:t}"
 run curl -sfL -o "$GOT" "$URL" || fail "下载失败：Release 已建，appcast 没推"
 if (( DRY )); then
@@ -137,14 +171,13 @@ else
   "$SPARKLE_BIN/sign_update" --verify "$GOT" "$enc_sig" >/dev/null 2>&1 && ok "Sparkle 签名" || fail "下载的 DMG Sparkle 签名不对"
 fi
 
-echo "\n▸ 4. 提交并推送 appcast.xml"
+echo "\n▸ 4. 提交 appcast.xml，推送 origin $BRANCH"
 run git add $APPCAST
-run git -c user.email="$EMAIL" commit -q -m "appcast: $VERSION"
-run git push origin master || fail "推送 origin master 失败：appcast 已在本地提交，查明后手动推"
-run git push private master || fail "推送 private master 失败：origin 已推，补推 private 即可"
+run git -c user.email="$EMAIL" commit -q -m "chore(release): add $VERSION to the appcast"
+run git push origin "$BRANCH" || fail "推送 origin $BRANCH 失败：appcast 已在本地提交，查明后手动推"
 
 if (( DRY )); then
   echo "\n（dry-run）什么都没做。$([[ $problems -gt 0 ]] && echo "先解决上面 $problems 项检查。")"
 else
-  echo "\n完成：$TAG 已发布，appcast 已推送"
+  echo "\n完成：$TAG 已发布到 $REPO，appcast 已推送"
 fi

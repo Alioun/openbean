@@ -136,7 +136,6 @@ public enum Downloader {
             throw error
         }
         var lastTick = Date()
-        var reachedAt: Date?
         /// iOS：最近一次从挂起中恢复运行的时刻（「多久没数据」从这之后算）
         var resumedAt: Date?
         while true {
@@ -150,25 +149,26 @@ public enum Downloader {
                  writeFailed: spool.writeError != nil, mismatch: st.resumeMismatch)
             }
             let listFrames = file.audioBytes / OggOpus.frameSize
-            let expectedFrames = s.head.map { DownloadCheck.headFrames($0, fromSeq: fromSeq, listFrames: listFrames) } ?? listFrames
-            await progress(DownloadProgress(received: s.frames * OggOpus.frameSize, expected: expectedFrames * OggOpus.frameSize,
-                                            thisAttempt: s.new * OggOpus.frameSize, elapsed: now.timeIntervalSince(started)))
             if s.wrong { stop = .wrongFile; break }
             if s.mismatch { stop = .resumeMismatch; break }
             if let h = s.head, h.errorCode != 0 { stop = .deviceError; break }
             if s.writeFailed { stop = .writeFailed; break }
+            let expectedFrames = s.head.map {
+                DownloadCheck.headFrames($0, fromSeq: fromSeq, listFrames: listFrames, receiving: s.done ? nil : s.frames)
+            } ?? listFrames
+            // 切换到 Wi-Fi 时从头请求，但临时文件里可能已有数据。收到文件头前保留原来的进度。
+            if s.head != nil {
+                await progress(DownloadProgress(received: s.frames * OggOpus.frameSize, expected: expectedFrames * OggOpus.frameSize,
+                                                thisAttempt: s.new * OggOpus.frameSize, elapsed: now.timeIntervalSince(started)))
+            }
             if s.done { stop = .done; break }
             if behavior.suspendable {
                 if DownloadBehavior.wasSuspended(gap: gap, tick: tick) { resumedAt = now }
             } else if gap > clockJump { stop = .clockJump; break }
             if !s.connected { stop = .disconnected; break }
-            if expectedFrames > 0, s.frames >= expectedFrames {
-                // 收够了，再等一会儿结束包
-                if reachedAt == nil { reachedAt = now }
-                if now.timeIntervalSince(reachedAt!) >= doneGrace { stop = .reachedExpected; break }
-                continue
-            }
             let quiet = resumedAt.map { min(s.quiet, now.timeIntervalSince($0)) } ?? s.quiet
+            // 续传时估计的片数可能偏小。数据还在来就接着收，最后一片之后再等结束包。
+            if s.head != nil, expectedFrames > 0, s.frames >= expectedFrames, quiet >= doneGrace { stop = .reachedExpected; break }
             if quiet > idle { stop = .idle; break }
             if await shouldCancel() { stop = .cancelled; break }
         }

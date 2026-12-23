@@ -2,6 +2,11 @@
 
 Reference for the parts of OpenBean that the [README](../README.md) only mentions.
 
+The [source build](../README.md#build-from-source) creates **OpenBean Dev** by default. In the paths and
+shortcuts below, use `~/Library/Application Support/openbean-dev/` instead of `~/Library/Application Support/openbean/`
+and `openbean-dev://` instead of `openbean://`. Both builds share the recorder binding at
+`~/Library/Application Support/openbean/d3200-auth.json`. Keep that file private.
+
 ## The main window
 
 The window opens on Recordings. Once Heart mode is on, it opens on today's Heart mode page instead. While the window
@@ -122,13 +127,13 @@ Pick aliases you never say on purpose: a bare `cloud` would turn every real "clo
 SenseVoice detects Mandarin, Cantonese, English, Japanese and Korean. For German and English in the same recording,
 use Parakeet on your Mac. Both models transcribe speech locally.
 
-1. Use a [build from source](../README.md#build-from-source) that supports Parakeet. Version 0.5.0 predates this option.
+1. [Build this fork from source](../README.md#build-from-source). The upstream 0.5.0 download predates this option.
 2. Run `Scripts/install-parakeet.sh` in the repository for **OpenBean**, or `Scripts/install-parakeet.sh --dev` for **OpenBean Dev**.
    The script downloads 488 MB and checks the archive before installation.
 3. Open **Settings** and select **General** to check the model under **Recordings**.
 4. To replace an existing transcript, open a recording with local audio and choose **Transcribe again on this Mac…**.
 
-OpenBean uses Parakeet for local recording transcriptions, including Heart mode. Voice typing still uses SenseVoice.
+With Parakeet installed, OpenBean uses it for local recording transcription on Mac, including Heart mode. Voice typing still uses SenseVoice.
 To switch back for recordings, move the `parakeet` folder out of the models folder printed by the installer.
 
 The [sherpa-onnx project](https://github.com/k2-fsa/sherpa-onnx) converted
@@ -139,31 +144,53 @@ NVIDIA licenses the weights under [CC BY 4.0](https://creativecommons.org/licens
 
 New recordings use local speech recognition unless you choose Astra on this Mac.
 Under **Settings → General → Recordings**, turn on **Transcribe recordings after download**.
-Choose **GPT-6.3 Astra via Codex** and confirm the provider. Each new download then sends the full recording
-to that provider and saves the transcript automatically. This includes Heart mode recordings and any dictation
-they capture. Live voice typing stays local. Summaries and the diary skip logged Heart mode dictation.
+Choose **GPT-6.3 Astra via Codex** and confirm the provider. OpenBean queues new downloads for Astra.
+OpenBean sends them automatically when it verifies the same account and provider. Without a verified account,
+confirm each batch in **Window → Cloud transcription queue** or approve a supported local gateway.
 
-Choose **On this Mac** to stop automatic uploads. OpenBean also stops if the Codex provider ID changes.
-If transcription fails, open the recording to try again or transcribe it locally.
+If Codex uses a local gateway at `http://127.0.0.1:<port>/v1`, check the address in the Astra prompt.
+Choose **Trust gateway for sync** only if you trust whatever runs at that address. OpenBean checks the provider
+and address before each audio section. It cannot detect a change of account or service behind that address.
+**Confirm each batch** keeps manual approval. Choose **On this Mac** to stop automatic uploads.
+
+Uploads include the full recording and any dictation captured in Heart mode. Live voice typing stays local.
 
 Astra estimates speaker changes and timestamps. **Speaker A** and **Speaker B** distinguish voices within
 one recording. The same letter can mean a different person in another recording. Brackets describe audible
 cues such as laughter or a quieter voice. Click a line to hear it. Copying or exporting the transcript
 as Markdown includes the labels and cues.
 
-To compare a single recording, keep its audio on this Mac and follow these steps.
+### Transcribe one or more recordings
 
-1. In **Recordings**, right-click the recording or open its **More** menu. Choose **Transcribe in the cloud…**.
-2. Select a provider. Deepgram EU and the OpenAI API each need their own API key. You can save or remove each
-   key in Keychain. Prices are estimates. [API billing](https://help.openai.com/en/articles/9039756) is separate
-   from a ChatGPT subscription. Codex uses the account and provider configured in your Mac's Codex CLI.
-3. Check the provider's data policy. **Send** uploads the full recording, including any dictation captured in
-   Heart mode. Cancelling stops further work. The provider can still charge for audio it received.
-4. Compare the new text with **Previous**. **Discard** leaves the library unchanged. **Replace transcript** or
-   **Save transcript** applies your personal word list locally and uses your existing summary and diary settings.
-   Those settings can send transcript text to a separate service with its own retention policy. OpenBean excludes
-   segments that overlap logged Heart mode dictation from summaries and the diary. Pauses can shift the audio
-   relative to the dictation log, so OpenBean excludes all possible matches. This can omit nearby speech.
+1. In **Recordings**, select recordings that have audio on this Mac. Command-click to add individual recordings
+   or Shift-click to select a range. Choose **Transcribe in the cloud…** from the shortcut menu.
+   To include every eligible item in **Not transcribed**, choose **Transcribe all in the cloud…**.
+2. Select a provider. Deepgram EU and the OpenAI API each need an API key. You can save or remove the key in Keychain.
+   [API billing](https://help.openai.com/en/articles/9039756) is separate from a ChatGPT subscription.
+   Astra uses the account and provider configured in your Mac's Codex CLI.
+3. Check the recording count, duration, and provider's retention policy. Prices are estimates.
+   If a response goes missing, OpenBean retries once. Deepgram receives the whole recording again.
+   Other providers receive the unfinished section. The provider may charge for both attempts.
+4. Choose **Send** for the selected provider. You can close the window or select another recording while the batch runs.
+
+### Resume a batch or review a replacement
+
+Choose **Window → Cloud transcription queue**. OpenBean keeps completed sections and previews on this Mac.
+After a restart, OpenBean checks the account and provider again. For automatic sync jobs, it can also
+match the provider and local gateway address you approved in Settings. Manual batches never inherit that approval.
+If OpenBean cannot verify a match, choose **Continue…** to confirm the batch again.
+**Cancel** stops further uploads for a recording. The provider can still charge for audio it received.
+
+OpenBean saves new transcripts automatically. If a transcript already exists, choose **Review…** to compare
+both versions. **Replace transcript** saves the new version. **Discard new transcript…** keeps the original.
+Closing the preview leaves both versions available.
+
+Saving applies your personal word list locally and uses your summary and diary settings. Those settings can send
+text to a separate service with its own retention policy. OpenBean excludes segments that overlap logged Heart mode
+dictation from summaries and the diary. Pauses can shift the audio relative to the dictation log, so OpenBean
+excludes all possible matches. This can omit nearby speech.
+
+### Providers and retention
 
 All three options request German and English. OpenBean keeps your personal word list and voiceprint out of
 the transcription request.
@@ -182,7 +209,7 @@ the transcription request.
   `gpt-6.3-astra` model. Check the CLI account and provider first, including any custom gateway.
   Subscription limits or provider charges apply. OpenBean sends about 90 seconds of audio per temporary session.
   To match voices across sessions, OpenBean can include up to four examples from earlier in the same recording.
-  Each example lasts up to four seconds. OpenBean keeps these clips in memory and skips logged dictation.
+  Each example lasts up to four seconds. OpenBean saves these clips with unfinished work and skips logged dictation.
   **API Zero Data Retention does not apply to a Codex subscription.** Turning off
   [model training](https://help.openai.com/en/articles/7730893) still allows data retention.
   OpenBean stops if the CLI cannot transcribe audio. It never switches providers automatically.
@@ -256,9 +283,10 @@ kept and it is tried again later. Data: `<library>/<recording id>/segments.json`
 
 ## Recognise my voice
 
-Off by default; turn it on in Settings → Heart mode. OpenBean then marks the sentences in a transcript that you, the
-wearer, said (a small dot before the sentence). Nothing is recorded or uploaded for it: the first time it downloads
-a 28 MB voice model (3D-Speaker CAM++, Apache-2.0), and everything after that runs on this Mac or iPhone.
+Turn on **Recognise my voice** in **Settings → Heart mode** to mark your sentences with a dot. This optional
+setting downloads a 28 MB voice model (3D-Speaker CAM++, Apache-2.0). It uses existing audio on your Mac or
+iPhone and keeps your voiceprint on the device. [Astra's speaker labels](#cloud-transcription) are separate.
+They distinguish voices in one recording without identifying which one is yours.
 
 **How it learns your voice:** clipped to your collar, your voice is the loudest one. In each long Heart mode recording
 (15 minutes or more) OpenBean takes the loudest fifth of the speech, groups it by voice and keeps the biggest group as a
@@ -277,8 +305,8 @@ the misses were mostly short replies.
 
 **Earlier recordings:** once it is on, recordings already transcribed are checked in the background, newest first
 (this decodes their audio again, about a minute of one CPU core per hour of recording on an M5 Max). Recordings whose audio
-was already deleted by Heart mode's retention setting can't be checked and stay unmarked. New recordings are checked
-while they are transcribed, from the audio the transcription already decoded.
+was already deleted by Heart mode's retention setting can't be checked and stay unmarked. OpenBean checks new
+local transcripts during transcription. After it saves a cloud transcript, it checks the local audio in the background.
 
 **Where things are:** the voiceprint is `voiceprint.json` in the app's data folder
 (`~/Library/Application Support/openbean/`, next to — not inside — `Library`), a list of 192 numbers with no audio
@@ -324,16 +352,11 @@ charging are left out). The recorder only reports 10% steps, so wear it for a da
 
 ## MCP tools
 
-Claude Desktop (Settings → Developer → Edit Config, then quit and reopen it), Cursor (`~/.cursor/mcp.json`) and
-other clients take the same `mcpServers` entry:
-
-```json
-{
-  "mcpServers": {
-    "openbean": { "command": "/Applications/OpenBean.app/Contents/Helpers/openbean-mcp", "args": [] }
-  }
-}
-```
+Put the app where you plan to keep it first. In **Settings → AI & agents → For agents (MCP)**, choose
+**Copy configuration** to get the absolute path to the bundled server. Merge the server entry into
+`mcpServers` in Claude Desktop (Settings → Developer → Edit Config) or Cursor (`~/.cursor/mcp.json`).
+OpenBean Dev names the server `openbean-dev`. The release build uses `openbean`.
+Restart the client. If you move the app, copy the configuration again.
 
 **Tools:**
 
@@ -351,19 +374,14 @@ other clients take the same `mcpServers` entry:
 | `answer_llm_request` | `id`, `text`, `model` (default `agent: <client name>`) | Hands the reply to OpenBean. Refuses an unknown, expired or answered id, and text that isn't a JSON object when the request wants one |
 
 `save_summary`, `sync_recorder` and the three diary tools work only after you turn on *Let agents save summaries and start a sync* in
-Settings → AI & agents → *For agents (MCP)*. It is off by default. While it is off, both tools are listed and return an error that
+Settings → AI & agents → *For agents (MCP)*. It is off by default. While it is off, all five tools are listed and return an error that
 names the setting. The server never starts OpenBean. When OpenBean is not running, `sync_recorder` and `write_diary` do nothing, and
 a saved summary shows the next time OpenBean starts. OpenBean then treats the summary like its own: an untitled
 recording takes its title, and the Markdown note is written when notes are on.
 
-**Use your agent as the LLM.** Turn on the setting above and register the server with your agent:
-
-```bash
-claude mcp add --transport stdio --scope user openbean -- /Applications/OpenBean.app/Contents/Helpers/openbean-mcp
-codex mcp add openbean -- /Applications/OpenBean.app/Contents/Helpers/openbean-mcp
-```
-
-T3 Code runs Claude Code and Codex, so either registration works there. Then ask the agent: "summarize my
+**Use your agent as the LLM.** Turn on the setting above. Choose **Copy Claude Code command** or
+**Copy Codex command** in the same section and run the copied command in Terminal.
+Then ask the agent: "summarize my
 unsummarized recordings". It finds them with `list_recordings` and `needs_summary`, reads each with `get_transcript`,
 and saves each summary with `save_summary`. A sync uses the recording model you chose on this Mac. To summarize
 inside the app instead, set a local OpenAI-compatible model in Settings → AI & agents.
@@ -382,7 +400,8 @@ later.
 
 The server's `write_heart_diary` prompt holds the whole procedure, so any MCP client can run it: sync the recorder,
 answer requests while it transcribes, call `write_diary`, answer requests until none are pending, then report the
-diary from `day_overview`. In Claude Code it is the `/mcp__openbean__write_heart_diary` command. A model with a large
+diary from `day_overview`. In Claude Code, use `/mcp__openbean-dev__write_heart_diary` for OpenBean Dev
+or `/mcp__openbean__write_heart_diary` for the release build. A model with a large
 context works best. OpenBean sizes its requests for a 128k-token context.
 
 Each result is text for the model plus `structuredContent`; times carry the UTC offset, and every result names the
@@ -390,10 +409,12 @@ time zone and today's date. A day runs from 4 AM to 4 AM, as on the app's Heart 
 starts at"; or set `OPENBEAN_DAY_START_HOUR`), so a recording made at 1:30 AM belongs to the day before. Recordings still only on the recorder are listed but have no transcript; voice typing
 clips are left out.
 
-**Privacy.** It reads only, unless you allow summaries and sync. It can't delete or record anything, has no access
-to audio, the voice typing history or the recorder, and never goes online. It runs only while an agent has started it. But what it reads —
-transcripts and summaries — goes to the agent you connect and to the model behind it (often a cloud service), so
-connect only agents you would trust with your recordings.
+**Privacy.** The server shares text with the connected agent and its model, which may run in the cloud.
+By default, agents can read Heart mode conversation summaries and the diary. Access to the original words
+through transcript and search tools requires permission under **Settings → Heart mode**.
+The server has no direct access to audio. If you allow agents to start a sync, the app uses your
+[recording settings](#cloud-transcription). With automatic Astra transcription on, that sync can send
+new recordings to your Codex provider.
 
 `--dev` reads the OpenBean Dev library (the copy inside OpenBean Dev.app does so by default); `--library <path>` or
 `OPENBEAN_LIBRARY=<path>` reads any data folder, e.g. a test copy. From source:
