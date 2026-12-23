@@ -1,6 +1,7 @@
 # How do the Mac's and the iPhone's libraries first meet in the mirror?
 
-Status: open
+Status: claimed
+Assignee: agent (this session)
 Type: HITL, grilling
 Labels: wayfinder:grilling
 Part of: [Note sync](../map.md)

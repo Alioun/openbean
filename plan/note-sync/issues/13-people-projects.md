@@ -1,6 +1,7 @@
 # How do people and projects get their notes, and how do spellings merge?
 
-Status: open
+Status: claimed
+Assignee: agent (this session)
 Type: HITL, grilling
 Labels: wayfinder:grilling
 Part of: [Note sync](../map.md)
