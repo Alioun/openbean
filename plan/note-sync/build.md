@@ -6,8 +6,8 @@ This file tracks the build of the [note sync spec](spec.md). The spec says what 
 
 | Slice | State | Commit |
 |---|---|---|
-| Shared to-do types | In review | |
-| 0. Dictation out of note transcripts | In review | |
+| Shared to-do types | Landed | `cf961b7`, `0e39cf6` |
+| 0. Dictation out of note transcripts | Landed | `76eb227`, `8a9beb5` |
 | 1. Stable conversations and to-dos | Building | |
 | 2. Labels | Waiting | |
 | 3. Markdown sections, as a library | Building | |
