@@ -362,12 +362,12 @@ public struct ConversationSummarizer: Sendable {
                 speakers: (me: String, other: String)? = nil) -> Result {
         let c = GlossaryCorrector(terms: base.glossary)
         func fix(_ s: String) -> String { let t = c.correct(s).text; return wearerText == nil ? t : WearerWord.scrub(t) }
-        let haystack = Self.normalized(c.correct(transcript).text + transcript)
+        let haystack = TextSimilarity.normalized(c.correct(transcript).text + transcript)
         let rawPeople = Self.unique(p.people.map(fix))
         let named = rawPeople.filter { !NameFilter.isGeneric($0) }
-        let people = named.filter { haystack.contains(Self.normalized($0)) }
+        let people = named.filter { haystack.contains(TextSimilarity.normalized($0)) }
         let rawThings = Self.unique(p.things.map(fix))
-        let things = rawThings.filter { haystack.contains(Self.normalized($0)) }
+        let things = rawThings.filter { haystack.contains(TextSimilarity.normalized($0)) }
         let dropped = named.count - people.count + rawThings.count - things.count
         let kind = Self.kinds.contains(p.kind) ? p.kind : "conversation"
         func clean(_ xs: [String]) -> [String] { xs.map { NameFilter.stripGenericOwner(fix($0)) }.filter { !$0.isEmpty } }
@@ -472,11 +472,7 @@ public struct ConversationSummarizer: Sendable {
     }
 
     /// 对比用：去掉空白和标点、转小写
-    static func normalized(_ s: String) -> String {
-        String(String.UnicodeScalarView(s.lowercased().unicodeScalars.filter {
-            !CharacterSet.whitespacesAndNewlines.contains($0) && !CharacterSet.punctuationCharacters.contains($0)
-        }))
-    }
+    static func normalized(_ s: String) -> String { TextSimilarity.normalized(s) }
 
     static func unique(_ names: [String]) -> [String] {
         var seen = Set<String>()

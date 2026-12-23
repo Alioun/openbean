@@ -53,9 +53,11 @@ Code that stores a conversation reference, such as `Days.swift`, stores the `uid
 A to-do has one record for its whole life:
 
 - `id`: `ob-` and six random lowercase letters or digits.
-- `text`, `status` (`open`, `done` or `cancelled`), `due`, each with `{ value, at, by }`.
-- `mine`, `owner` (a person id or a plain name), `origin` (a conversation `uid`, or the app where the user added it) and `mentions` (conversation `uid`s).
-- `history`: every change of `status` with its time, so a rollup can tell what was open at the end of a past period.
+- `text` and `due`, each with `{ value, at, by }`.
+- `history`: every `status` (`open`, `done` or `cancelled`) with `{ value, at, by }`, oldest first. The last entry is the current status, so nothing stores it twice, and a rollup can tell what was open at the end of a past period.
+- `mine` and `owner` (a person id or a plain name).
+- `origin`: the conversation where it was said, or the app where the user added it.
+- `mentions`: each conversation that lists it, with the time of that conversation and the position in its list. A recording summarized as a whole takes the place of a conversation here and in `origin`.
 - `apps`: per task app, the item's own id, its list and the values last written.
 
 ### Note record

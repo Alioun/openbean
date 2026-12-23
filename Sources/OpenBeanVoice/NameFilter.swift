@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import OpenBeanLibrary
 
 /// 「提到的人」「负责人」里不算人名的词：代词、泛称、职位和角色名。模型常把「我」「店长」「发言人」当成人名写进来。
 /// 只做精确匹配（去掉空白、标点、大小写之后整个词在表里），不猜：带姓的称呼（「王经理」「Dr. Lee」）算人名。
@@ -34,7 +35,7 @@ public enum NameFilter {
 
     /// 这个「名字」其实是代词、泛称或职位
     public static func isGeneric(_ name: String) -> Bool {
-        let n = ConversationSummarizer.normalized(name)
+        let n = TextSimilarity.normalized(name)
         if n.isEmpty { return true }
         if chinese.contains(n) || english.contains(n) { return true }
         // 「发言人1」「Speaker 2」「说话人A」
@@ -57,32 +58,5 @@ public enum NameFilter {
         t = String(t[..<open]).trimmingCharacters(in: .whitespaces)
         if !kept.isEmpty { t += "（\(kept.joined(separator: "，"))）" }
         return t
-    }
-}
-
-/// 文字相近：去掉空白标点后，一条包含另一条，或者两两相邻字（bigram）的重合度够高
-public enum TextSimilarity {
-    public static func similar(_ a: String, _ b: String, threshold: Double = 0.7) -> Bool {
-        let x = ConversationSummarizer.normalized(a), y = ConversationSummarizer.normalized(b)
-        guard !x.isEmpty, !y.isEmpty else { return false }
-        if x == y { return true }
-        if min(x.count, y.count) >= 4, x.contains(y) || y.contains(x) { return true }
-        let bx = bigrams(x), by = bigrams(y)
-        guard !bx.isEmpty, !by.isEmpty else { return false }
-        // 按短的那条算：短的大部分都在长的里面，就算同一件事
-        return Double(bx.intersection(by).count) / Double(min(bx.count, by.count)) >= threshold
-    }
-
-    static func bigrams(_ s: String) -> Set<String> {
-        let c = Array(s)
-        guard c.count > 1 else { return c.isEmpty ? [] : [String(c)] }
-        return Set((0..<(c.count - 1)).map { String(c[$0...$0 + 1]) })
-    }
-
-    /// 去掉和前面相近的条目（保留先出现的）
-    public static func dedupe(_ items: [String]) -> [String] {
-        var out: [String] = []
-        for i in items where !out.contains(where: { similar($0, i) }) { out.append(i) }
-        return out
     }
 }

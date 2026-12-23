@@ -34,6 +34,15 @@ final class TextSimilarityTests: XCTestCase {
         XCTAssertFalse(TextSimilarity.similar("下周一前发提案", "周三一起过提案"))
         XCTAssertEqual(TextSimilarity.dedupe(["周三前把报价发给刘经理", "把报价发给刘经理", "约牙医"]).count, 2)
     }
+
+    func testDifferentNumbersAreNeverSimilar() {
+        XCTAssertFalse(TextSimilarity.similar("Pay invoice 101", "Pay invoice 102"))
+        XCTAssertFalse(TextSimilarity.similar("Pay invoice 101", "Pay invoices 101 and 102"))
+        XCTAssertFalse(TextSimilarity.similar("Pay the invoice", "Pay the invoice 102"))
+        XCTAssertFalse(TextSimilarity.similar("支付供应商的第一张发票", "支付供应商的第二张发票"))
+        XCTAssertTrue(TextSimilarity.similar("Pay invoice 102 by 5 March", "By 5 March, pay invoice 102"))
+        XCTAssertTrue(TextSimilarity.similar("发一份报价给刘经理", "发报价给刘经理"))
+    }
 }
 
 final class NoteRulesTests: XCTestCase {

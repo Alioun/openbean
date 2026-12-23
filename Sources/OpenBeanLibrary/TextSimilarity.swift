@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+
+/// 文字相近：去掉空白标点后，一条包含另一条，或者两两相邻字（bigram）的重合度够高
+public enum TextSimilarity {
+    public static func similar(_ a: String, _ b: String, threshold: Double = 0.7) -> Bool {
+        let x = normalized(a), y = normalized(b)
+        guard !x.isEmpty, !y.isEmpty else { return false }
+        if x == y { return true }
+        if numbersDiffer(a, b) { return false }
+        if min(x.count, y.count) >= 4, x.contains(y) || y.contains(x) { return true }
+        let bx = bigrams(x), by = bigrams(y)
+        guard !bx.isEmpty, !by.isEmpty else { return false }
+        // 按短的那条算：短的大部分都在长的里面，就算同一件事
+        return Double(bx.intersection(by).count) / Double(min(bx.count, by.count)) >= threshold
+    }
+
+    /// 数字对不上就不是同一件事：「发票 101」不是「发票 102」。阿拉伯数字两边要一样；
+    /// 中文数字也出现在「周三」「一份」这样的词里，一边可以比另一边多说几个，各说各的才算对不上
+    static func numbersDiffer(_ a: String, _ b: String) -> Bool {
+        func numbers(_ s: String, chinese: Bool) -> Set<Substring> {
+            Set(s.split { !$0.isNumber || $0.unicodeScalars.allSatisfy(\.properties.isIdeographic) != chinese })
+        }
+        let x = numbers(a, chinese: true), y = numbers(b, chinese: true)
+        return numbers(a, chinese: false) != numbers(b, chinese: false) || !(x.isSubset(of: y) || y.isSubset(of: x))
+    }
+
+    static func bigrams(_ s: String) -> Set<String> {
+        let c = Array(s)
+        guard c.count > 1 else { return c.isEmpty ? [] : [String(c)] }
+        return Set((0..<(c.count - 1)).map { String(c[$0...$0 + 1]) })
+    }
+
+    /// 去掉和前面相近的条目（保留先出现的）
+    public static func dedupe(_ items: [String]) -> [String] {
+        var out: [String] = []
+        for i in items where !out.contains(where: { similar($0, i) }) { out.append(i) }
+        return out
+    }
+
+    /// 对比用：去掉空白和标点、转小写
+    public static func normalized(_ s: String) -> String {
+        String(String.UnicodeScalarView(s.lowercased().unicodeScalars.filter {
+            !CharacterSet.whitespacesAndNewlines.contains($0) && !CharacterSet.punctuationCharacters.contains($0)
+        }))
+    }
+}
