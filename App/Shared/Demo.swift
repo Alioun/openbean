@@ -62,7 +62,7 @@ enum DemoData {
             "summarizeRecordings": !empty, "notesEnabled": !empty, "notesFolder": empty ? "" : notes.path,
             "autoSync": true, "autoTranscribe": true, "buttonDictates": true, "readySound": true, "keepHistory": true,
             "paragraphGap": 2.5, "sentencePause": 0.8,
-            "deleteDictationAudio": true, "diaryFolder": "",
+            "deleteDictationAudio": true, "diaryFolder": "", "todoCap": 0,
             ModeKeys.heartMode: !empty, ModeKeys.heartIntroSeen: !empty,
             ModeKeys.heartRecordingNotes: false, ModeKeys.heartDeleteFromRecorder: true,
             ModeKeys.heartAudioRetention: AudioRetention.default.rawValue, ModeKeys.heartAgentTranscripts: false,
@@ -92,7 +92,7 @@ enum DemoData {
     }
 
     /// 假数据的版本：specs、台词、生成的文件改了就加 1
-    static let dataVersion = 4
+    static let dataVersion = 5
 
     /// 可重现的随机数（SplitMix64）：同一天生成的数据完全一样
     struct RNG {
@@ -227,7 +227,22 @@ enum DemoData {
         #if os(macOS)
         try? JSONEncoder.iso.encode(dictationEntries(today)).write(to: AppPaths.support.appendingPathComponent("dictation.json"))
         #endif
-        writeDays(dayConvs, recordings: list)
+        writeDays(dayConvs, recordings: list, todos: todoRecords(dayConvs))
+    }
+
+    /// 各段的待办记成记录，从早到晚：几天里又说到的同一件事（咖啡袋报价、数据库扩容、1:1 的提案）是一条记录、两处提到。
+    /// 今天的一条已经勾掉
+    static func todoRecords(_ convs: [(Recording, Conversation)]) -> TodoStore {
+        let store = TodoStore(library: AppPaths.library)
+        for (r, c) in convs.sorted(by: { $0.1.wallStart < $1.1.wallStart }) {
+            let uids = Set(convs.filter { $0.0.id == r.id }.map(\.1.uid))
+            try? store.reconcile((c.summary?.todos ?? []).map { TodoReport(text: $0) },
+                                 from: .init(place: .conversation(ConversationRef(recording: r.id, uid: c.uid)), at: c.wallStart, conversations: uids))
+        }
+        for t in store.todos.values where t.text.value == "在引导页加入权限检查和一键打开" {
+            try? store.setStatus(t.id, .done, by: "demo")
+        }
+        return store
     }
 
     #if os(iOS)
@@ -265,7 +280,7 @@ enum DemoData {
     #endif
 
     /// 日文件：今天有日记（概述、定了的事、待办、提到的人），4 天前只有一条随手记（内容太少，只列对话）
-    static func writeDays(_ convs: [(Recording, Conversation)], recordings: [Recording]) {
+    static func writeDays(_ convs: [(Recording, Conversation)], recordings: [Recording], todos: TodoStore) {
         let b = DayBoundary(startHour: 4)
         func onDay(_ n: Int) -> [(Recording, Conversation)] {
             let day = b.day(b.day(of: Date()), offsetBy: -n)
@@ -298,7 +313,7 @@ enum DemoData {
                 if let i = people.firstIndex(where: { $0.name == n }) { people[i].refs.append(ref) } else { people.append(DiaryName(name: n, refs: [ref])) }
             }
         }
-        write(0, .diary, Diary(
+        var diary = Diary(
             overview: "上午过了 Q4 路线图，确定同步重写优先；午后看了激活率专项。傍晚连着三段：站会、和刘经理的咖啡袋报价电话，以及和 Priya 的 1:1，她会牵头团队版的权限管理。",
             highlights: [DiaryItem(text: "定价页 B 版转化 4.1%，现版 3.2%", refs: ref(today, "Q4 路线图评审")),
                          DiaryItem(text: "同步重写完成约 70%，剩冲突处理和离线队列", refs: ref(today, "Q4 路线图评审")),
@@ -306,11 +321,11 @@ enum DemoData {
             decisions: [DiaryItem(text: "同步重写优先，批量导出顺延到一月", refs: ref(today, "Q4 路线图评审")),
                         DiaryItem(text: "定价页采用 B 版结构，团队版入口放回导航栏", refs: ref(today, "Q4 路线图评审")),
                         DiaryItem(text: "Priya 牵头团队版的权限管理", refs: ref(today, "1:1 · Priya"))],
-            todos: [DiaryItem(text: "下周一前回复刘经理，确认起订量和设计稿", owner: "我", refs: ref(today, "供应商电话：咖啡袋报价")),
-                    DiaryItem(text: "Priya：下周一前发一页提案", owner: "Priya", refs: ref(today, "1:1 · Priya")),
-                    DiaryItem(text: "十二月初前把同步重写合进主干", owner: "Alex", refs: ref(today, "Q4 路线图评审"))],
             people: people,
-            things: [DiaryName(name: "Q4 路线图", refs: ref(today, "Q4 路线图评审"))]))
+            things: [DiaryName(name: "Q4 路线图", refs: ref(today, "Q4 路线图评审"))])
+        let refs = today.map { ConversationRef(recording: $0.0.id, uid: $0.1.uid) }
+        diary.list(todos.todos(ofDay: refs.map(TodoPlace.conversation)), conversations: refs)
+        write(0, .diary, diary)
         write(4, .brief, nil)
     }
 
