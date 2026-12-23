@@ -6,6 +6,8 @@ Labels: wayfinder:map
 
 A build-ready spec for syncing OpenBean's recordings, diary and to-dos into note and task apps in layers, with ticks and edits flowing back. Agents build it slice by slice through poteto-mode, starting with the Obsidian core.
 
+The spec is written: [Note sync spec](spec.md). Every ticket is resolved, and the build starts from its slices.
+
 ## Notes
 
 - Domain: the Mac app's note writer (`App/Shared/Notes.swift`, `Sources/OpenBeanVoice/NoteTemplate.swift`, `NoteRules.swift`), the daily diary (`App/Shared/Diary.swift`, `Sources/OpenBeanVoice/DiaryNote.swift`, `DiaryWriter.swift`), conversation summaries with "My to-dos" and "Other people's to-dos" (`ConversationSummarizer.swift`), and `docs/GUIDE.md`, sections "Summaries and notes" and "Conversations and the daily diary".
