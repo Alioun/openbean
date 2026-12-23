@@ -38,14 +38,9 @@ A build-ready spec for syncing OpenBean's recordings, diary and to-dos into note
 - [How do the Mac and the iPhone share one vault without overwriting each other?](issues/07-two-writers.md): both libraries mirror text into a folder the user picks in iCloud Drive, and audio stays put. The Mac holds the writer lease while awake. iCloud conflicts merge by section, the latest change wins per field, and private transcripts stay out of the mirror by default.
 - [What does the vault look like with every layer in place?](issues/08-vault-layout.md): one `OpenBean/` folder with flat Work, Personal, Diary, People, Projects, Reviews and Transcripts folders, transcripts as their own notes, wikilinks in Obsidian and relative links elsewhere. Markers, ids and properties survived Obsidian's editor, rename and property writer. Fingerprints ignore to-do lines and link targets, and the reader parses Obsidian's unquoted YAML as strings.
 - [What does each rollup hold, and what does it cost to write?](issues/10-rollups.md): separate Work and Personal notes per week, month and year, read from the period's conversation summaries. A running version updates incrementally each day, and a final one rebuilds after the period ends. Overheard conversations stay out, and a final year costs about 60 local requests.
+- [How does each task app map lists, labels and to-do ids?](issues/11-task-app-mapping.md): one adjustable list each for Work, Personal and Waiting for, with the `ob-` id in every item and links to the recording and the note. Tasks added to OpenBean's own lists are adopted, a delete cancels the to-do everywhere, and private to-dos reach only Reminders by default. Two API facts are tested first in their build slices.
 
 ## Not yet specified
-
-- **People and project notes.** How spellings merge, where a project comes from, and what the user edits there.
-- **Settings and the rules file.** The presets, the rules file's schema for the routing matrix and rule conditions, and how Settings shows them.
-- **Place and calendar data.** Place rules need a location OpenBean doesn't record today, likely from the iPhone during a recording, and calendar rules need calendar access on the Mac. Both need a permission and storage decision.
-- **Merging the two libraries.** How the Mac's and the iPhone's existing libraries first meet in the mirror, what happens to a recording both devices hold, and the mirror's file layout and versioning.
-- **Existing notes.** How notes written before the change, and the second files written beside edited notes, move to the new layout.
 
 ## Out of scope
 
