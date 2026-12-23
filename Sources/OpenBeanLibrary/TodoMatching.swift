@@ -18,23 +18,31 @@ public struct TodoReport: Hashable, Sendable {
         self.owner = owner
         self.due = due
     }
+
+    /// The wearer's to-do and Alex's are two, however alike their words are. Someone the summary couldn't name may be anyone.
+    public func isAnotherPersons(than other: TodoReport) -> Bool { TodoMatching.areDifferentPeople((mine, owner), (other.mine, other.owner)) }
 }
 
 /// The records a decision writes and removes.
-public struct TodoChange: Equatable, Sendable {
-    public var saved: [Todo] = []
-    public var removed: [TodoID] = []
-
-    public init(saved: [Todo] = [], removed: [TodoID] = []) {
-        self.saved = saved
-        self.removed = removed
-    }
+struct TodoChange: Equatable {
+    var saved: [Todo] = []
+    var removed: [TodoID] = []
 }
 
 /// Decides which record a reported to-do belongs to. Nothing here reads or writes files.
 public enum TodoMatching {
     /// An open to-do is matched for this long after its last mention. Later it stays open, and a new mention starts a new record.
     private static let window: TimeInterval = 14 * 86_400
+
+    static func areDifferentPeople(_ a: (mine: Bool?, owner: String?), _ b: (mine: Bool?, owner: String?)) -> Bool {
+        func name(_ owner: String?) -> String? { owner.map(TextSimilarity.normalized).flatMap { $0.isEmpty ? nil : $0 } }
+        switch (a.mine == true, b.mine == true) {
+        case (true, true): return false
+        case (true, false): return name(b.owner) != nil
+        case (false, true): return name(a.owner) != nil
+        case (false, false): return name(a.owner).flatMap { x in name(b.owner).map { $0 != x } } ?? false
+        }
+    }
 
     /// The place whose summary is being written, and when it was recorded.
     public struct Source: Sendable {
@@ -62,39 +70,40 @@ public enum TodoMatching {
         }
     }
 
-    /// The to-dos a summary may point to: its own earlier ones with any status, then the open ones other places mentioned
-    /// lately. Each group starts with the newest, so a caller short of room drops from the end.
-    ///
-    /// Every to-do that reaches a model passes through here. The rule that keeps private to-dos away from cloud models
-    /// (rule 4 of the note sync spec) belongs in this function.
-    public static func candidates(for source: Source, in todos: some Sequence<Todo>) -> [Todo] {
-        var own: [Todo] = [], recent: [(todo: Todo, last: Date)] = []
+    /// The to-dos a summary may point to: its own earlier ones with any status, then the ones other places mentioned in the
+    /// two weeks before it, and up to `later` seconds after it. Those are open, or come from the same recording, whose words
+    /// were all said before anything was ticked. Each group starts with the newest, so a caller short of room drops from the end.
+    static func candidates(for source: Source, in todos: some Sequence<Todo>, later: TimeInterval = 0) -> [Todo] {
+        var own: [Todo] = [], near: [(todo: Todo, distance: TimeInterval)] = []
         for t in todos {
             if source.owns(t) {
                 own.append(t)
-            } else if t.status == .open,
-                      let last = t.mentions.map(\.at).filter({ $0 <= source.at && $0 >= source.at - window }).max() {
-                recent.append((t, last))
+            } else if t.status == .open || t.mentions.contains(where: { $0.place.recording == source.place.recording }),
+                      let distance = t.mentions.map(\.at).filter({ $0 >= source.at - window && $0 <= source.at + later })
+                        .map({ abs($0.timeIntervalSince(source.at)) }).min() {
+                near.append((t, distance))
             }
         }
         own.sort { a, b in
             let x = a.mention(in: source.place)?.position ?? .max, y = b.mention(in: source.place)?.position ?? .max
             return (x, a.id.rawValue) < (y, b.id.rawValue)
         }
-        recent.sort { ($0.last, $0.todo.id.rawValue) > ($1.last, $1.todo.id.rawValue) }
-        return own + recent.map(\.todo)
+        near.sort { ($0.distance, $0.todo.id.rawValue) < ($1.distance, $1.todo.id.rawValue) }
+        return own + near.map(\.todo)
     }
 
     /// Turns a summary's to-dos into records.
     ///
     /// - A report belongs to the record whose id it returns. Otherwise it belongs to a record from an earlier summary of the
-    ///   same place with the same or similar text, or to a recent open one elsewhere with the same text. Otherwise it is new.
+    ///   same place with the same or similar text, or to one mentioned elsewhere with the same text. Otherwise it is new.
+    /// - Recordings arrive in any order, so a mention elsewhere may also be later than this one.
+    /// - Two people's to-dos stay two. Only an id from the same place outweighs that, because then the summary corrected it.
     /// - A new summary rewords only a to-do that began in this place and that nobody has touched.
     /// - An earlier to-do of this place that the summary no longer reports loses its mention here, and goes away when no
     ///   other place mentions it. One that is ticked, edited or in a task app stays, after the reported ones.
-    public static func reconcile(_ reports: [TodoReport], from source: Source, todos: [TodoID: Todo], now: Date,
-                                 newID: () -> TodoID) -> TodoChange {
-        let candidates = candidates(for: source, in: todos.values)
+    static func reconcile(_ reports: [TodoReport], from source: Source, todos: [TodoID: Todo], now: Date,
+                          newID: () -> TodoID) -> TodoChange {
+        let candidates = candidates(for: source, in: todos.values, later: window)
         let own = candidates.filter(source.owns), elsewhere = candidates.filter { !source.owns($0) }
         var found: [Int: Todo] = [:], used = Set<TodoID>()
         func match(_ pick: (TodoReport) -> Todo?) {
@@ -105,17 +114,22 @@ public enum TodoMatching {
         }
         func free(_ list: [Todo], _ same: (Todo) -> Bool) -> Todo? { list.first { !used.contains($0.id) && same($0) } }
         func isSame(_ t: Todo, _ r: TodoReport) -> Bool { TextSimilarity.normalized(t.text.value) == TextSimilarity.normalized(r.text) }
-        match { r in r.id.flatMap { todos[$0] } }
-        match { r in free(own) { isSame($0, r) } }
-        match { r in free(own) { TextSimilarity.similar($0.text.value, r.text) } }
-        match { r in free(elsewhere) { isSame($0, r) } }
+        func fits(_ t: Todo, _ r: TodoReport) -> Bool { !areDifferentPeople((t.mine, t.owner), (r.mine, r.owner)) }
+        match { r in r.id.flatMap { todos[$0] }.flatMap { source.owns($0) || fits($0, r) ? $0 : nil } }
+        match { r in free(own) { isSame($0, r) && fits($0, r) } }
+        match { r in free(own) { TextSimilarity.similar($0.text.value, r.text) && fits($0, r) } }
+        match { r in free(elsewhere) { isSame($0, r) && fits($0, r) && ($0.mine == nil || r.mine == nil || $0.mine == r.mine) } }
 
         var change = TodoChange()
         for (i, r) in reports.enumerated() {
             let mention = TodoMention(place: source.place, at: source.at, position: i)
             if var t = found[i] {
+                let isElsewhere = !source.owns(t)
                 update(&t, from: r, source: source, now: now)
                 t.add(mention)
+                if isElsewhere, case let .said(place) = t.origin, let began = t.mention(in: place), source.at < began.at {
+                    t.origin = .said(source.place)
+                }
                 if t != todos[t.id] { change.saved.append(t) }
             } else {
                 change.saved.append(Todo(id: newID(), r, at: mention))
@@ -142,12 +156,12 @@ public enum TodoMatching {
             if t.text.value != r.text { t.text = Stamped(r.text, at: now, by: Todo.summary) }
             t.mine = r.mine
             t.owner = r.owner
-        } else {
-            t.mine = t.mine ?? r.mine
-            t.owner = t.owner ?? r.owner
+        } else if t.mine != true, t.owner == nil {
+            t.mine = r.mine ?? t.mine
+            t.owner = r.owner
         }
         // The day said last counts, unless the user set one
-        let isLatest = t.mentions.allSatisfy { $0.place == source.place || $0.at <= source.at }
+        let isLatest = t.due.value == nil || t.mentions.allSatisfy { $0.place == source.place || $0.at <= source.at }
         if t.due.by == Todo.summary, isLatest, r.due != t.due.value, r.due != nil || began {
             t.due = Stamped(r.due, at: now, by: Todo.summary)
         }

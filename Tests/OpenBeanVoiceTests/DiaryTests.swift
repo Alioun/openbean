@@ -26,7 +26,7 @@ final class ConversationSummarizerTests: XCTestCase {
         XCTAssertTrue(stub.requests.isEmpty)
     }
 
-    func testNamesMustAppearInTranscriptAndListsAreCapped() async throws {
+    func testNamesMustAppearInTranscriptAndTodosHaveNoLimit() async throws {
         let stub = try StubServer { _ in
             #"{"title":"报价","summary":"讨论了报价。","kind":"Conversation","key_points":["a"],"decisions":["周三前发报价"],"todos":["1","2","3","4"],"people":["张伟","李娜","张 伟"],"things":["远山咖啡","星巴克"]}"#
         }
@@ -35,7 +35,7 @@ final class ConversationSummarizerTests: XCTestCase {
         let s = try XCTUnwrap(r.summary)
         XCTAssertEqual(s.people, ["张伟", "张 伟"]) // 不合并写法；转写里没有的「李娜」丢掉
         XCTAssertEqual(s.things, ["远山咖啡"])
-        XCTAssertEqual(s.todos.count, 2)
+        XCTAssertEqual(s.todos, ["1", "2", "3", "4"])
         XCTAssertEqual(r.kind, "conversation") // 不认识的大小写写法按默认
         XCTAssertEqual(r.droppedNames, 2)
         XCTAssertEqual(r.calls, 1)

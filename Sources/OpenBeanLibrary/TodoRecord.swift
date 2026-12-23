@@ -123,12 +123,13 @@ public struct Todo: Codable, Sendable, Hashable, Identifiable {
         history.count > 1 || text.by != Self.summary || due.by != Self.summary || !(apps ?? [:]).isEmpty
     }
 
-    /// The text with the owner, when the text doesn't name them. This is how lists and notes show it.
-    public var line: String {
-        guard let owner, !owner.isEmpty, !TextSimilarity.normalized(text.value).contains(TextSimilarity.normalized(owner)) else {
-            return text.value
-        }
-        return "\(text.value) (\(owner))"
+    /// How lists and notes show it
+    public var line: String { Self.line(text.value, owner: owner) }
+
+    /// The text with the owner, when the text doesn't name them
+    public static func line(_ text: String, owner: String?) -> String {
+        guard let owner, !owner.isEmpty, !TextSimilarity.normalized(text).contains(TextSimilarity.normalized(owner)) else { return text }
+        return "\(text) (\(owner))"
     }
 
     public func mention(in place: TodoPlace) -> TodoMention? { mentions.first { $0.place == place } }

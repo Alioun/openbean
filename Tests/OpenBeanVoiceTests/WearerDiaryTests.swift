@@ -38,7 +38,7 @@ final class WearerSummaryTests: XCTestCase {
             defer { stub.stop() }
             let r = try await summarizer(stub).summarize(lines, wearer: wearer)
             let sys = systemText(stub.requests[0])
-            XCTAssertTrue(sys.hasPrefix(ConversationSummarizer.segmentPrompt + "\n"))
+            XCTAssertTrue(sys.hasPrefix(ConversationSummarizer.segmentPrompt() + "\n"))
             XCTAssertFalse(userText(stub.requests[0]).contains(ConversationSummarizer.meTag))
             // 没有标签：不知道是谁的（nil）；有标签但这段一句本人的都没有：带标签写的、没有他的待办（[]）
             XCTAssertEqual(r.summary?.mine, wearer == nil ? nil : [])
@@ -94,9 +94,9 @@ final class WearerSummaryTests: XCTestCase {
             #"{"title":"报价","summary":"定了报价。","my_todos":["周三之前把远山咖啡的报价发给张伟","去火星采购咖啡豆"],"todos":["李娜下周一给设计初稿"]}"#
         }
         defer { stub.stop() }
-        let r = try await summarizer(stub).summarize(lines, wearer: [1, 3])
+        let r = try await ConversationSummarizer(summarizer(stub).base, todoCap: 2).summarize(lines, wearer: [1, 3])
         let s = try XCTUnwrap(r.summary)
-        XCTAssertEqual(s.todos, ["周三之前把远山咖啡的报价发给张伟", "去火星采购咖啡豆"]) // 封顶 2 条，他的在前
+        XCTAssertEqual(s.todos, ["周三之前把远山咖啡的报价发给张伟", "去火星采购咖啡豆"]) // 设了上限 2 条，他的在前
         XCTAssertEqual(s.mine, [0])
         XCTAssertEqual(s.myTodos, ["周三之前把远山咖啡的报价发给张伟"])
         XCTAssertEqual(r.droppedMine, 1)
@@ -114,14 +114,14 @@ final class WearerSummaryTests: XCTestCase {
         let base = ConversationSummarizer(Summarizer(service: LLMService(endpoint: URL(string: "http://127.0.0.1:1")!), timeout: 1))
         var p = ConversationSummarizer.Parsed()
         p.summary = "s"
-        p.myTodos = ["周三之前把远山咖啡的报价发给张伟"]
+        p.myTodos = [.init(text: "周三之前把远山咖啡的报价发给张伟")]
         let transcript = lines.map(\.text).joined()
         let r = base.finish(p, transcript: transcript, calls: 1, wearerText: "")
         XCTAssertEqual(r.summary?.todos, ["周三之前把远山咖啡的报价发给张伟"])
         XCTAssertEqual(r.summary?.mine, [])
         XCTAssertEqual(r.droppedMine, 1)
         // 没有标签时 my_todos 不存在（提示词里没有这一栏），结果和以前一样
-        let old = base.finish(ConversationSummarizer.Parsed(summary: "s", todos: ["a 发报价给张伟"]), transcript: transcript, calls: 1)
+        let old = base.finish(ConversationSummarizer.Parsed(summary: "s", todos: [.init(text: "a 发报价给张伟")]), transcript: transcript, calls: 1)
         XCTAssertNil(old.summary?.mine)
     }
 
@@ -130,7 +130,7 @@ final class WearerSummaryTests: XCTestCase {
         let base = ConversationSummarizer(Summarizer(service: LLMService(endpoint: URL(string: "http://127.0.0.1:1")!), timeout: 1))
         var p = ConversationSummarizer.Parsed()
         p.summary = "s"
-        p.myTodos = ["月底之前盘点仓库库存", "去火星采购咖啡豆"]
+        p.myTodos = [.init(text: "月底之前盘点仓库库存"), .init(text: "去火星采购咖啡豆")]
         let transcript = "张伟：另外仓库那边的库存也要盘点一下，月底之前。" + String(repeating: "大家接着聊了很久别的事情。", count: 20)
         let took = base.finish(p, transcript: transcript, calls: 1, wearerText: "好的。\n行。\n嗯我知道了。", wearerLines: 3)
         XCTAssertEqual(took.summary?.mine, [0])

@@ -32,15 +32,6 @@ final class TodoMatchingTests: XCTestCase {
 
     // MARK: The same conversation again
 
-    func testSameTextKeepsTheRecordAndItsTick() {
-        var old = todo(1, "Send the quote to Priya", place(1, 0))
-        old.setStatus(.done, at: t0 + 60, by: "mac")
-        let all = reconcile([.init(text: "Send the quote to Priya.")], source(place(1, 0)), [old])
-        XCTAssertEqual(Array(all.keys), [id(1)])
-        XCTAssertEqual(all[id(1)]?.status, .done)
-        XCTAssertEqual(all[id(1)]?.text.value, "Send the quote to Priya")
-    }
-
     func testRewordedReportOfAnUntouchedTodoRewordsTheRecord() {
         let old = todo(1, "Send the quote to Prya by Friday", place(1, 0))
         let all = reconcile([.init(text: "Send the quote to Priya by Friday", owner: "Tom")], source(place(1, 0)), [old])
@@ -78,26 +69,67 @@ final class TodoMatchingTests: XCTestCase {
         XCTAssertEqual(all[id(900)]?.mention(in: place(1, 0))?.position, 0)
     }
 
-    func testSummaryWithoutTodosKeepsATickedOne() {
-        var ticked = todo(1, "Pay the rent", place(1, 0))
-        ticked.setStatus(.cancelled, at: t0 + 60, by: "mac")
-        XCTAssertEqual(reconcile([], source(place(1, 0)), [ticked]), [id(1): ticked])
-    }
-
-    /// The new cut joined conversation 1 to conversation 0, so 1 is gone and its to-do turns up in 0.
-    func testTodoOfALostConversationIsMatchedWhereItsWordsAreNow() {
-        var old = todo(1, "Pay the rent", place(1, 1))
-        old.setStatus(.done, at: t0 + 60, by: "mac")
-        let all = reconcile([.init(text: "Pay the rent")], source(place(1, 0), live: [0]), [old])
-        XCTAssertEqual(all.count, 1)
-        XCTAssertNotNil(all[id(1)]?.mention(in: place(1, 0)))
-        XCTAssertEqual(all[id(1)]?.status, .done)
-    }
-
     func testSimilarTodoOfALiveConversationStaysItsOwn() {
         let other = todo(1, "Send the quote to Priya", place(1, 1))
         let all = reconcile([.init(text: "Send the quote to Priya by Friday")], source(place(1, 0)), [other])
         XCTAssertEqual(all.count, 2)
+    }
+
+    /// Conversation 0 was cut in two after its to-do was ticked, and both halves list it.
+    func testASplitKeepsOneRecordAndItsTick() {
+        var old = todo(1, "Call Sam", place(1, 0))
+        old.setStatus(.done, at: t0 + 9000, by: "mac")
+        let first = reconcile([.init(text: "Call Sam.")], source(place(1, 0), live: [0, 1]), [old])
+        let both = reconcile([.init(text: "Call Sam.")], source(place(1, 1), t0 + 600, live: [0, 1]), Array(first.values))
+        XCTAssertEqual(both.mapValues(\.status), [id(1): .done])
+        XCTAssertEqual(both[id(1)]?.text.value, "Call Sam")
+        XCTAssertEqual(both[id(1)]?.mentions.map(\.place), [place(1, 0), place(1, 1)])
+        XCTAssertEqual(TodoMatching.candidates(for: source(place(1, 1), t0 + 600, live: [0, 1]), in: [old]).map(\.id), [id(1)],
+                       "the model may point to it too")
+    }
+
+    // MARK: Owners and numbers
+
+    func testAnotherPersonsTodoIsNeverTheSame() {
+        var mine = todo(1, "Call Sam", place(1, 0)), alex = todo(2, "Call Sam", place(1, 0), position: 1)
+        mine.mine = true
+        (alex.mine, alex.owner) = (false, "Alex")
+        // From another conversation, by text and by id
+        for id in [nil, id(1)] {
+            let all = reconcile([.init(id: id, text: "Call Sam", mine: false, owner: "Alex")], source(place(2, 0), t0 + day), [mine])
+            XCTAssertEqual(all.count, 2)
+            XCTAssertEqual(all[self.id(1)], mine)
+        }
+        XCTAssertEqual(reconcile([.init(text: "Call Sam", mine: false)], source(place(2, 0), t0 + day), [mine]).count, 2)
+        XCTAssertEqual(reconcile([.init(text: "Call Sam", mine: false, owner: "Bob")], source(place(2, 0), t0 + day), [alex]).count, 2)
+        // The same conversation again, in another order
+        mine.setStatus(.done, at: t0 + 60, by: "mac")
+        let again = reconcile([.init(text: "Call Sam", mine: false, owner: "alex"), .init(text: "Call Sam", mine: true)], source(place(1, 0)), [mine, alex])
+        XCTAssertEqual(again.mapValues(\.status), [id(1): .done, id(2): .open])
+        XCTAssertEqual(again.mapValues(\.mine), [id(1): true, id(2): false])
+    }
+
+    func testAnUnknownOwnerIsFilledInButNeverMixed() {
+        let old = todo(1, "Call Sam", place(1, 0))
+        let named = reconcile([.init(text: "Call Sam", mine: false, owner: "Alex")], source(place(2, 0), t0 + day), [old])
+        XCTAssertEqual(named.mapValues(\.owner), [id(1): "Alex"])
+        XCTAssertEqual(named[id(1)]?.mine, false)
+        // The same place says it is somebody else's, but the user ticked it: it keeps what it says
+        var ticked = old
+        ticked.mine = true
+        ticked.setStatus(.done, at: t0 + 60, by: "mac")
+        let corrected = reconcile([.init(id: id(1), text: "Call Sam", mine: false, owner: "Alex")], source(place(1, 0)), [ticked])
+        XCTAssertEqual(corrected.count, 1)
+        XCTAssertEqual(corrected[id(1)]?.mine, true)
+        XCTAssertNil(corrected[id(1)]?.owner)
+    }
+
+    func testOtherNumbersMakeAnotherTodo() {
+        var old = todo(1, "Pay invoice 101", place(1, 0))
+        old.setStatus(.done, at: t0 + 60, by: "mac")
+        let all = reconcile([.init(text: "Pay invoice 102")], source(place(1, 0)), [old])
+        XCTAssertEqual(all.mapValues(\.text.value), [id(1): "Pay invoice 101", id(900): "Pay invoice 102"])
+        XCTAssertEqual(all[id(900)]?.status, .open)
     }
 
     // MARK: Another conversation
@@ -128,6 +160,23 @@ final class TodoMatchingTests: XCTestCase {
         let all = reconcile([.init(text: "Pay the rent")], source(place(2, 0), t0 + day), [old])
         XCTAssertEqual(all.count, 2)
         XCTAssertEqual(all[id(900)]?.status, .open)
+    }
+
+    /// Recordings download shortest first, so an earlier one is often summarized later.
+    func testAnEarlierMentionFoundLaterIsTheSameTodo() {
+        let later = todo(1, "Send the quote to Priya", place(2, 0), t0 + 3 * day)
+        let report = TodoReport(text: "Send the quote to Priya", due: CalendarDay("2026-12-22"))
+        let all = reconcile([report], source(place(1, 0)), [later])
+        XCTAssertEqual(all.count, 1)
+        XCTAssertEqual(all[id(1)]?.mentions.map(\.place), [place(1, 0), place(2, 0)])
+        XCTAssertEqual(all[id(1)]?.origin, .said(place(1, 0)), "it began in the earlier one")
+        XCTAssertEqual(all[id(1)]?.due.value, CalendarDay("2026-12-22"), "the later one named no day")
+        XCTAssertTrue(TodoMatching.candidates(for: source(place(1, 0)), in: [later]).isEmpty, "the model only sees earlier ones")
+        // Not after the window, and not when the later one names another day
+        XCTAssertEqual(reconcile([report], source(place(1, 0), t0 - 12 * day), [later]).count, 2)
+        var dated = later
+        dated.due.value = CalendarDay("2026-12-24")
+        XCTAssertEqual(reconcile([report], source(place(1, 0)), [dated])[id(1)]?.due.value, CalendarDay("2026-12-24"))
     }
 
     func testUnknownIDMakesANewTodo() {

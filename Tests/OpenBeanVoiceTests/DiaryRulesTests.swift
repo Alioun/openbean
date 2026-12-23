@@ -171,12 +171,12 @@ final class SummaryCleanupTests: XCTestCase {
             """#
         }
         defer { stub.stop() }
-        let r = try await ConversationSummarizer(Summarizer(service: LLMService(endpoint: stub.url), timeout: 10, glossary: ["远山咖啡"]))
+        let r = try await ConversationSummarizer(Summarizer(service: LLMService(endpoint: stub.url), timeout: 10, glossary: ["远山咖啡"]), todoCap: 2)
             .summarize(lines)
         let s = try XCTUnwrap(r.summary)
         XCTAssertEqual(s.people, ["张伟", "刘经理"])
         XCTAssertEqual(r.droppedGeneric, 3)
-        XCTAssertEqual(s.todos, ["下周三前把报价发给刘经理", "另一件事"]) // 泛称负责人去掉；相近的合并；最多两条
+        XCTAssertEqual(s.todos, ["下周三前把报价发给刘经理", "另一件事"]) // 泛称负责人去掉；相近的合并；设了最多两条
         XCTAssertEqual(s.decisions, ["按三万个报价"]) // 和待办重复的那条去掉
         // 词表不进提示词
         let system = ((stub.requests[0]["messages"] as? [[String: Any]])?.first?["content"] as? String) ?? ""

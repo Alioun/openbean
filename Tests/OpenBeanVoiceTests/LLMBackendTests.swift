@@ -3,6 +3,7 @@
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
+import OpenBeanLibrary
 @testable import OpenBeanVoice
 import XCTest
 
@@ -167,7 +168,8 @@ final class OnDeviceLLMTests: XCTestCase {
     func testReplyShapesBuildGenerationSchemas() throws {
         #if canImport(FoundationModels)
         guard #available(macOS 26.0, iOS 26.0, *) else { throw XCTSkip("系统太旧") }
-        for s in [Summarizer.shape, ConversationSummarizer.shape, DiaryWriter.shape, DiaryWriter.overviewShape] {
+        for s in [Summarizer.shape, ConversationSummarizer.shape(3, ids: [TodoID("ob-aaaaaa")!]), ConversationSummarizer.labelledShape(nil, ids: []),
+                  DiaryWriter.shape, DiaryWriter.overviewShape] {
             XCTAssertNoThrow(try GenerationSchema(root: FM.dynamic(s, path: "Reply"), dependencies: []))
         }
         #else
@@ -224,7 +226,7 @@ final class OnDeviceChunkingTests: XCTestCase {
 
     func testConversationSummaryAndDiarySendShapes() async throws {
         let fake = FakeBackend { r in
-            if r.shape == ConversationSummarizer.shape {
+            if r.shape == ConversationSummarizer.shape() {
                 return #"{"title":"报价","summary":"讨论报价。","kind":"conversation","key_points":[],"decisions":[],"todos":[],"people":["张伟"],"things":[]}"#
             }
             return #"{"overview":"开了会。","decisions":[],"todos":[]}"#
@@ -232,7 +234,7 @@ final class OnDeviceChunkingTests: XCTestCase {
         let s = await Summarizer.sized(backend: fake)
         let r = try await ConversationSummarizer(s).summarize(meeting(minutes: 3))
         XCTAssertEqual(r.summary?.people, ["张伟"])
-        XCTAssertTrue(fake.requests.allSatisfy { $0.shape == ConversationSummarizer.shape })
+        XCTAssertTrue(fake.requests.allSatisfy { $0.shape == ConversationSummarizer.shape() })
     }
 
     func testOpenAICompatibleChannelIgnoresTheShape() async throws {

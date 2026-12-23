@@ -94,7 +94,10 @@ public final class TodoStore {
 
     private func position(_ t: Todo, _ place: TodoPlace) -> (Int, String) { (t.mention(in: place)?.position ?? 0, t.id.rawValue) }
 
-    /// The to-dos to offer a summary of `source`. See `TodoMatching.candidates`.
+    /// The to-dos to offer a summary of `source`, as `TodoMatching.candidates` picks them.
+    ///
+    /// Every to-do that reaches a model passes through here. The rule that keeps private to-dos away from cloud models
+    /// (rule 4 of the note sync spec) belongs in this function.
     public func candidates(for source: TodoMatching.Source) -> [Todo] {
         TodoMatching.candidates(for: source, in: todos.values)
     }

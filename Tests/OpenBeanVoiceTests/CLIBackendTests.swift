@@ -785,8 +785,8 @@ final class CLIBackendRealTests: XCTestCase {
             [00:05] Ben: Yes, I'll send it Thursday evening. We agreed to cap the venue at 2,000 euros.
             [00:12] Anna: Good. Then I'll book the venue in Leipzig next week.
             """
-        let request = LLMRequest(system: ConversationSummarizer.segmentPrompt + "\nWrite in English.", user: "Transcript:\n" + transcript,
-                                 maxTokens: 800, shape: ConversationSummarizer.shape)
+        let request = LLMRequest(system: ConversationSummarizer.segmentPrompt() + "\nWrite in English.", user: "Transcript:\n" + transcript,
+                                 maxTokens: 800, shape: ConversationSummarizer.shape())
         for cli in wanted {
             let b = CLIBackend(cli)
             let status = await b.status(force: true)
