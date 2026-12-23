@@ -1,6 +1,7 @@
 # What does each rollup hold, and what does it cost to write?
 
-Status: open
+Status: claimed
+Assignee: agent (this session)
 Type: HITL, grilling
 Labels: wayfinder:grilling
 Part of: [Note sync](../map.md)
