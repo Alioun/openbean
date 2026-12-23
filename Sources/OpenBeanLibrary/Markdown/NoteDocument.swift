@@ -95,7 +95,7 @@ public struct NoteSection: Sendable {
 
     /// The heading and the text below it, as the user would read them. Line endings are `\n`.
     public var content: (heading: String?, body: String) {
-        var lines = NoteLines.trimmingBlankEnds(contents.map(NoteMarker.unescape))
+        var lines = NoteLines.trimmingBlankEnds(contents.map { PrivateTag.unescape(NoteMarker.unescape($0)) })
         var heading: String?
         if let first = lines.first, let text = NoteLines.heading(first) {
             heading = text
@@ -181,7 +181,7 @@ public struct NoteContent: Sendable {
 
         var lines: [String] {
             let title = heading.map { ["## " + $0.split(whereSeparator: \.isNewline).joined(separator: " "), ""] } ?? []
-            return title + NoteLines.trimmingBlankEnds(NoteLines.contents(ofText: body)).map(NoteMarker.escape)
+            return (title + NoteLines.trimmingBlankEnds(NoteLines.contents(ofText: body)).map(NoteMarker.escape)).map { PrivateTag.escape($0) }
         }
     }
 

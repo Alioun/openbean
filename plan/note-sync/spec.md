@@ -60,7 +60,7 @@ A to-do has one record for its whole life:
 
 ### Note record
 
-One record per note and destination remembers `openbean_id`, the path, the property values, and the text, status and date of each to-do copy, as OpenBean last wrote or accepted them. It also holds the fingerprint of each section as OpenBean last wrote it. Only a write by OpenBean changes that fingerprint, so an edited section stays the user's across every later scan. Sections and notes the user deleted are remembered too.
+One record per note and destination remembers `openbean_id`, the path, the property values, and the text, status and date of each to-do copy, as OpenBean last wrote or accepted them. It also holds the fingerprint of each section as OpenBean last wrote it. Only a write by OpenBean changes that fingerprint, so an edited section stays the user's across every later scan. Sections and notes the user deleted are remembered too. So is a to-do whose last copy the user took out of the note, which stays out of every section. It also counts the lines with a `#private` tag, which are all the user's.
 
 A to-do copy counts as changed when it differs from the record. A copy that still matches it is old, not a reopened to-do. After a scan takes in a tick, the record holds the ticked state, also when the file needs no write.
 
@@ -133,7 +133,7 @@ Priya wants the offer before Christmas.
 - The section keys are `links`, `summary`, `key_points`, `decisions`, `my_todos`, `other_todos` and `transcript`. Empty sections are left out.
 - Section keys, property names and property values are always English. Headings and folder names follow the app's language. Folder names are fixed when the user sets up the destination.
 - Obsidian gets wikilinks. Plain Markdown gets relative links with percent-encoded paths.
-- A copy of a to-do in a later conversation ends with "mentioned again" and a link to where it began, placed before the date and the id.
+- A copy of a to-do in a later conversation ends with "mentioned again" and a link to where it began, placed before the date and the id. The link points to the to-do's own block id there, such as `#^ob-7k3f9a`, which tells it apart from links the user wrote.
 - When a private transcript is kept back, the transcript section says so in one sentence.
 - A user's own `note-template.md` still arranges the note. Placeholders in the properties keep their plain values. In the body, `{{summary}}`, `{{key_points}}`, `{{action_items}}` and `{{link}}` expand to marked sections, and `{{transcript}}` and `{{segments}}` to the marked link to the transcript note. OpenBean adds the properties it needs when the template lacks them.
 
@@ -152,10 +152,12 @@ A ticked to-do stays in "Open to-dos" until the first write on the next day, so 
 
 ### Fingerprints and markers
 
-- A section's fingerprint is a SHA-256 of its text after three reductions: each to-do line becomes its id, each link becomes the `openbean_id` of its target, and trailing spaces and line endings are normalized. Ticks, rewording and Obsidian's link updates therefore never count as an edit.
+- A section's fingerprint is a SHA-256 of its text after three reductions: each to-do line becomes its id, each link becomes the `openbean_id` of its target, and trailing spaces, line endings and blank lines that change nothing on the page are normalized. Two spaces that break a line inside a paragraph count. Ticks, rewording and Obsidian's link updates therefore never count as an edit. The to-do ids and their places stand beside the hash, so a to-do line the user adds or removes doesn't count as an edit of the section either.
 - A section never spans another opening marker. A missing closing marker gives only that section to the user.
 - A section without markers belongs to the user, and OpenBean doesn't add it again.
 - Text outside sections is never changed.
+- A to-do's line leaves a section only when the library no longer has the to-do or another section takes it. What the user typed on the line goes along. While OpenBean may not write the new section, because the user edited or deleted it or took the to-do out of it, the line stays at its place in the old one.
+- OpenBean writes the word `#private` in its own text as `\#private`, which reads the same on the page and is no tag. A to-do line on which the user typed the tag keeps it.
 - The property reader follows YAML 1.2 and reads unquoted values as text, because Obsidian writes `start: 10:15`. A write replaces only OpenBean's own properties and keeps every other line byte for byte.
 
 ## Reading back
@@ -198,6 +200,8 @@ A note counts as deleted only when two scans at least a minute apart both miss i
 5. Replace the file in one step that keeps the displaced file, and move that file to the 30-day store.
 6. Compare the displaced file with the bytes from step 1. If they differ, Obsidian saved in between. Take in those changes and write again.
 7. Store the note record. Step 3 stores it too when a change was taken in.
+
+Before step 5, OpenBean stores the record that the new file will make true. The next scan settles which record fits the file, so a stop between the two never makes OpenBean's own text read as the user's edit.
 
 ### Renaming
 

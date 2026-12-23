@@ -97,7 +97,7 @@ public struct TodoLine: Equatable, Sendable, CustomStringConvertible {
             closedStamp = String(rest[whole])
             rest = Self.removing(whole, from: rest)
         }
-        text = rest.trimmingCharacters(in: .whitespaces)
+        text = PrivateTag.unescape(rest.trimmingCharacters(in: .whitespaces))
     }
 
     private static func removing(_ range: Range<String.Index>, from s: String) -> String {
