@@ -157,6 +157,7 @@
 "No recordings yet today": "今天还没有录音",
 "No speech": "没有语音",
 "No speech found.": "没有识别到语音。",
+"The note wasn't written because the voice typing log can't be read.": "语音输入记录读不出来，所以没有写笔记。",
 "No to-dos": "没有待办",
 "No voice typing yet": "还没有语音输入",
 "None": "无",

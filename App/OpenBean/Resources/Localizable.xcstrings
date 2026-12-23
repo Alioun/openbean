@@ -5802,6 +5802,16 @@
         }
       }
     },
+    "The note wasn't written because the voice typing log can't be read.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音输入记录读不出来，所以没有写笔记。"
+          }
+        }
+      }
+    },
     "The provider is unavailable. Check your connection and try again.": {
       "localizations": {
         "zh-Hans": {

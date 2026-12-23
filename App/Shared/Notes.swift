@@ -437,6 +437,13 @@ final class NoteService {
         }
         let segs = library.transcript(id)
         guard !segs.isEmpty else { return .skipped(String(localized: "No speech found.")) }
+        // 语音输入记录读不出来：不知道该去掉哪些句子，就不写，已有的笔记也不动
+        guard r.source != .heart || VoiceTypingLog.readForCloud(VoiceTypingLog.url(library: AppPaths.library)) != nil else {
+            Log.write("语音输入记录读不出来，没写笔记 \(id)")
+            return .skipped(String(localized: "The note wasn't written because the voice typing log can't be read."))
+        }
+        // 语音输入说的话不写进笔记，和摘要、日记一样
+        let dictated = ConversationStore.voiceTypingLines(for: r, segments: segs)
         let fm = FileManager.default
 
         var target: URL?
@@ -468,6 +475,8 @@ final class NoteService {
             }
         }
         if target == nil, mode == .refresh { return .skipped("no note") }
+        // 整条都是语音输入：不新建空笔记；已有的那份照常重写，把以前写进去的话去掉
+        if target == nil, dictated.count == segs.count { return .skipped(String(localized: "No speech found.")) }
         if target == nil {
             let name = NoteTemplate.fileName(title: r.title, start: r.start) { fm.fileExists(atPath: dir.appendingPathComponent($0).path) }
             target = dir.appendingPathComponent(name)
@@ -484,7 +493,8 @@ final class NoteService {
                                          // 笔记里的转写跟着「去掉语气词」的设置（下标不变，干净版里空了的句子不写）
                                          lines: zip(segs, library.exportLines(id)).map { TimedLine(start: $0.start, text: $1) },
                                          sections: sections,
-                                         marks: MarkPlacement.byLine(library.marks(id), spans: segs.map { ($0.start, $0.end) }))
+                                         marks: MarkPlacement.byLine(library.marks(id), spans: segs.map { ($0.start, $0.end) }),
+                                         excluded: dictated)
         let text = NoteTemplate.render(AppPaths.readNoteTemplate(), values)
         do {
             try text.write(to: url, atomically: true, encoding: .utf8)

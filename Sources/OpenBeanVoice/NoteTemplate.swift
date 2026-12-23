@@ -65,9 +65,14 @@ public enum NoteTemplate {
         public var sections: [Section]
         /// 重点标记：句子下标（lines）→ 落在这句的标记（秒）。转写里这句的时间戳后面标出 ⚑ 和标记时刻
         public var marks: [Int: [Double]]
+        /// 不写进笔记的句子下标（lines），比如心力模式里用语音输入说的话。只在渲染时跳过，不从 lines 里删，
+        /// 所以 sections 和 marks 的下标照旧；落在这些句子上的标记也不写
+        public var excluded: Set<Int>
 
         public init(title: String, start: Date, duration: Double, recordingID: UInt32, summary: RecordingSummary?,
-                    lines: [TimedLine], timeZone: TimeZone = .current, sections: [Section] = [], marks: [Int: [Double]] = [:]) {
+                    lines: [TimedLine], timeZone: TimeZone = .current, sections: [Section] = [], marks: [Int: [Double]] = [:],
+                    excluded: Set<Int> = []) {
+            self.excluded = excluded
             self.marks = marks
             self.title = title
             self.start = start
@@ -81,19 +86,22 @@ public enum NoteTemplate {
 
         /// 文字为空的句子（干净版里整句是语气词）不写，除非这句有标记
         func transcript(_ r: Range<Int>) -> String {
-            r.filter { !lines[$0].text.isEmpty || marks[$0] != nil }.map { i in
+            r.filter { !excluded.contains($0) && (!lines[$0].text.isEmpty || marks[$0] != nil) }.map { i in
                 let l = lines[i]
                 let flag = marks[i].map { m in " ⚑ " + m.map { "[\(Summarizer.clock($0))]" }.joined(separator: " ") } ?? ""
                 return "[\(Summarizer.clock(l.start))]\(flag) \(l.text)"
             }.joined(separator: "\n\n")
         }
 
-        /// 分节的转写：每段一个三级标题「HH:mm–HH:mm 小标题」（时间只是近似时前面加 ~），下面是这段的句子
+        /// 分节的转写：每段一个三级标题「HH:mm–HH:mm 小标题」（时间只是近似时前面加 ~），下面是这段的句子。
+        /// 去掉 excluded 之后什么都不剩的段，标题也不写
         var segmented: String {
-            let r = sections.map { $0.lines.clamped(to: 0..<lines.count) }.filter { !$0.isEmpty }
-            guard r.count > 1 else { return transcript(0..<lines.count) }
-            return zip(sections, r).map { s, range in
-                "### \(s.heading(timeZone))\n\n\(transcript(range))"
+            let shown = sections.map { (section: $0, range: $0.lines.clamped(to: 0..<lines.count)) }.filter { s in
+                !s.range.isEmpty && !(s.range.contains(where: excluded.contains) && transcript(s.range).isEmpty)
+            }
+            guard shown.count > 1 else { return transcript(0..<lines.count) }
+            return shown.map { s in
+                "### \(s.section.heading(timeZone))\n\n\(transcript(s.range))"
             }.joined(separator: "\n\n")
         }
 

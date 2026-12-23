@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import OpenBeanLibrary
 @testable import OpenBeanVoice
 import XCTest
 
@@ -127,5 +128,73 @@ final class NoteTemplateTests: XCTestCase {
         v.sections = [NoteTemplate.Section(lines: 0..<1, start: start, end: start),
                       NoteTemplate.Section(lines: 5..<9, start: start, end: start)]
         XCTAssertEqual(NoteTemplate.render("{{segments}}", v), NoteTemplate.render("{{transcript}}", v))
+    }
+
+    // MARK: 不写进笔记的句子（语音输入）
+
+    /// 五句，三段：0..<2、2..<3、3..<5
+    private func dictationValues(excluded: Set<Int>, marks: [Int: [Double]] = [:]) -> NoteTemplate.Values {
+        let texts = ["大家好。", "帮我回邮件。", "删掉这一行。", "下周五发布。", "散会。"]
+        func section(_ r: Range<Int>, _ title: String) -> NoteTemplate.Section {
+            NoteTemplate.Section(lines: r, start: start.addingTimeInterval(Double(r.lowerBound) * 600),
+                                 end: start.addingTimeInterval(Double(r.upperBound) * 600), title: title)
+        }
+        return NoteTemplate.Values(title: "t", start: start, duration: 3000, recordingID: 1, summary: nil,
+                                   lines: texts.enumerated().map { TimedLine(start: Double($0.offset) * 600, text: $0.element) },
+                                   timeZone: tz, sections: [section(0..<2, "开场"), section(2..<3, "口述"), section(3..<5, "发布")],
+                                   marks: marks, excluded: excluded)
+    }
+
+    func testExcludedLinesLeaveTranscriptAndSectionsWithMarksInPlace() {
+        // 标记在被去掉的句子上（1）和它后面的句子上（3）
+        let v = dictationValues(excluded: [1, 2], marks: [1: [601], 3: [1801]])
+        XCTAssertEqual(NoteTemplate.render("{{transcript}}", v), """
+        [00:00] 大家好。
+
+        [30:00] ⚑ [30:01] 下周五发布。
+
+        [40:00] 散会。
+        """)
+        // 只有语音输入的那段连标题也没有
+        XCTAssertEqual(NoteTemplate.render("{{segments}}", v), """
+        ### 15:11–15:31 开场
+
+        [00:00] 大家好。
+
+        ### 15:41–16:01 发布
+
+        [30:00] ⚑ [30:01] 下周五发布。
+
+        [40:00] 散会。
+        """)
+    }
+
+    func testSectionWithOnlyExcludedAndEmptyLinesGetsNoHeading() {
+        var v = dictationValues(excluded: [0])
+        v.lines[1].text = ""
+        XCTAssertFalse(NoteTemplate.render("{{segments}}", v).contains("开场"))
+        // 没有去掉句子的段和以前一样：整段是语气词时标题还在
+        v.excluded = []
+        v.lines[0].text = ""
+        XCTAssertTrue(NoteTemplate.render("{{segments}}", v).contains("开场"))
+    }
+
+    func testOneSectionLeftAfterExclusionIsThePlainTranscript() {
+        let v = dictationValues(excluded: [0, 1, 2])
+        XCTAssertEqual(NoteTemplate.render("{{segments}}", v), "[30:00] 下周五发布。\n\n[40:00] 散会。")
+        XCTAssertEqual(NoteTemplate.render("{{segments}}", dictationValues(excluded: [0, 1, 2, 3, 4])), "")
+    }
+
+    func testLoggedDictationStaysOutOnDeviceAndCloudTranscripts() {
+        let log = VoiceTypingLog(intervals: [.init(start: start.addingTimeInterval(601), end: start.addingTimeInterval(604))])
+        let spans = (0..<5).map { (start: Double($0) * 600, end: Double($0) * 600 + 5) }
+        let device = log.voiceTypingLines(source: .heart, spans: spans, recordingStart: start)
+        let cloud = VoiceTypingLog.excludedCloudLines(spans, windows: log.dictationWindows(
+            recordingStart: start, recordingEnd: start.addingTimeInterval(3000), duration: 3000, syncedAt: nil))
+        for excluded in [device, cloud] {
+            let md = NoteTemplate.render(NoteTemplate.defaultTemplate, dictationValues(excluded: excluded))
+            XCTAssertFalse(md.contains("帮我回邮件。"))
+            for kept in ["大家好。", "删掉这一行。", "下周五发布。", "散会。"] { XCTAssertTrue(md.contains(kept)) }
+        }
     }
 }
