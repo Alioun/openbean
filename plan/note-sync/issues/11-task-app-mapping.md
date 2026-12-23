@@ -1,6 +1,7 @@
 # How does each task app map lists, labels and to-do ids?
 
-Status: open
+Status: claimed
+Assignee: agent (this session)
 Type: HITL, grilling
 Labels: wayfinder:grilling
 Part of: [Note sync](../map.md)
