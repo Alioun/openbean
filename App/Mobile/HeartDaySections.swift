@@ -215,7 +215,6 @@ struct DiarySections: View {
     let day: Date
     let file: DayFile?
     let conversations: [DayItem]
-    @Binding var todos: DayTodoState
 
     private var diaryService: DiaryService { model.library.notes.diary }
 
@@ -255,7 +254,7 @@ struct DiarySections: View {
                     }
                 }
             }
-            todoSections(d.todos)
+            todoSections
             if !d.people.isEmpty {
                 Section("People mentioned") {
                     // 名字照转写写，不合并不同写法；后面是出现在哪几段
@@ -286,8 +285,7 @@ struct DiarySections: View {
                     Button("Write the diary for this day") { diaryService.requestDay(day) }
                 }
             }
-            // 没有日记时，待办来自各段的段摘要（同一条录音切出的几段可能列了同一条，只留一次）
-            todoSections(Self.segmentTodos(conversations))
+            todoSections
         }
     }
 
@@ -308,63 +306,11 @@ struct DiarySections: View {
         }
     }
 
-    /// 「认出我的声音」标出了佩戴者自己的待办时分两节：我的在前，别人的在后（没有就不显示这一节）
-    @ViewBuilder private func todoSections(_ items: [DiaryItem]) -> some View {
-        let mine = model.library.speakers.showsMarks ? items.filter { $0.mine == true } : []
-        if mine.isEmpty {
-            todoSection(items, title: "To-dos", all: items)
-        } else {
-            todoSection(mine, title: "My to-dos", all: items)
-            todoSection(items.filter { $0.mine != true }, title: "Other people's to-dos", all: items)
-        }
-    }
-
-    /// all：这天全部的待办（勾选状态按这天全部的待办记）
-    @ViewBuilder private func todoSection(_ items: [DiaryItem], title: LocalizedStringKey, all: [DiaryItem]) -> some View {
-        if !items.isEmpty {
-            let current = all.map(\.text)
-            let done = items.map(\.text).filter(todos.isDone).count
-            Section {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, t in
-                    let on = todos.isDone(t.text)
-                    Button {
-                        todos = todos.setting(t.text, done: !on, current: current)
-                        TodoFile.write(todos, diaryService.key(day))
-                    } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(on ? Color.accentColor : .secondary)
-                                .font(.title3)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(t.text).strikethrough(on).foregroundStyle(on ? .secondary : .primary)
-                                if let owner = t.owner, !owner.isEmpty {
-                                    Text(verbatim: owner).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(on ? [.isSelected] : [])
-                }
-            } header: {
-                HStack {
-                    Text(title)
-                    Spacer()
-                    Text("\(done) of \(items.count) done").textCase(nil).monospacedDigit()
-                }
-            }
-        }
-    }
-
-    static func segmentTodos(_ items: [DayItem]) -> [DiaryItem] {
-        var seen = Set<String>()
-        return items.flatMap { item in
-            let s = item.conversation.summary
-            return (s?.todos ?? []).enumerated().filter { seen.insert($0.element).inserted }.map {
-                DiaryItem(text: $0.element, refs: [item.key],
-                          mine: s?.isMine($0.offset))
-            }
-        }
+    /// 这天各段的待办
+    private var todoSections: some View {
+        TodoSections(todos: model.library.notes.todos.todos(ofDay: conversations.flatMap {
+            model.library.conversations.todoPlaces($0.recording.id, only: $0.conversation)
+        }), library: model.library)
     }
 
     private static func time(_ c: DayConversation) -> String {
@@ -376,30 +322,6 @@ struct DiarySections: View {
         let t = refs.compactMap { byRef[$0].map(Self.time) }
         if !t.isEmpty {
             Text(verbatim: t.joined(separator: ", ")).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-        }
-    }
-}
-
-// MARK: - 待办勾选存在哪
-
-/// 一天的待办勾选状态：Library/days/<日期>/todos.json（和 day.json 放在一起）
-enum TodoFile {
-    static func url(_ key: String) -> URL {
-        DayFile.folder(library: AppPaths.library, date: key).appendingPathComponent(DayTodoState.fileName)
-    }
-
-    static func read(_ key: String) -> DayTodoState {
-        guard let d = try? Data(contentsOf: url(key)), let s = try? JSONDecoder().decode(DayTodoState.self, from: d) else { return DayTodoState() }
-        return s
-    }
-
-    static func write(_ s: DayTodoState, _ key: String) {
-        let u = url(key)
-        do {
-            try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try JSONEncoder().encode(s).write(to: u, options: .atomic)
-        } catch {
-            Log.write("存待办勾选失败 \(key)：\(error)")
         }
     }
 }

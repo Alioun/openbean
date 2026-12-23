@@ -105,6 +105,8 @@ enum Keychain {
 @MainActor @Observable
 final class Settings {
     private let d = Flavor.defaults
+    /// 这台设备的编号：记录里写「谁改的」
+    let deviceID: String
     var typeIntoApp: Bool { didSet { d.set(typeIntoApp, forKey: "typeIntoApp") } }
     var polishEnabled: Bool { didSet { d.set(polishEnabled, forKey: "polishEnabled") } }
     var polishEndpoint: String { didSet { d.set(polishEndpoint, forKey: "polishEndpoint") } }
@@ -257,6 +259,8 @@ final class Settings {
         #if os(macOS)
         d.register(defaults: ["hotkey": Hotkey.Preset.optionSpace.rawValue])
         #endif
+        deviceID = d.string(forKey: "deviceID") ?? UUID().uuidString
+        d.set(deviceID, forKey: "deviceID")
         typeIntoApp = d.bool(forKey: "typeIntoApp")
         polishEnabled = d.bool(forKey: "polishEnabled")
         polishEndpoint = d.string(forKey: "polishEndpoint") ?? ""

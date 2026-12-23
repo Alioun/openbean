@@ -134,6 +134,9 @@ final class DiaryService {
         }
     }
 
+    /// 段不是照现在的转写切的，不能拿来合成整条的摘要
+    struct TranscriptChanged: Error {}
+
     /// 最近一次段摘要没写完的退避状态（日记那一层用来给出原因）
     @ObservationIgnored private var lastSegmentState: RetryLedger.State = .allowed
 
@@ -141,7 +144,7 @@ final class DiaryService {
     private func summarize(_ id: UInt32, force: Bool, backend: (any LLMBackend)?, labelsNewer: Bool = false) async throws {
         guard let library, let notes, let r = library.recordings.first(where: { $0.id == id }), r.transcribed, !r.isDictation else { return }
         let todo = library.conversations.conversations(id).filter { force || $0.kind == nil || (labelsNewer && self.labelsNewer(r, $0)) }
-        guard !todo.isEmpty else { return }
+        guard !todo.isEmpty else { try dropLostTodos(id); return }
         guard let backend else { throw URLError(.badURL) }
         // Keep the text and the indices of excluded dictations from the same transcript.
         let segs = library.transcript(id)
@@ -181,12 +184,14 @@ final class DiaryService {
             let wearer = stats.map { _ in Set(spoken.enumerated().filter { segs[$0.element].isWearer == true }.map(\.offset)) }
             // 别人说的句子也标出来（[other]）；isWearer 为 nil 的是不知道（[?]），不当作别人
             let other = stats == nil ? [] : Set(spoken.enumerated().filter { segs[$0.element].isWearer == false }.map(\.offset))
-            let res: ConversationSummarizer.Result
+            var source = TodoMatching.Source(place: .conversation(ref), at: c.wallStart, conversations: library.conversations.uids(id))
+            var res: ConversationSummarizer.Result
             do {
                 // 用 agent 当大模型时告诉它这是哪一段
                 res = try await LLMPurpose.$current.withValue("conversation summary \(ref)") {
                     try await summarizer.summarize(spoken.map { TimedLine(start: segs[$0].start, text: segs[$0].text) }, marked: marked,
-                                                   wearer: wearer, other: other)
+                                                   wearer: wearer, other: other, day: CalendarDay(c.wallStart),
+                                                   known: notes.todos.candidates(for: source))
                 }
             } catch {
                 if RetryLedger.counts(error) {
@@ -204,12 +209,27 @@ final class DiaryService {
             droppedMine += res.droppedMine
             unverified += res.unverifiedMine
             if stats != nil { labelled += 1 }
+            // 等大模型的时候可能重新切过段：这段没了或文字变了，这份摘要和里面的待办都不要
+            let live = library.conversations.conversations(id)
+            guard live.contains(where: { $0.uid == c.uid && $0.hash == c.hash }) else { continue }
+            source.conversations = Set(live.map(\.uid))
+            try notes.todos.reconcile(res.todos, from: source)
+            // 段摘要里存一份记录现在的样子，MCP 和写日记时读
+            if notes.todosReady { res.summary?.list(notes.todos.todos(in: source.place)) }
             library.conversations.setSummary(ref, hash: c.hash, kind: res.kind, summary: res.summary,
                                              model: backend.modelName, wearer: stats)
         }
+        try dropLostTodos(id)
         Log.write(String(format: "段摘要 %u：%d 段，%d 次调用，%.0f 秒，丢掉转写里找不到的名字 %d 个",
                          id, todo.count, calls, Date().timeIntervalSince(t0), dropped)
                   + (labelled > 0 ? "；\(labelled) 段带本人标签，对不上本人原话、改成别人的待办 \(droppedMine) 条，说是本人说的、核不出来的要点 \(unverified) 条" : ""))
+    }
+
+    /// 重新切段后有的段没了，它们的话在别的段里。剩下的段都有摘要之后，只有没了的段提过的待办去掉
+    private func dropLostTodos(_ id: UInt32) throws {
+        guard let notes, notes.todosReady, let live = library?.conversations.conversations(id),
+              !live.isEmpty, live.allSatisfy({ $0.kind != nil }) else { return }
+        try notes.todos.dropLostConversations(of: id, conversations: Set(live.map(\.uid)))
     }
 
     /// 开着日记时整条录音的摘要：以段摘要为准。一段直接用；多段时用合并提示词合成一份（一次调用）
@@ -221,6 +241,7 @@ final class DiaryService {
             .map { RecordingSummary(title: $0.title, summary: $0.summary, keyPoints: $0.keyPoints, actionItems: $0.todos) }
         guard !parts.isEmpty else { throw Summarizer.Failure.tooShort }
         let segs = library.transcript(id)
+        guard conversations.allSatisfy({ $0.isCut(from: segs) }) else { throw TranscriptChanged() }
         let sample = String(conversations.flatMap { $0.spokenTexts(in: segs) }.joined().prefix(4000))
         let merger = await notes.summarizer(backend)
         return try await LLMPurpose.$current.withValue("recording summary \(id) (merging its conversations)") {

@@ -35,13 +35,11 @@ struct SummaryCard: View {
                         .font(.system(size: 17)).lineSpacing(5)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
-                    if !s.actionItems.isEmpty {
+                    let todos = notes.todos.todos(ofRecording: recording.id)
+                    if !todos.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("To-dos").font(.headline)
-                            ForEach(Array(s.actionItems.enumerated()), id: \.offset) { _, t in
-                                TodoRow(text: t, done: Binding(get: { notes.isDone(recording.id, t) },
-                                                               set: { notes.setDone(recording.id, t, $0) }))
-                            }
+                            ForEach(todos) { TodoRow(todo: $0, notes: notes) }
                         }
                     }
                     if !s.keyPoints.isEmpty {
@@ -65,14 +63,15 @@ struct SummaryCard: View {
     }
 }
 
-/// 一条能勾选的待办（详情页和「今天」共用）。勾掉的划线变灰，状态存在本机
+/// 一条能勾选的待办（详情页和「今天」共用）。勾掉的划线变灰
 struct TodoRow: View {
-    let text: String
-    @Binding var done: Bool
+    let todo: Todo
+    let notes: NoteService
     var source: String? = nil
 
     var body: some View {
-        Toggle(isOn: $done) {
+        let text = todo.line, done = todo.status != .open
+        Toggle(isOn: Binding(get: { done }, set: { notes.setDone(todo.id, $0) })) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(text)
                     .strikethrough(done)

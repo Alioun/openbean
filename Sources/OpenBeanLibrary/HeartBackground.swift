@@ -265,23 +265,3 @@ public enum MobileSyncSteps {
         rows(r).first { $0.progress.state == .running || $0.progress.state == .waiting }
     }
 }
-
-// MARK: - 一天的待办勾选状态（iOS：days/<日期>/todos.json）
-
-/// 勾掉了哪些待办（按原文记）。只留还在这天日记里的，日记重写后文字变了的旧勾选自然丢掉
-public struct DayTodoState: Codable, Equatable, Sendable {
-    public var done: [String]
-
-    public init(done: [String] = []) { self.done = done }
-
-    public static let fileName = "todos.json"
-
-    public func isDone(_ text: String) -> Bool { done.contains(text) }
-
-    /// 勾上或取消，只保留 `current` 里还有的
-    public func setting(_ text: String, done on: Bool, current: [String]) -> DayTodoState {
-        var s = Set(done)
-        if on { s.insert(text) } else { s.remove(text) }
-        return DayTodoState(done: current.filter { s.contains($0) })
-    }
-}

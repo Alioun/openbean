@@ -17,12 +17,6 @@ struct StoredSummary: Codable, Sendable {
     var appliedTitle: String?
 }
 
-/// <录音>/todos.json：勾掉的待办（按原文记，重新摘要后文字变了的就算没勾）。不改 summary.json，
-/// MCP 读的只读库（OpenBeanLibrary）也不看它
-struct TodoState: Codable, Sendable {
-    var done: [String] = []
-}
-
 /// 这条录音写到知识库里的笔记（note.json）：路径和写入后的修改时间
 struct NoteRecord: Codable {
     var path: String
@@ -54,11 +48,26 @@ final class NoteService {
     @ObservationIgnored private var queue: Task<Void, Never>?
     /// 每日日记（段摘要、当天日记、日记笔记），和摘要共用这一个队列
     @ObservationIgnored let diary: DiaryService
+    /// 待办的记录。摘要、日记和笔记里的待办都从这里来
+    @ObservationIgnored let todos = TodoStore(library: AppPaths.library)
+    /// 旧的待办已经搬进记录。没搬成时（索引或 todos 文件夹读不出来）不写记录，显示摘要里存着的那份，下次启动再搬
+    @ObservationIgnored let todosReady: Bool
 
     init(settings: Settings) {
         self.settings = settings
         // 大模型回复不能用时，包里记的元数据（结束原因、字数、推理）写进 App 的日志
         LLMLog.sink = { Log.write($0) }
+        do {
+            if let r = try TodoMigration.run(library: AppPaths.library, store: todos,
+                                                boundary: DayBoundary(startHour: settings.dayStartHour), by: settings.deviceID) {
+                Log.write("待办搬进记录：\(r.todos) 条" + (r.unread.isEmpty ? "" : "，读不出来、下次再试：\(r.unread.joined(separator: "、"))"))
+            }
+            todosReady = true
+        } catch {
+            Log.write("待办没搬成，下次启动再试：\(error)")
+            todosReady = false
+        }
+        if !todos.unreadable.isEmpty { Log.write("读不出来的待办，原样留着：\(todos.unreadable.sorted().joined(separator: "、"))") }
         diary = DiaryService(settings: settings)
         diary.notes = self
     }
@@ -70,7 +79,7 @@ final class NoteService {
 
     func summary(_ id: UInt32) -> RecordingSummary? {
         _ = revision
-        return stored(id)?.summary
+        return stored(id).map { withTodos($0.summary, id) }
     }
 
     private func stored(_ id: UInt32) -> StoredSummary? {
@@ -82,46 +91,41 @@ final class NoteService {
         return s
     }
 
-    // MARK: 待办的勾选状态
+    // MARK: 待办
 
-    private func todosURL(_ id: UInt32) -> URL { AppPaths.library.appendingPathComponent(String(id)).appendingPathComponent("todos.json") }
-
-    private func doneSet(_ id: UInt32) -> Set<String> {
-        if let s = todoDone[id] { return s }
-        let s = (try? Data(contentsOf: todosURL(id))).flatMap { try? JSONDecoder().decode(TodoState.self, from: $0) }.map { Set($0.done) } ?? []
-        todoDone[id] = s
+    /// 摘要里的待办换成记录里现在的样子
+    private func withTodos(_ s: RecordingSummary, _ id: UInt32) -> RecordingSummary {
+        guard todosReady else { return s }
+        var s = s
+        s.actionItems = todos.todos(ofRecording: id).map(\.line)
         return s
     }
 
-    func isDone(_ id: UInt32, _ item: String) -> Bool {
-        _ = revision
-        return doneSet(id).contains(item)
+    func setDone(_ id: TodoID, _ done: Bool) {
+        do { try todos.setStatus(id, done ? .done : .open, by: settings.deviceID) } catch { Log.write("待办 \(id) 没勾上：\(error)") }
     }
 
-    func setDone(_ id: UInt32, _ item: String, _ done: Bool) {
-        var s = doneSet(id)
-        if done { s.insert(item) } else { s.remove(item) }
-        todoDone[id] = s
-        // 只记还在摘要里的待办，免得越存越多
-        let current = summaries[id]?.summary.actionItems ?? []
-        let state = TodoState(done: current.filter { s.contains($0) })
-        if let d = try? JSONEncoder().encode(state) { try? d.write(to: todosURL(id), options: .atomic) }
-        revision += 1
+    /// 这条录音还没勾掉的待办
+    func openTodos(_ id: UInt32) -> [Todo] { todos.todos(ofRecording: id).filter { $0.status == .open } }
+
+    /// 写摘要时给模型看的已有待办
+    func knownTodos(for source: TodoMatching.Source) -> [Todo] { todosReady ? todos.candidates(for: source) : [] }
+
+    /// 新摘要列出的待办并进记录
+    func reconcileTodos(_ reports: [TodoReport], from source: TodoMatching.Source) throws {
+        if todosReady { try todos.reconcile(reports, from: source) }
     }
 
-    /// 这条录音还没勾掉的待办（只看缓存里的摘要）
-    func openTodos(_ id: UInt32) -> [String] {
-        guard let items = cachedSummary(id)?.actionItems, !items.isEmpty else { return [] }
-        let done = todoDone[id] ?? []
-        return items.filter { !done.contains($0) }
+    /// 整条录音自己的摘要列出的待办
+    private func reconcileTodos(_ actionItems: [String], _ r: Recording) throws {
+        try reconcileTodos(actionItems.map { TodoReport(text: $0) },
+                           from: .init(place: .recording(r.id), at: r.start, conversations: library?.conversations.uids(r.id) ?? []))
     }
-
-    @ObservationIgnored private var todoDone: [UInt32: Set<String>] = [:]
 
     /// 只看缓存，不读盘（侧栏数字、「今天」这类一次要看很多条的地方用；配合 preload）
     func cachedSummary(_ id: UInt32) -> RecordingSummary? {
         _ = revision
-        return summaries[id]?.summary
+        return summaries[id].map { withTodos($0.summary, id) }
     }
 
     /// 在后台把这些录音的 summary.json 读进缓存，读完刷新一次界面。已经在缓存里（或确定没有）的跳过
@@ -132,20 +136,14 @@ final class NoteService {
         let root = AppPaths.library
         Task.detached(priority: .utility) {
             var found: [UInt32: StoredSummary] = [:]
-            var done: [UInt32: Set<String>] = [:]
             for id in todo {
                 let dir = root.appendingPathComponent(String(id))
                 if let d = try? Data(contentsOf: dir.appendingPathComponent("summary.json")),
-                   let s = try? JSONDecoder().decode(StoredSummary.self, from: d) {
-                    found[id] = s
-                    if let t = try? Data(contentsOf: dir.appendingPathComponent("todos.json")),
-                       let state = try? JSONDecoder().decode(TodoState.self, from: t) { done[id] = Set(state.done) }
-                }
+                   let s = try? JSONDecoder().decode(StoredSummary.self, from: d) { found[id] = s }
             }
             await MainActor.run {
                 for id in todo {
                     self.preloading.remove(id)
-                    if self.todoDone[id] == nil, found[id] != nil { self.todoDone[id] = done[id] ?? [] }
                     // 读盘期间刚生成的新摘要优先
                     if self.summaries[id] == nil {
                         if let s = found[id] { self.summaries[id] = s } else { self.noSummary.insert(id) }
@@ -166,7 +164,7 @@ final class NoteService {
     func forget(_ id: UInt32) {
         diary.recordingRemoved(id)
         summaries[id] = nil
-        todoDone[id] = nil
+        do { try todos.forget(id) } catch { Log.write("录音 \(id) 的待办没去掉：\(error)") }
         noSummary.remove(id)
         errors[id] = nil
         revision += 1
@@ -273,11 +271,11 @@ final class NoteService {
     private func runSummary(_ id: UInt32, manual: Bool) async {
         defer { summarizing[id] = nil }
         guard let library, let r = library.recordings.first(where: { $0.id == id }), canSummarize(r) else { return }
-        let segments = library.transcript(id)
-        let skip = ConversationStore.voiceTypingLines(for: r, segments: segments)
-        let lines = segments.indices.filter { !skip.contains($0) }.map {
-            TimedLine(start: segments[$0].start, text: segments[$0].text)
+        guard ConversationStore.dictationLogReadable(for: r) else {
+            fail(id, manual, String(localized: "The summary wasn't written because the voice typing log can't be read."))
+            return
         }
+        let lines = summaryLines(r)
         guard let backend else { fail(id, manual, Self.noBackendMessage(settings.llmChoice)); return }
         let status = await backend.check()
         guard status == .ok else {
@@ -294,7 +292,8 @@ final class NoteService {
         let t0 = Date()
         do {
             let s: RecordingSummary
-            if settings.mode.writesDiary {
+            let fromConversations = settings.mode.writesDiary
+            if fromConversations {
                 // 开着每日日记：以段摘要为准，整条的摘要由它们合成（一段时直接用，多段时合并一次）
                 s = try await diary.recordingSummary(id, force: manual)
             } else {
@@ -306,6 +305,15 @@ final class NoteService {
                     }
                 }
             }
+            // 等大模型的时候录音可能删了
+            guard library.recordings.contains(where: { $0.id == id && $0.transcribed }) else { return }
+            // 转写或要跳过的语音输入也可能变了：这份摘要和里面的待办都不要，照现在的重写
+            guard summaryLines(r) == lines else {
+                Log.write("摘要 \(id)：等的时候转写变了，重写")
+                return await runSummary(id, manual: manual)
+            }
+            // 由段摘要合成的：待办已经记在各段上，合并出来的不要
+            try reconcileTodos(fromConversations ? [] : s.actionItems, r)
             let old = stored(id)
             keep(StoredSummary(summary: s, createdAt: Date(), model: backend.modelName, appliedTitle: old?.appliedTitle), for: r)
             errors[id] = nil
@@ -313,6 +321,8 @@ final class NoteService {
         } catch Summarizer.Failure.tooShort {
             Log.write("跳过摘要 \(id)：转写太短")
             if manual { errors[id] = String(localized: "This recording is too short to summarise.") }
+        } catch is DiaryService.TranscriptChanged {
+            fail(id, manual, String(localized: "This recording's conversations don't match its transcript yet. Try again after the next sync."))
         } catch {
             Log.write("摘要失败 \(id)：\(error)")
             if manual {
@@ -323,9 +333,18 @@ final class NoteService {
         }
     }
 
-    /// 新摘要落地：没有用户自己起的标题（或者标题就是上次摘要给的）时用摘要的标题，进缓存、写 summary.json、刷新界面
+    /// 整条录音的摘要读的句子：跳过语音输入的
+    private func summaryLines(_ r: Recording) -> [TimedLine] {
+        guard let segments = library?.transcript(r.id) else { return [] }
+        let skip = ConversationStore.voiceTypingLines(for: r, segments: segments)
+        return segments.indices.filter { !skip.contains($0) }.map { TimedLine(start: segments[$0].start, text: segments[$0].text) }
+    }
+
+    /// 新摘要落地：没有用户自己起的标题（或者标题就是上次摘要给的）时用摘要的标题，进缓存、写 summary.json、刷新界面。
+    /// 里面的待办存一份记录现在的样子，MCP 读的是这份
     private func keep(_ new: StoredSummary, for r: Recording) {
         var stored = new
+        stored.summary = withTodos(new.summary, r.id)
         if NoteRules.applyTitle(generated: new.summary.title, current: r.title, lastApplied: new.appliedTitle) {
             library?.rename(r.id, to: new.summary.title)
             stored.appliedTitle = new.summary.title
@@ -352,6 +371,10 @@ final class NoteService {
         summaries[id] = nil
         noSummary.remove(id)
         guard let s = stored(id) else { revision += 1; done(); return }
+        do { try reconcileTodos(s.summary.actionItems, r) } catch {
+            Log.write("agent 摘要 \(id) 的待办没记下，下次启动再试：\(error)")
+            return
+        }
         keep(s, for: r)
         errors[id] = nil
         Log.write("agent 写了摘要 \(id)（\(s.model)）")
@@ -438,7 +461,7 @@ final class NoteService {
         let segs = library.transcript(id)
         guard !segs.isEmpty else { return .skipped(String(localized: "No speech found.")) }
         // 语音输入记录读不出来：不知道该去掉哪些句子，就不写，已有的笔记也不动
-        guard r.source != .heart || VoiceTypingLog.readForCloud(VoiceTypingLog.url(library: AppPaths.library)) != nil else {
+        guard ConversationStore.dictationLogReadable(for: r) else {
             Log.write("语音输入记录读不出来，没写笔记 \(id)")
             return .skipped(String(localized: "The note wasn't written because the voice typing log can't be read."))
         }

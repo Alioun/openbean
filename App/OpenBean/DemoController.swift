@@ -70,8 +70,10 @@ final class DemoController {
             m.library.selection = m.library.selection // 重新出现时读
         case "todo":
             // todo/check：把选中录音的第一条待办勾上；todo/clear：全部取消
-            if let id = m.library.selection, let items = m.library.notes.summary(id)?.actionItems {
-                for (i, t) in items.enumerated() { m.library.notes.setDone(id, t, arg == "check" && i == 0) }
+            if let id = m.library.selection {
+                for (i, t) in m.library.notes.todos.todos(ofRecording: id).enumerated() {
+                    m.library.notes.setDone(t.id, arg == "check" && i == 0)
+                }
             }
         case "onboarding":
             DemoState.shared.onboardingStep = Int(arg) ?? 0

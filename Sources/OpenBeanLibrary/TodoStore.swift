@@ -86,6 +86,12 @@ public final class TodoStore {
         return todos(in: conversations.sorted { ($0.value, $0.key.rawValue) < ($1.value, $1.key.rawValue) }.map(\.key) + [.recording(id)])
     }
 
+    /// What a day lists: the to-dos of its places, the wearer's own first.
+    public func todos(ofDay places: [TodoPlace]) -> [Todo] {
+        let all = todos(in: places)
+        return all.filter { $0.mine == true } + all.filter { $0.mine != true }
+    }
+
     private func mentioned(in recording: UInt32) -> [Todo] {
         // `todos` is read even when the recording has none, so that a view notices its first one
         let all = todos

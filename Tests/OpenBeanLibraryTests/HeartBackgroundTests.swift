@@ -151,19 +151,4 @@ final class HeartBackgroundTests: XCTestCase {
         r.recordTranscribed(1, ok: false)
         XCTAssertEqual(MobileSyncSteps.rows(r)[2].progress.state, .skipped)
     }
-
-    // MARK: 待办勾选
-
-    func testTodoStateKeepsOnlyCurrentItems() {
-        let current = ["回复刘经理", "发提案"]
-        var s = DayTodoState()
-        s = s.setting("回复刘经理", done: true, current: current)
-        XCTAssertTrue(s.isDone("回复刘经理"))
-        s = DayTodoState(done: ["旧的一条", "回复刘经理"]).setting("发提案", done: true, current: current)
-        XCTAssertEqual(s.done, ["回复刘经理", "发提案"])
-        s = s.setting("回复刘经理", done: false, current: current)
-        XCTAssertEqual(s.done, ["发提案"])
-        let round = try? JSONDecoder().decode(DayTodoState.self, from: JSONEncoder().encode(s))
-        XCTAssertEqual(round, s)
-    }
 }

@@ -444,9 +444,16 @@ public struct ConversationSummary: Codable, Sendable, Hashable {
     public var labelled: Bool { mine != nil }
     /// 这条待办是不是佩戴者的；不知道时为 nil
     public func isMine(_ todo: Int) -> Bool? { mine.map { $0.contains(todo) } }
+    var todosWithMine: [(text: String, mine: Bool?)] { todos.enumerated().map { ($1, isMine($0)) } }
     /// 佩戴者的待办 / 别人的待办（不带标签写的摘要：全算在 others 里）
     public var myTodos: [String] { todos.indices.filter { isMine($0) == true }.map { todos[$0] } }
     public var otherTodos: [String] { todos.indices.filter { isMine($0) != true }.map { todos[$0] } }
+
+    /// 换成待办记录现在的样子。不带标签写的摘要仍然不知道是谁的
+    public mutating func list(_ records: [Todo]) {
+        todos = records.map(\.line)
+        if mine != nil { mine = records.indices.filter { records[$0].mine == true } }
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)

@@ -39,14 +39,23 @@ final class ConversationStore {
         return []
     }
 
+    func uids(_ id: UInt32) -> Set<Int> { Set(conversations(id).map(\.uid)) }
+
+    /// 待办记在哪：有段摘要的录音记在各段上（only：只要这一段），别的记在整条录音上
+    func todoPlaces(_ id: UInt32, only: Conversation? = nil) -> [TodoPlace] {
+        let all = conversations(id)
+        guard all.contains(where: { $0.summary != nil }) else { return [.recording(id)] }
+        return (only.map { [$0] } ?? all).map { .conversation(ConversationRef(recording: id, uid: $0.uid)) }
+    }
+
     /// 按当前转写重算这一条并写盘（转写完成、词表回填之后调用）。很快：几千句也只是一遍线性扫描加一次哈希
     func refresh(_ id: UInt32) {
         guard let library, let r = library.recordings.first(where: { $0.id == id }), !r.isDictation, r.transcribed else { return }
         let segs = library.transcript(id)
         let lines = segs.map { ConversationFile.Line(start: $0.start, end: $0.end, text: $0.text) }
         let previous = cache[id] ?? ConversationFile.read(Self.url(id))
-        guard previous == nil || Self.dictationLogReadable(for: r) else {
-            Log.write("切段 \(id)：语音输入记录读不出来，留着原来的段")
+        guard Self.dictationLogReadable(for: r) else {
+            Log.write("切段 \(id)：语音输入记录读不出来，" + (previous == nil ? "先不切" : "留着原来的段"))
             return
         }
         let skip = Self.voiceTypingLines(for: r, segments: segs)
@@ -65,8 +74,8 @@ final class ConversationStore {
             ?? [0..<Double.greatestFiniteMagnitude]
     }
 
-    /// 语音输入记录坏了时不知道该跳过哪些句子：已有的段（号、用户改过的内容、摘要）不能据此重切，等记录能读了再说
-    nonisolated private static func dictationLogReadable(for recording: Recording) -> Bool {
+    /// 语音输入记录坏了时不知道该跳过哪些句子：不切段、不重切，也不写摘要和笔记，等记录能读了再说
+    nonisolated static func dictationLogReadable(for recording: Recording) -> Bool {
         recording.source != .heart || VoiceTypingLog.readForCloud(VoiceTypingLog.url(library: AppPaths.library)) != nil
     }
 
@@ -151,7 +160,10 @@ final class ConversationStore {
             // 等的时候这条被重算或删掉了：以那次为准
             guard let f = result, generation[id, default: 0] == gen,
                   library.recordings.contains(where: { $0.id == id && $0.transcribed }) else { continue }
+            // 心力模式的录音还没有段：转写完时语音输入记录读不出来，摘要和笔记也没写，现在补上
+            let wasWaiting = r.source == .heart && !FileManager.default.fileExists(atPath: Self.url(id).path)
             store(f, id)
+            if wasWaiting { library.notes.afterTranscription(id) }
             redone += 1
         }
         Log.write(String(format: "切段补算：%d 条已转写的录音，重算 %d 条，用时 %.1f 秒",
@@ -174,7 +186,7 @@ final class ConversationStore {
            old.version == ConversationFile.currentVersion, old.segmenter == Segmenter.version, old.params == .standard {
             return nil
         }
-        guard old == nil || dictationLogReadable(for: recording) else { return nil }
+        guard dictationLogReadable(for: recording) else { return nil }
         guard let d = try? Data(contentsOf: tURL), let segs = try? JSONDecoder().decode([TranscriptSegment].self, from: d) else { return nil }
         let lines = segs.map { ConversationFile.Line(start: $0.start, end: $0.end, text: $0.text) }
         let skip = voiceTypingLines(for: recording, segments: segs)

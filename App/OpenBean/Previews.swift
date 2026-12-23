@@ -104,8 +104,8 @@ private struct PreviewFrame<Content: View>: View {
                               width: CGFloat = 1180) -> some View {
     let m = PreviewFixtures.model(state, dayOffset: dayOffset)
     if checked, let r = m.library.recordings.first(where: { m.library.notes.summary($0.id) != nil && Calendar.current.isDateInToday($0.start) }),
-       let t = m.library.notes.summary(r.id)?.actionItems.first {
-        m.library.notes.setDone(r.id, t, true)
+       let t = m.library.notes.todos.todos(ofRecording: r.id).first {
+        m.library.notes.setDone(t.id, true)
     }
     return PreviewFrame(dark: dark, width: width) { MainView(model: m) }
 }
@@ -147,7 +147,7 @@ private struct PreviewFrame<Content: View>: View {
 #Preview("录音详情 · 勾了一条待办 · 正在播放") {
     let m = PreviewFixtures.model()
     let r = PreviewFixtures.recording("summary", in: m)
-    let _ = m.library.notes.summary(r.id).map { m.library.notes.setDone(r.id, $0.actionItems[0], true) }
+    let _ = m.library.notes.setDone(m.library.notes.todos.todos(ofRecording: r.id)[0].id, true)
     let _ = DemoState.shared.playAt = 75
     PreviewFrame(width: 860) { RecordingDetail(recording: r, library: m.library, device: m.device) }
 }

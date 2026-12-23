@@ -8,44 +8,35 @@ import SwiftUI
 // MARK: - 待办
 
 enum TodayTodos {
-    /// 一条待办：录音、原文、来源；mine：是佩戴者自己的（「认出我的声音」标出来的；不知道时 false）
-    struct Item {
-        var recording: Recording
-        var text: String
+    struct Item: Identifiable {
+        var todo: Todo
+        /// 哪段对话（小标题或时间）或哪条录音里说的
         var source: String
-        var mine = false
+        var id: TodoID { todo.id }
     }
 
-    /// 这天的待办。勾选状态按录音 + 原文记（沿用 todos.json），所以同一条只出现一次：
-    /// - 多段录音、有段摘要：用落在这天的各段的待办，来源写段的时间和小标题；整条录音的待办（由段摘要合成）不再列；
-    /// - 其他：整条录音摘要里的待办，来源写录音标题。
+    /// 这天的待办（本人的在前）：有段摘要的录音按落在这天的各段列，别的列整条录音的
     @MainActor
     static func items(_ d: DayDigest, library: LibraryStore) -> [Item] {
-        var out: [Item] = []
-        var seen = Set<String>()
-        var recordingDone = Set<UInt32>()
+        var places: [TodoPlace] = [], sources: [TodoPlace: String] = [:]
         for b in d.blocks {
+            let r: Recording, c: Conversation?
             switch b {
-            case let .recording(r):
-                for t in library.notes.cachedSummary(r.id)?.actionItems ?? [] where seen.insert("\(r.id)|\(t)").inserted {
-                    out.append(Item(recording: r, text: t, source: r.displayTitle))
-                }
-            case let .conversation(r, c):
-                let segmented = library.conversations.conversations(r.id).contains { $0.summary != nil }
-                if segmented {
-                    let source = c.summary?.title.isEmpty == false ? c.summary!.title : c.clockRange
-                    let s = c.summary
-                    for (i, t) in (s?.todos ?? []).enumerated() where seen.insert("\(r.id)|\(t)").inserted {
-                        out.append(Item(recording: r, text: t, source: source, mine: s?.isMine(i) == true))
-                    }
-                } else if recordingDone.insert(r.id).inserted {
-                    for t in library.notes.cachedSummary(r.id)?.actionItems ?? [] where seen.insert("\(r.id)|\(t)").inserted {
-                        out.append(Item(recording: r, text: t, source: r.displayTitle))
-                    }
+            case let .recording(x): (r, c) = (x, nil)
+            case let .conversation(x, y): (r, c) = (x, y)
+            }
+            for p in library.conversations.todoPlaces(r.id, only: c) where sources[p] == nil {
+                places.append(p)
+                if let c, p.conversation != nil {
+                    sources[p] = c.summary?.title.isEmpty == false ? c.summary!.title : c.clockRange
+                } else {
+                    sources[p] = r.displayTitle
                 }
             }
         }
-        return out
+        return library.notes.todos.todos(ofDay: places).map { t in
+            Item(todo: t, source: places.first { t.mention(in: $0) != nil }.flatMap { sources[$0] } ?? "")
+        }
     }
 }
 
@@ -55,6 +46,7 @@ enum TodayTodos {
 struct TodayConversationBlock: View {
     let recording: Recording
     let conversation: Conversation
+    let library: LibraryStore
     let open: () -> Void
 
     var body: some View {
@@ -81,7 +73,8 @@ struct TodayConversationBlock: View {
                             Label { Text(verbatim: recording.displayTitle) } icon: { Image(systemName: "waveform") }
                                 .lineLimit(1)
                         }
-                        if let n = s?.todos.count, n > 0 {
+                        let n = library.notes.todos.todos(in: .conversation(.init(recording: recording.id, uid: conversation.uid))).count
+                        if n > 0 {
                             Label { Text("\(n) to-dos") } icon: { Image(systemName: "checklist") }
                         }
                     }

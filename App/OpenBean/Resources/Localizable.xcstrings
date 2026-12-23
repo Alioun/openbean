@@ -5922,6 +5922,16 @@
         }
       }
     },
+    "The summary wasn't written because the voice typing log can't be read.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音输入记录读不出来，所以没有写摘要。"
+          }
+        }
+      }
+    },
     "These files were never downloaded to this Mac. Later voice typing may have added to some of them. This can't be undone.": {
       "localizations": {
         "zh-Hans": {

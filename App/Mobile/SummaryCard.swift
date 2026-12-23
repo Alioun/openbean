@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import OpenBeanLibrary
 import OpenBeanVoice
 import SwiftUI
 
@@ -13,6 +14,7 @@ struct SummaryCard: View {
 
     var body: some View {
         let summary = notes.summary(id)
+        let todos = summary == nil ? [] : notes.todos.todos(ofRecording: id)
         Section {
             if let s = summary {
                 VStack(alignment: .leading, spacing: 8) {
@@ -32,32 +34,15 @@ struct SummaryCard: View {
                     }
                     .padding(.vertical, 2)
                 }
-                if !s.actionItems.isEmpty {
-                    ForEach(s.actionItems, id: \.self) { item in
-                        let done = notes.isDone(id, item)
-                        Button { notes.setDone(id, item, !done) } label: {
-                            Label {
-                                Text(item).strikethrough(done).foregroundStyle(done ? .secondary : .primary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            } icon: {
-                                Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(done ? Color.accentColor : .secondary)
-                                    .contentTransition(.symbolEffect(.replace))
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityValue(done ? Text("Done") : Text("Not done"))
-                        .accessibilityHint("Double-tap to toggle")
-                    }
-                }
+                ForEach(todos) { TodoRow(todo: $0, notes: notes) }
             }
             state(summary)
         } header: {
             HStack {
                 Text("Summary")
                 Spacer()
-                if summary != nil, let a = summary?.actionItems, !a.isEmpty {
-                    let open = a.filter { !notes.isDone(id, $0) }.count
+                if !todos.isEmpty {
+                    let open = todos.filter { $0.status == .open }.count
                     Text(open == 0 ? String(localized: "All done") : String(localized: "\(open) to do"))
                 }
             }
@@ -103,6 +88,59 @@ struct SummaryCard: View {
                 Text("Nothing to summarise: no speech was found.").foregroundStyle(.secondary)
             } else {
                 Text("A summary can be written once the recording is transcribed.").foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// 一条能勾选的待办（摘要卡片、心力模式的一天、对话段共用）
+struct TodoRow: View {
+    let todo: Todo
+    let notes: NoteService
+
+    var body: some View {
+        let done = todo.status != .open
+        Button { notes.setDone(todo.id, !done) } label: {
+            Label {
+                Text(todo.line).strikethrough(done).foregroundStyle(done ? .secondary : .primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(done ? Color.accentColor : .secondary)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(done ? Text("Done") : Text("Not done"))
+        .accessibilityHint("Double-tap to toggle")
+    }
+}
+
+/// 几条待办。「认出我的声音」标出了佩戴者自己的待办时分两节：我的在前，别人的在后（没有就不显示这一节）
+struct TodoSections: View {
+    let todos: [Todo]
+    let library: LibraryStore
+
+    var body: some View {
+        let mine = library.speakers.showsMarks ? todos.filter { $0.mine == true } : []
+        if mine.isEmpty {
+            section("To-dos", todos)
+        } else {
+            section("My to-dos", mine)
+            section("Other people's to-dos", todos.filter { $0.mine != true })
+        }
+    }
+
+    @ViewBuilder private func section(_ title: LocalizedStringKey, _ items: [Todo]) -> some View {
+        if !items.isEmpty {
+            Section {
+                ForEach(items) { TodoRow(todo: $0, notes: library.notes) }
+            } header: {
+                HStack {
+                    Text(title)
+                    Spacer()
+                    Text("\(items.filter { $0.status != .open }.count) of \(items.count) done").textCase(nil).monospacedDigit()
+                }
             }
         }
     }

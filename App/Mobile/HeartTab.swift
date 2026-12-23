@@ -111,7 +111,6 @@ struct HeartDayView: View {
     @Binding var path: NavigationPath
     /// nil = 今天（跨过一天的分界时自动跟着变）
     @State private var picked: Date?
-    @State private var todos = DayTodoState()
     @Bindable private var router = MobileRouter.shared
 
     private var library: LibraryStore { model.library }
@@ -156,7 +155,7 @@ struct HeartDayView: View {
             if empty {
                 emptySection
             } else {
-                DiarySections(model: model, day: day, file: file, conversations: convs, todos: $todos)
+                DiarySections(model: model, day: day, file: file, conversations: convs)
                 conversationSection(convs)
             }
         }
@@ -164,7 +163,6 @@ struct HeartDayView: View {
         .toolbar { toolbar }
         .simultaneousGesture(swipe)
         .refreshable { await model.device.refreshInfo() }
-        .task(id: library.notes.diary.key(day)) { todos = TodoFile.read(library.notes.diary.key(day)) }
         .onChange(of: router.todayRequests) { _, _ in picked = nil; path = NavigationPath() }
         .onAppear {
             let back = UserDefaults.standard.integer(forKey: "heartDaysBack")
@@ -306,7 +304,8 @@ struct ConversationRow: View {
                      + "–" + conversation.wallEnd.formatted(date: .omitted, time: .shortened))
                 Text(verbatim: "·")
                 Text(verbatim: LibraryStore.clock(conversation.duration))
-                if let n = s?.todos.count, n > 0 {
+                let n = library.notes.todos.todos(in: .conversation(.init(recording: recording.id, uid: conversation.uid))).count
+                if n > 0 {
                     Label { Text("\(n) to-dos") } icon: { Image(systemName: "checklist") }
                         .labelStyle(.titleAndIcon)
                 }

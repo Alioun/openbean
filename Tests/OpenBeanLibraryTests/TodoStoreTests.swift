@@ -98,6 +98,28 @@ final class TodoStoreTests: XCTestCase {
         XCTAssertEqual(store.todos(ofRecording: 2), [])
     }
 
+    func testADayListsTheWearersTodosFirstAndEachOnce() throws {
+        let store = TodoStore(library: fake.folder), c = TodoID("ob-cccccc")!
+        var mine = todo(b, "Mine", place(1)), both = todo(a, "Said twice", place(0))
+        mine.mine = true
+        both.add(TodoMention(place: place(1), at: t0 + 600, position: 1))
+        try store.apply(TodoChange(saved: [mine, both, todo(c, "Another day", place(2))]))
+        XCTAssertEqual(store.todos(ofDay: [place(0), place(1)]).map(\.id), [b, a])
+    }
+
+    func testASummaryListsTheRecordsAsTheyAreNow() {
+        var mine = todo(a, "Send the quote", place(0)), other = todo(b, "Book the room", place(0))
+        mine.mine = true
+        other.owner = "Priya"
+        var labelled = ConversationSummary(todos: ["Old wording"], mine: []), unlabelled = ConversationSummary(todos: ["Old wording"])
+        labelled.list([other, mine])
+        unlabelled.list([other, mine])
+        XCTAssertEqual(labelled.todos, ["Book the room (Priya)", "Send the quote"])
+        XCTAssertEqual(labelled.myTodos, ["Send the quote"])
+        XCTAssertEqual(unlabelled.todos, labelled.todos)
+        XCTAssertNil(unlabelled.mine)
+    }
+
     func testTickingTwiceWritesOneStatusChange() throws {
         let store = TodoStore(library: fake.folder)
         try store.apply(TodoChange(saved: [todo(a, "One", place(0))]))

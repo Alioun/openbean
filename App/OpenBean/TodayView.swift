@@ -187,31 +187,26 @@ struct TodayView: View {
     /// 「认出我的声音」标出了佩戴者自己的待办时分两组：我的在前，别人的在后（没有就不显示这一组）
     @ViewBuilder private func todos(_ d: DayDigest) -> some View {
         let items = TodayTodos.items(d, library: library)
-        let mine = library.speakers.showsMarks ? items.filter(\.mine) : []
+        let mine = library.speakers.showsMarks ? items.filter { $0.todo.mine == true } : []
         if mine.isEmpty {
             todoGroup("To-dos", items)
         } else {
             VStack(alignment: .leading, spacing: 16) {
                 todoGroup("My to-dos", mine)
-                todoGroup("Other people's to-dos", items.filter { !$0.mine })
+                todoGroup("Other people's to-dos", items.filter { $0.todo.mine != true })
             }
         }
     }
 
     @ViewBuilder private func todoGroup(_ title: LocalizedStringKey, _ items: [TodayTodos.Item]) -> some View {
         if !items.isEmpty {
-            let done = items.filter { library.notes.isDone($0.recording.id, $0.text) }.count
+            let done = items.filter { $0.todo.status != .open }.count
             VStack(alignment: .leading, spacing: 7) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(title).font(.headline)
                     Text("\(done) of \(items.count) done").font(.callout).foregroundStyle(.secondary).monospacedDigit()
                 }
-                ForEach(Array(items.enumerated()), id: \.offset) { _, it in
-                    let r = it.recording, t = it.text
-                    TodoRow(text: t, done: Binding(get: { library.notes.isDone(r.id, t) },
-                                                   set: { library.notes.setDone(r.id, t, $0) }),
-                            source: it.source)
-                }
+                ForEach(items) { TodoRow(todo: $0.todo, notes: library.notes, source: $0.source) }
             }
         }
     }
@@ -228,7 +223,7 @@ struct TodayView: View {
                     case let .recording(r):
                         TodayRecordingBlock(recording: r, library: library) { model.nav.show(recording: r.id, in: library) }
                     case let .conversation(r, c):
-                        TodayConversationBlock(recording: r, conversation: c) { model.nav.show(recording: r.id, in: library) }
+                        TodayConversationBlock(recording: r, conversation: c, library: library) { model.nav.show(recording: r.id, in: library) }
                     }
                 }
             }
