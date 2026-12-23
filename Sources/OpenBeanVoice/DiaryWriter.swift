@@ -3,16 +3,17 @@
 import Foundation
 import OpenBeanLibrary
 
-/// 把一天的段摘要合成当天的日记：概述、要点、定了的事、待办（大模型合并去重），提到的人和事（代码直接收集）。
+/// 把一天的段摘要合成当天的日记：概述、要点、定了的事（大模型合并去重），提到的人和事（代码直接收集）。
+/// 待办不经大模型：App 从待办的记录列（Diary.list）。大模型只看到各段的待办，好知道哪些不用再写。
 ///
-/// 防编造的主要手段是出处：每段编号 S1、S2…，模型写的每条「要点」「定了的事」「待办」都要写出处编号；
-/// 代码只留下出处存在、而且那一段自己的摘要里确实有「要点」/「定了的事」/「待办」的条目，其余丢掉并计数。
+/// 防编造的主要手段是出处：每段编号 S1、S2…，模型写的每条「要点」「定了的事」都要写出处编号；
+/// 代码只留下出处存在、而且那一段自己的摘要里确实有「要点」/「定了的事」的条目，其余丢掉并计数。
 /// 概述的长度和要点的条数跟着这天的大小走（Target）。
 /// 碎片和媒体声（电视、视频）的段不进日记；剩下的转写加起来太少（< minChars 字）时不调用大模型，只列对话。
 ///
 /// 「认出我的声音」开着、有段带着佩戴者的说话占比（Input.wearerShare）时，这天是「带标签的一天」：
 /// 提示词告诉模型这是佩戴者的日记、各段他说了多少、哪些待办是他的；要点和定了的事按「他说过话的段」排前面，
-/// 他一句没说的段（旁听到的）排最后、要点里最多占三分之一；待办分成他的和别人的，他的在前。
+/// 他一句没说的段（旁听到的）排最后、要点里最多占三分之一。
 /// 没有标签的日子提示词和以前一字不差。
 public struct DiaryWriter: Sendable {
     public let base: Summarizer
@@ -61,12 +62,8 @@ public struct DiaryWriter: Sendable {
         public var dropped: Int
         /// 和别的条目重复、被去掉的条数（同类之间、和待办相近的决定、和决定或待办相近的要点）
         public var duplicates: Int = 0
-        /// 不认的负责人（泛称、或出处那几段里找不到）
-        public var droppedOwners: Int = 0
         /// 丢掉的条目按「哪一栏:原因」计数，如 "highlights:noRefs"（排查用，只有条数）
         public var dropReasons: [String: Int] = [:]
-        /// 模型说是佩戴者的、但出处那几段里没有他的待办，改成别人的待办的条数
-        public var droppedMine: Int = 0
         /// 这天带不带「认出我的声音」的标签
         public var labelled: Bool = false
     }
@@ -74,7 +71,7 @@ public struct DiaryWriter: Sendable {
     /// 当天进日记的转写至少要这么多字，才写概述
     public static let minChars = 500
     /// 一天的上限：日记是给人扫一眼的，列太多就等于没列。人按出现的段数排，只出现一次的在后面
-    static let maxDecisions = 5, maxTodos = 6, maxPeople = 12, maxThings = 8
+    static let maxDecisions = 5, maxPeople = 12, maxThings = 8
 
     /// 进日记的段：有段摘要，不是碎片、不是媒体声
     public static func usable(_ inputs: [Input]) -> [Input] {
@@ -145,25 +142,20 @@ public struct DiaryWriter: Sendable {
         You write the daily summary of the conversations a voice recorder picked up during one day. You get a short \
         summary of each conversation, labelled S1, S2, … with its time, in time order.
         Reply with ONE JSON object and nothing else, no code fences:
-        {"overview": "...", "highlights": [{"text": "...", "refs": ["S1"]}], "decisions": [{"text": "...", "refs": ["S1"]}], \
-        "todos": [{"text": "...", "owner": "...", "refs": ["S2"]}]}
+        {"overview": "...", "highlights": [{"text": "...", "refs": ["S1"]}], "decisions": [{"text": "...", "refs": ["S1"]}]}
         - overview: \(t.sentencesText) on what the day's recorded conversations were about. Start with the most \
         important thing rather than the earliest, and do not go through the conversations one by one. Describe what \
         was recorded ("there was a meeting about…"); do not write as "I" or "you".
         - highlights: at most \(t.maxHighlights) of the most noteworthy facts, numbers, ideas and lessons of the day, each \
         one short line, merged and deduplicated across conversations. Each one must come from the Key points of the \
-        conversations it lists in refs. Do not repeat what is in decisions or todos. [] when there are none.
+        conversations it lists in refs. Do not repeat a decision or a to-do. [] when there are none.
         - decisions: at most 5 things that were really settled AND still matter after that conversation ended, such as \
         a choice about work, money, plans, people or a product. These are not decisions: how the conversation itself \
         runs (who speaks first, the agenda, taking turns), ordering food or drinks, who pays the bill, where to sit, \
         "let's talk about it later" or "let's continue next time". Merge them across conversations. Each one must come \
         from the Decisions of the conversations it lists in refs. [] when there are none, which is common.
-        - todos: at most 6 concrete actions still to be done after that conversation, merged and deduplicated, those \
-        with an owner or a deadline first. Steps of the conversation itself and things done on the spot are not to-dos. \
-        Each one must come from the To-dos of the conversations it lists in refs. owner: a person's name from those \
-        conversations, or "" when no name is given; never a pronoun or a role (speaker, manager, 发言人, 店长).
-        - Put each item in only one list: an action someone will do is a to-do; otherwise it is a decision. Never list the \
-        same thing in both.
+        - The To-dos of each conversation are shown elsewhere and are not part of your reply. An action someone will do is \
+        a to-do, never a decision.
         - A conversation with "Marked by the user" has moments the user marked as important on the recorder. Mention \
         what was said there in the overview or the highlights.
         Only use what is in the summaries. Never add an item that is not in them, and never leave refs empty.
@@ -189,8 +181,7 @@ public struct DiaryWriter: Sendable {
         wearer committed to or was asked to do.
         Reply with ONE JSON object and nothing else, no code fences:
         {"overview": "...", "highlights": [{"text": "...", "said_by": "me", "refs": ["S1"]}], \
-        "decisions": [{"text": "...", "refs": ["S1"]}], "my_todos": [{"text": "...", "refs": ["S2"]}], \
-        "todos": [{"text": "...", "owner": "...", "refs": ["S2"]}]}
+        "decisions": [{"text": "...", "refs": ["S1"]}]}
         - Who said what: something in "Said by others" is never the wearer's own statement, work, product or situation, \
         even when the other person said it with "I" or "my". Something in "Speaker not known" is never written as the \
         wearer's. For a promise or an offer between two people, keep the direction given in the conversation (who will do \
@@ -203,20 +194,14 @@ public struct DiaryWriter: Sendable {
         decided or promised (said_by "me", from "Said by the wearer"), and what others told the wearer — facts, numbers, \
         advice (said_by "other", from "Said by others"). Use said_by "?" for "Speaker not known". Overheard \
         conversations last. Each one must come from the key points of the conversations it lists in refs. Do not repeat \
-        what is in decisions or todos. [] when there are none.
+        a decision or a to-do. [] when there are none.
         - decisions: at most 5 things that were really settled AND still matter after that conversation ended, such as \
         a choice about work, money, plans, people or a product. These are not decisions: how the conversation itself \
         runs (who speaks first, the agenda, taking turns), ordering food or drinks, who pays the bill, where to sit, \
         "let's talk about it later" or "let's continue next time". Merge them across conversations. Each one must come \
         from the Decisions of the conversations it lists in refs. [] when there are none, which is common.
-        - my_todos: the wearer's own to-dos, merged and deduplicated, those with a deadline first. Each one must come \
-        from the Wearer's to-dos of the conversations it lists in refs.
-        - todos: other people's to-dos, merged and deduplicated, those with an owner or a deadline first. Each one must \
-        come from the Other to-dos or To-dos of the conversations it lists in refs. owner: a person's name from those \
-        conversations, or "" when no name is given; never a pronoun or a role (speaker, manager, 发言人, 店长).
-        - At most 6 to-dos in all. Steps of the conversation itself and things done on the spot are not to-dos.
-        - Put each item in only one list: an action someone will do is a to-do; otherwise it is a decision. Never list the \
-        same thing in both.
+        - The to-dos of each conversation are shown elsewhere and are not part of your reply. An action someone will do is \
+        a to-do, never a decision.
         - A conversation with "Marked by the user" has moments the user marked as important on the recorder. Mention \
         what was said there in the overview or the highlights.
         Only use what is in the conversations given. Never add an item that is not in them, and never leave refs empty.
@@ -263,7 +248,7 @@ public struct DiaryWriter: Sendable {
         let lang = Summarizer.languageLine(for: languageSample)
         let session = base.backend.open(timeout: base.timeout)
         var calls = 0
-        // 日记比一段的摘要长（概述 + 要点 + 决定 + 待办，长的一天有二十来条）：1000 token 常常不够，第一次就被截断再重试。
+        // 日记比一段的摘要长（概述 + 要点 + 决定，长的一天有十几条）：1000 token 常常不够，第一次就被截断再重试。
         // 接服务时起步给 3000；端侧模型有自己的上限（preferredMaxOutput），照它的来
         let maxOutput = base.backend.preferredMaxOutput == nil ? max(base.maxOutput, 3000) : base.maxOutput
         func ask(_ system: String, _ user: String, shape: ReplyShape) async throws -> [String: Any] {
@@ -286,8 +271,8 @@ public struct DiaryWriter: Sendable {
         if !cur.isEmpty { groups.append(cur) }
         let day = Self.target(use)
 
-        var overviews: [String] = [], highlights: [DiaryItem] = [], decisions: [DiaryItem] = [], todos: [DiaryItem] = []
-        var dropped = 0, dropReasons: [String: Int] = [:], droppedMine = 0
+        var overviews: [String] = [], highlights: [DiaryItem] = [], decisions: [DiaryItem] = []
+        var dropped = 0, dropReasons: [String: Int] = [:]
         for g in groups {
             // 每组按这组自己的大小定长度；只有一组时就是全天
             let t = groups.count == 1 ? day : Self.target(g.map(\.input))
@@ -298,28 +283,7 @@ public struct DiaryWriter: Sendable {
             if !ov.isEmpty { overviews.append(ov) }
             let h = Self.items(o["highlights"] ?? o["key_points"], labels: labels, saidBy: labelled) { !($0.summary?.keyPoints.isEmpty ?? true) }
             let d = Self.items(o["decisions"], labels: labels) { !($0.summary?.decisions.isEmpty ?? true) }
-            var td = Self.items(o["todos"] ?? o["action_items"], labels: labels) { !($0.summary?.todos.isEmpty ?? true) }
-            if labelled {
-                // 他的待办：出处那几段里要有他的待办，不然算别人的（留着，不丢）。别人的待办和出处里他的某条待办说的是同一件事时算他的
-                let mt = Self.items(o["my_todos"], labels: labels) { !($0.summary?.todos.isEmpty ?? true) }
-                let mine = mt.kept.map { t -> DiaryItem in
-                    var t = t
-                    t.mine = t.refs.contains { !(byRef[$0]?.summary?.myTodos.isEmpty ?? true) }
-                    if t.mine == false { droppedMine += 1 }
-                    t.owner = nil
-                    return t
-                }
-                let others = td.kept.map { t -> DiaryItem in
-                    var t = t
-                    t.mine = t.refs.contains { r in (byRef[r]?.summary?.myTodos ?? []).contains { TextSimilarity.similar($0, t.text) } }
-                    if t.mine == true { t.owner = nil }
-                    return t
-                }
-                var why = td.why
-                for (k, n) in mt.why { why["mine.\(k)", default: 0] += n }
-                td = (mine + others, td.dropped + mt.dropped, why)
-            }
-            // 要点没有负责人。带标签的一天：要点是谁说的由代码按出处那几段的要点核一遍，说错了人的丢掉
+            // 带标签的一天：要点是谁说的由代码按出处那几段的要点核一遍，说错了人的丢掉
             if labelled {
                 for item in h.kept {
                     switch Self.verifySpeaker(item, byRef: byRef) {
@@ -330,12 +294,11 @@ public struct DiaryWriter: Sendable {
                     }
                 }
             } else {
-                highlights += h.kept.map { DiaryItem(text: $0.text, refs: $0.refs) }
+                highlights += h.kept
             }
             decisions += d.kept
-            todos += td.kept
-            dropped += h.dropped + d.dropped + td.dropped
-            for (name, r) in [("highlights", h.why), ("decisions", d.why), ("todos", td.why)] {
+            dropped += h.dropped + d.dropped
+            for (name, r) in [("highlights", h.why), ("decisions", d.why)] {
                 for (k, n) in r { dropReasons["\(name):\(k)", default: 0] += n }
             }
         }
@@ -347,27 +310,17 @@ public struct DiaryWriter: Sendable {
             overview = ov.isEmpty ? overviews.joined(separator: " ") : ov
         }
         let c = GlossaryCorrector(terms: base.glossary)
-        var droppedOwners = 0
-        let checked = todos.map { t -> DiaryItem in
-            let ok = Self.ownerOK(t.owner, refs: t.refs, byRef: byRef)
-            if t.owner != nil, !ok { droppedOwners += 1 }
-            return DiaryItem(text: t.text, owner: ok ? t.owner : nil, refs: t.refs, mine: t.mine)
-        }
-        var cleanTodos = Self.dedupe(checked)
+        let todos = use.flatMap { $0.summary?.todos ?? [] }
         // 和某条待办说的是同一件事的决定去掉：有动作的归待办
-        var cleanDecisions = Self.dedupe(decisions).filter { d in !cleanTodos.contains { TextSimilarity.similar($0.text, d.text) } }
+        var cleanDecisions = Self.dedupe(decisions).filter { d in !todos.contains { TextSimilarity.similar($0, d.text) } }
         // 要点不重复定了的事和待办
         var cleanHighlights = Self.dedupe(highlights).filter { h in
-            !(cleanTodos + cleanDecisions).contains { TextSimilarity.similar($0.text, h.text) }
+            !(todos + cleanDecisions.map(\.text)).contains { TextSimilarity.similar($0, h.text) }
         }
-        let duplicates = todos.count - cleanTodos.count + decisions.count - cleanDecisions.count
-            + highlights.count - cleanHighlights.count
+        let duplicates = decisions.count - cleanDecisions.count + highlights.count - cleanHighlights.count
         var overheard = 0
         if labelled {
-            // 他的待办在前；要点和定了的事按「他说过话的段」排前面，旁听段的要点最多占三分之一
-            cleanTodos = cleanTodos.enumerated().sorted { a, b in
-                (a.element.mine == true) != (b.element.mine == true) ? a.element.mine == true : a.offset < b.offset
-            }.map(\.element)
+            // 要点和定了的事按「他说过话的段」排前面，旁听段的要点最多占三分之一
             let n = cleanHighlights.count
             cleanHighlights = Self.ordered(cleanHighlights, byRef, overheardCap: Self.overheardHighlights(day))
             overheard = n - cleanHighlights.count
@@ -386,11 +339,10 @@ public struct DiaryWriter: Sendable {
         let diary = Diary(overview: overview.map { labelled ? WearerWord.scrub(c.correct($0).text) : c.correct($0).text },
                           highlights: Array(cleanHighlights.prefix(day.maxHighlights)).map(tidy),
                           decisions: Array(cleanDecisions.prefix(Self.maxDecisions)).map(tidy),
-                          todos: Array(cleanTodos.prefix(Self.maxTodos)).map(tidy),
                           people: Array(people.prefix(Self.maxPeople)), things: Array(things.prefix(Self.maxThings)))
         if overheard > 0 { dropReasons["highlights:overheard", default: 0] += overheard }
-        return Output(status: .diary, diary: diary, calls: calls, dropped: dropped, duplicates: duplicates, droppedOwners: droppedOwners,
-                      dropReasons: dropReasons, droppedMine: droppedMine, labelled: labelled)
+        return Output(status: .diary, diary: diary, calls: calls, dropped: dropped, duplicates: duplicates,
+                      dropReasons: dropReasons, labelled: labelled)
     }
 
     /// 回复的结构（端侧模型做结构化生成用；OpenAI 兼容服务不发）
@@ -405,17 +357,12 @@ public struct DiaryWriter: Sendable {
                 .init("text", .text()),
                 .init("refs", .list(.text("A conversation label such as S1"), max: 4)),
             ]), max: maxDecisions)),
-            .init("todos", .list(.object("Todo", [
-                .init("text", .text()),
-                .init("owner", .text("A person's name from those conversations, or empty")),
-                .init("refs", .list(.text("A conversation label such as S2"), max: 4)),
-            ]), max: maxTodos)),
         ])
     }
 
     static var shape: ReplyShape { shape(.long) }
 
-    /// 带标签的一天：多一栏 my_todos
+    /// 带标签的一天：要点多一栏 said_by
     static func labelledShape(_ t: Target) -> ReplyShape {
         .object("DayDiary", [
             .init("overview", .text("\(t.sentencesText) on the wearer's day, the most important thing first")),
@@ -428,15 +375,6 @@ public struct DiaryWriter: Sendable {
                 .init("text", .text()),
                 .init("refs", .list(.text("A conversation label such as S1"), max: 4)),
             ]), max: maxDecisions)),
-            .init("my_todos", .list(.object("MyTodo", [
-                .init("text", .text()),
-                .init("refs", .list(.text("A conversation label such as S2"), max: 4)),
-            ]), max: maxTodos)),
-            .init("todos", .list(.object("Todo", [
-                .init("text", .text()),
-                .init("owner", .text("A person's name from those conversations, or empty")),
-                .init("refs", .list(.text("A conversation label such as S2"), max: 4)),
-            ]), max: maxTodos)),
         ])
     }
 
@@ -564,7 +502,7 @@ public struct DiaryWriter: Sendable {
         var kept: [DiaryItem] = [], dropped = 0, why: [String: Int] = [:]
         for e in arr {
             guard let o = e as? [String: Any] else { dropped += 1; why["notObject", default: 0] += 1; continue }
-            let text = Summarizer.stripBullet(Summarizer.clean((o["text"] ?? o["item"] ?? o["task"]) as? String ?? ""))
+            let text = Summarizer.stripBullet(Summarizer.clean((o["text"] ?? o["item"]) as? String ?? ""))
             guard !text.isEmpty, !Summarizer.isNone(text) else { continue }
             var refs: [ConversationRef] = []
             let given = refLabels(o["refs"] ?? o["ref"] ?? o["sources"])
@@ -578,8 +516,7 @@ public struct DiaryWriter: Sendable {
                 why[reason, default: 0] += 1
                 continue
             }
-            let owner = Summarizer.clean(o["owner"] as? String ?? "")
-            var item = DiaryItem(text: text, owner: owner.isEmpty || Summarizer.isNone(owner) ? nil : owner, refs: refs)
+            var item = DiaryItem(text: text, refs: refs)
             if saidBy, let by = o["said_by"] as? String {
                 item.mine = ConversationSummarizer.claimsMe(by) ? true : ConversationSummarizer.claimsOther(by) ? false : nil
             }
@@ -602,13 +539,12 @@ public struct DiaryWriter: Sendable {
             .map { $0.hasPrefix("S") ? $0 : "S" + $0 }.filter { $0.count > 1 }
     }
 
-    /// 文字相近的合成一条：出处合并，负责人取先有的
+    /// 文字相近的合成一条：出处合并
     static func dedupe(_ items: [DiaryItem]) -> [DiaryItem] {
         var out: [DiaryItem] = []
         for i in items {
             if let k = out.firstIndex(where: { TextSimilarity.similar($0.text, i.text) }) {
                 for r in i.refs where !out[k].refs.contains(r) { out[k].refs.append(r) }
-                if out[k].owner == nil { out[k].owner = i.owner }
                 if i.mine == true { out[k].mine = true }
             } else {
                 out.append(i)
@@ -617,20 +553,8 @@ public struct DiaryWriter: Sendable {
         return out
     }
 
-    /// 负责人只认具体的人名：不是代词或泛称，并且出现在出处那几段的人名、摘要或待办里（段的人名已经核对过转写）
-    static func ownerOK(_ owner: String?, refs: [ConversationRef], byRef: [ConversationRef: Input]) -> Bool {
-        guard let owner, !NameFilter.isGeneric(owner) else { return false }
-        let o = ConversationSummarizer.normalized(owner)
-        return refs.contains { r in
-            guard let s = byRef[r]?.summary else { return false }
-            let text = ConversationSummarizer.normalized(([s.summary] + s.todos + s.decisions).joined())
-            return s.people.contains { let p = ConversationSummarizer.normalized($0); return p == o || p.contains(o) || o.contains(p) }
-                || text.contains(o)
-        }
-    }
-
     static func fix(_ i: DiaryItem, _ c: GlossaryCorrector) -> DiaryItem {
-        DiaryItem(text: c.correct(i.text).text, owner: i.owner.map { c.correct($0).text }, refs: i.refs, mine: i.mine)
+        DiaryItem(text: c.correct(i.text).text, refs: i.refs, mine: i.mine)
     }
 
     /// 人和事：照段摘要里的写法，写法不同就是不同的名字（不合并），列出出现在哪几段；按出现的段数排，一样多时按先后

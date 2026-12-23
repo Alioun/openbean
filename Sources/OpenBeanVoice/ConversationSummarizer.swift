@@ -590,9 +590,6 @@ public struct ConversationSummarizer: Sendable {
         return a.cjk.intersection(b.cjk).count + 2 * a.words.intersection(b.words).count
     }
 
-    /// 对比用：去掉空白和标点、转小写
-    static func normalized(_ s: String) -> String { TextSimilarity.normalized(s) }
-
     static func unique(_ names: [String]) -> [String] {
         var seen = Set<String>()
         return names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }

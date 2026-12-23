@@ -108,8 +108,8 @@ final class DiaryWriterTests: XCTestCase {
         let stub = try StubServer { _ in
             #"""
             {"overview":"上午开了会，下午打了电话。",
-             "decisions":[{"text":"报价按三万个算","refs":["S1"]},{"text":"编出来的决定","refs":["S9"]},{"text":"出处没有决定","refs":["S2"]}],
-             "todos":[{"text":"周三前发报价","owner":"张伟","refs":"S1, S2"},{"text":"没出处","refs":[]},{"text":"数字出处","owner":"无","refs":[2]}]}
+             "decisions":[{"text":"报价按三万个算","refs":["S1"]},{"text":"编出来的决定","refs":["S9"]},{"text":"出处没有决定","refs":["S2"]},
+                          {"text":"咖啡袋先打样","refs":"S1, S2"},{"text":"没出处","refs":[]},{"text":"月底签合同","refs":[1]}]}
             """#
         }
         defer { stub.stop() }
@@ -121,11 +121,8 @@ final class DiaryWriterTests: XCTestCase {
         let d = try XCTUnwrap(out.diary)
         XCTAssertEqual(out.status, .diary)
         XCTAssertEqual(d.overview, "上午开了会，下午打了电话。")
-        XCTAssertEqual(d.decisions.map(\.text), ["报价按三万个算"])
-        XCTAssertEqual(d.todos.map(\.text), ["周三前发报价", "数字出处"])
-        XCTAssertEqual(d.todos[0].refs, [ConversationRef(recording: 1, uid: 0), ConversationRef(recording: 1, uid: 1)])
-        XCTAssertEqual(d.todos[0].owner, "张伟")
-        XCTAssertNil(d.todos[1].owner)
+        XCTAssertEqual(d.decisions.map(\.text), ["报价按三万个算", "咖啡袋先打样", "月底签合同"])
+        XCTAssertEqual(Set(d.decisions.map(\.refs)), [[ConversationRef(recording: 1, uid: 0)]])
         XCTAssertEqual(out.dropped, 3)
         // 人由代码收集，媒体段里的不算
         XCTAssertEqual(d.people.map(\.name), ["张伟", "刘经理"])
@@ -138,21 +135,21 @@ final class DiaryWriterTests: XCTestCase {
     func testManySegmentsAreGroupedAndOverviewsCombined() async throws {
         let stub = try StubServer { body in
             if systemText(body).hasPrefix("You are given overviews") { return #"{"overview":"全天。"}"# }
-            return #"{"overview":"一部分。","decisions":[],"todos":[{"text":"同一条","refs":["S1"]}]}"#
+            return #"{"overview":"一部分。","decisions":[{"text":"同一条","refs":["S1"]}]}"#
         }
         defer { stub.stop() }
-        let inputs = (0..<12).map { input(1, $0, at: Double($0) * 30, todos: ["事"]) }
+        let inputs = (0..<12).map { input(1, $0, at: Double($0) * 30, decisions: ["事"]) }
         let out = try await DiaryWriter(Summarizer(service: LLMService(endpoint: stub.url), budget: 200, timeout: 10))
             .write(inputs, languageSample: "")
         XCTAssertEqual(out.diary?.overview, "全天。")
-        XCTAssertEqual(out.diary?.todos.count, 1) // 各组写的同一条合并
+        XCTAssertEqual(out.diary?.decisions.count, 1) // 各组写的同一条合并
         XCTAssertGreaterThan(out.calls, 2)
     }
 
     func testGroupedHighlightsAreMergedAndTheCombinedOverviewUsesTheWholeDay() async throws {
         let stub = try StubServer { body in
             if systemText(body).hasPrefix("You are given overviews") { return #"{"overview":"全天。"}"# }
-            return #"{"overview":"一部分。","highlights":[{"text":"同一个要点","refs":["S1"]}],"decisions":[],"todos":[]}"#
+            return #"{"overview":"一部分。","highlights":[{"text":"同一个要点","refs":["S1"]}],"decisions":[]}"#
         }
         defer { stub.stop() }
         let inputs = (0..<12).map { input(1, $0, at: Double($0) * 30, chars: 4000, keyPoints: ["点"]) }
@@ -170,8 +167,7 @@ final class DiaryWriterTests: XCTestCase {
              "highlights":[{"text":"三万个起每个 0.72 元","refs":["S1"]},{"text":"编出来的要点","refs":["S9"]},
                            {"text":"出处没有要点","refs":["S2"]},{"text":"三万个起每个0.72元。","refs":["S1"]},
                            {"text":"报价按三万个算","refs":["S1"]},{"text":"打样要一周","refs":"S1"},{"text":"没出处","refs":[]}],
-             "decisions":[{"text":"报价按三万个算","refs":["S1"]}],
-             "todos":[]}
+             "decisions":[{"text":"报价按三万个算","refs":["S1"]}]}
             """#
         }
         defer { stub.stop() }
@@ -196,7 +192,7 @@ final class DiaryWriterTests: XCTestCase {
     func testHighlightsAreCappedByTheSizeOfTheDay() async throws {
         let stub = try StubServer { _ in
             let items = ["苹果", "香蕉", "橙子", "葡萄", "西瓜", "芒果"].map { #"{"text":"\#($0)","refs":["S1"]}"# }
-            return #"{"overview":"短。","highlights":[\#(items.joined(separator: ","))],"decisions":[],"todos":[]}"#
+            return #"{"overview":"短。","highlights":[\#(items.joined(separator: ","))],"decisions":[]}"#
         }
         defer { stub.stop() }
         let inputs = [input(1, 0, at: 0, chars: 600, keyPoints: ["要点"])]
@@ -219,7 +215,7 @@ final class DiaryWriterTests: XCTestCase {
         XCTAssertEqual(DiaryWriter.Target.long.sentences, 4...6)
         XCTAssertEqual(DiaryWriter.Target.long.maxHighlights, 8)
 
-        let stub = try StubServer { _ in #"{"overview":"o","highlights":[],"decisions":[],"todos":[]}"# }
+        let stub = try StubServer { _ in #"{"overview":"o","highlights":[],"decisions":[]}"# }
         defer { stub.stop() }
         let w = DiaryWriter(Summarizer(service: LLMService(endpoint: stub.url), timeout: 10))
         _ = try await w.write(small, languageSample: "")

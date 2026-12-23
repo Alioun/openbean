@@ -86,6 +86,28 @@ final class DaysTests: XCTestCase {
         XCTAssertEqual(m.dayStartHour, 4)
     }
 
+    func testADiaryListsTheRecordsWithTheDaysConversations() throws {
+        func todo(_ id: String, _ text: String, owner: String? = nil, mine: Bool? = nil, in places: [TodoPlace]) -> Todo {
+            let mentions = places.map { TodoMention(place: $0, at: at(13, 9), position: 0) }
+            var t = Todo(id: TodoID(id)!, TodoReport(text: text, mine: mine, owner: owner), at: mentions[0])
+            t.mentions = mentions
+            return t
+        }
+        let a = ConversationRef(recording: 1, uid: 0), b = ConversationRef(recording: 1, uid: 4), c = ConversationRef(recording: 2, uid: 0)
+        let yesterday = ConversationRef(recording: 9, uid: 0)
+        var diary = Diary(overview: "o")
+        diary.list([todo("ob-aaaaaa", "Send Priya the quote", mine: true, in: [.conversation(yesterday), .conversation(a), .conversation(b)]),
+                    todo("ob-bbbbbb", "Order samples", owner: "Priya", in: [.conversation(b)]),
+                    todo("ob-cccccc", "Priya books a room", owner: "Priya", mine: false, in: [.recording(2)])],
+                   conversations: [a, b, c])
+        XCTAssertEqual(diary.todos, [
+            DiaryItem(text: "Send Priya the quote", refs: [a, b], mine: true, todo: TodoID("ob-aaaaaa")),
+            DiaryItem(text: "Order samples", owner: "Priya", refs: [b], todo: TodoID("ob-bbbbbb")),
+            DiaryItem(text: "Priya books a room", refs: [c], mine: false, todo: TodoID("ob-cccccc")),
+        ])
+        XCTAssertEqual(try JSONDecoder().decode(Diary.self, from: JSONEncoder().encode(diary)), diary)
+    }
+
     /// 有「要点」之前写的日文件照样能读：没有这一项就是空
     func testOldDiaryWithoutHighlightsDecodes() throws {
         let old = """

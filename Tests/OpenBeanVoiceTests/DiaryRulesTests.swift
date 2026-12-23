@@ -196,36 +196,36 @@ final class SummaryCleanupTests: XCTestCase {
 final class DiaryCleanupTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 1_794_550_000)
 
-    private func input(_ i: Int, todos: [String] = [], decisions: [String] = [], people: [String] = []) -> DiaryWriter.Input {
+    private func input(_ i: Int, todos: [String] = [], keyPoints: [String] = [], decisions: [String] = [], people: [String] = []) -> DiaryWriter.Input {
         DiaryWriter.Input(ref: ConversationRef(recording: 1, uid: i), wallStart: t0.addingTimeInterval(Double(i) * 3600),
                           wallEnd: t0.addingTimeInterval(Double(i) * 3600 + 600), kind: "conversation",
-                          summary: ConversationSummary(title: "段\(i)", summary: "摘要", decisions: decisions, todos: todos, people: people),
+                          summary: ConversationSummary(title: "段\(i)", summary: "摘要", keyPoints: keyPoints, decisions: decisions, todos: todos, people: people),
                           chars: 400)
     }
 
-    func testDuplicatesOwnersAndPeopleOrder() async throws {
+    func testToDosAreLeftToTheirRecordsAndPeopleAreOrdered() async throws {
         let stub = try StubServer { _ in
             #"""
             {"overview":"一天。",
+             "highlights":[{"text":"下周五约面试","refs":["S2"]},{"text":"面试的人做过烘焙","refs":["S2"]}],
              "decisions":[{"text":"周三前把报价发给刘经理","refs":["S1"]},{"text":"按三万个报价","refs":["S1"]}],
-             "todos":[{"text":"周三前把报价发给刘经理","owner":"发言人","refs":["S1"]},
-                      {"text":"把报价发给刘经理","owner":"张伟","refs":["S2"]},
-                      {"text":"约面试","owner":"李娜","refs":["S2"]}]}
+             "todos":[{"text":"模型还是写了的待办","refs":["S1"]}]}
             """#
         }
         defer { stub.stop() }
-        let inputs = [input(0, todos: ["发报价"], decisions: ["按三万个报价", "周三前发报价"], people: ["刘经理", "店长"]),
-                      input(1, todos: ["张伟发报价", "约面试"], people: ["张伟", "刘经理"]),
+        let inputs = [input(0, todos: ["周三前把报价发给刘经理 (张伟)"], decisions: ["按三万个报价", "周三前发报价"], people: ["刘经理", "店长"]),
+                      input(1, todos: ["下周五约面试"], keyPoints: ["约面试", "做过烘焙"], people: ["张伟", "刘经理"]),
                       input(2, people: ["王芳"])]
         let out = try await DiaryWriter(Summarizer(service: LLMService(endpoint: stub.url), timeout: 10)).write(inputs, languageSample: "")
         let d = try XCTUnwrap(out.diary)
-        XCTAssertEqual(d.todos.map(\.text), ["周三前把报价发给刘经理", "约面试"])
-        XCTAssertEqual(d.todos[0].refs.count, 2) // 合并时出处也合并
-        XCTAssertEqual(d.todos[0].owner, "张伟") // 「发言人」不认，取合并进来的那条的负责人
-        XCTAssertNil(d.todos[1].owner) // 李娜不在出处那段里
+        // 待办由 App 从记录列：提示词不要，写了也不认；和某段的待办说的是同一件事的决定和要点去掉
+        let prompt = (stub.requests[0]["messages"] as? [[String: Any]] ?? []).compactMap { $0["content"] as? String }.joined(separator: "\n")
+        XCTAssertFalse(prompt.contains("\"todos\""))
+        XCTAssertTrue(prompt.contains("To-dos:\n- 下周五约面试"))
+        XCTAssertEqual(d.todos, [])
         XCTAssertEqual(d.decisions.map(\.text), ["按三万个报价"])
+        XCTAssertEqual(d.highlights.map(\.text), ["面试的人做过烘焙"])
         XCTAssertEqual(out.duplicates, 2)
-        XCTAssertEqual(out.droppedOwners, 2)
         // 人：泛称去掉，按出现的段数排
         XCTAssertEqual(d.people.map(\.name), ["刘经理", "张伟", "王芳"])
     }

@@ -128,8 +128,15 @@ public struct Todo: Codable, Sendable, Hashable, Identifiable {
 
     /// The text with the owner, when the text doesn't name them
     public static func line(_ text: String, owner: String?) -> String {
-        guard let owner, !owner.isEmpty, !TextSimilarity.normalized(text).contains(TextSimilarity.normalized(owner)) else { return text }
-        return "\(text) (\(owner))"
+        unnamedOwner(owner, in: text).map { "\(text) (\($0))" } ?? text
+    }
+
+    /// The owner, unless the text already names them
+    public var unnamedOwner: String? { Self.unnamedOwner(owner, in: text.value) }
+
+    private static func unnamedOwner(_ owner: String?, in text: String) -> String? {
+        guard let owner, !owner.isEmpty, !TextSimilarity.normalized(text).contains(TextSimilarity.normalized(owner)) else { return nil }
+        return owner
     }
 
     public func mention(in place: TodoPlace) -> TodoMention? { mentions.first { $0.place == place } }

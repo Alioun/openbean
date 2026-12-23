@@ -452,6 +452,16 @@ final class DiaryService {
         if ledger.entries[dk] != nil { ledger.succeeded(dk); saveLedger() }
         problems[key] = nil
         let secs = Date().timeIntervalSince(t0)
+        var diary = out.diary
+        if notes.todosReady {
+            let places = included.flatMap { r, c in library.conversations.todoPlaces(r.id, only: c) }
+            diary?.list(notes.todos.todos(ofDay: places), conversations: inputs.map(\.ref))
+        } else {
+            // 记录读不出来：列段摘要里存着的那份
+            diary?.todos = inputs.flatMap { i in
+                (i.summary?.todos ?? []).enumerated().map { DiaryItem(text: $1, refs: [i.ref], mine: i.summary?.isMine($0)) }
+            }
+        }
         let day = DayFile(date: key, timeZone: TimeZone.current.identifier, dayStartHour: settings.dayStartHour, signature: sig,
                           status: out.status,
                           conversations: included.map { r, c in
@@ -460,7 +470,7 @@ final class DiaryService {
                                               title: c.summary?.title, summary: c.summary?.summary,
                                               wearerShare: shares[ConversationRef(recording: r.id, uid: c.uid)])
                           },
-                          diary: out.diary, model: backend.modelName, createdAt: Date(),
+                          diary: diary, model: backend.modelName, createdAt: Date(),
                           stats: DayStats(calls: out.calls, seconds: secs, dropped: out.dropped), marks: marks)
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -472,11 +482,11 @@ final class DiaryService {
         cache[key] = day
         missing.remove(key)
         revision += 1
-        Log.write(String(format: "已写日记 %@：%d 段，%@，%d 次调用，%.0f 秒，丢掉出处对不上的 %d 条、重复的 %d 条、不认的负责人 %d 个",
-                         key, included.count, out.status.rawValue, out.calls, secs, out.dropped, out.duplicates, out.droppedOwners))
+        Log.write(String(format: "已写日记 %@：%d 段，%@，%d 次调用，%.0f 秒，丢掉出处对不上的 %d 条、重复的 %d 条，待办 %d 条",
+                         key, included.count, out.status.rawValue, out.calls, secs, out.dropped, out.duplicates, diary?.todos.count ?? 0))
         if out.labelled {
             Log.write("日记 \(key)：带本人标签，\(shares.count) 段知道本人说了多少（\(shares.values.filter { $0 == 0 }.count) 段没说话），"
-                      + "本人的待办 \(out.diary?.myTodos.count ?? 0) 条、别人的 \(out.diary?.otherTodos.count ?? 0) 条，改成别人的 \(out.droppedMine) 条")
+                      + "本人的待办 \(diary?.myTodos.count ?? 0) 条、别人的 \(diary?.otherTodos.count ?? 0) 条")
         }
         if !out.dropReasons.isEmpty {
             Log.write("日记 \(key) 丢掉的条目：" + out.dropReasons.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: "，")

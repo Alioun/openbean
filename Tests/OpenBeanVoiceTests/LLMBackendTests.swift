@@ -229,7 +229,7 @@ final class OnDeviceChunkingTests: XCTestCase {
             if r.shape == ConversationSummarizer.shape() {
                 return #"{"title":"报价","summary":"讨论报价。","kind":"conversation","key_points":[],"decisions":[],"todos":[],"people":["张伟"],"things":[]}"#
             }
-            return #"{"overview":"开了会。","decisions":[],"todos":[]}"#
+            return #"{"overview":"开了会。","decisions":[]}"#
         }
         let s = await Summarizer.sized(backend: fake)
         let r = try await ConversationSummarizer(s).summarize(meeting(minutes: 3))

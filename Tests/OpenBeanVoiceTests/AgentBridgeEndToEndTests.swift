@@ -61,8 +61,7 @@ final class AgentBridgeEndToEndTests: XCTestCase {
         let d = try XCTUnwrap(out.diary)
         XCTAssertEqual(inputs.map { $0.summary?.title }, ["远山咖啡报价", "新门店选址"])
         XCTAssertEqual(d.overview, "上午定了报价的期限，下午定了新门店的选址。")
-        XCTAssertEqual(d.todos.map(\.text), ["周三前把报价发给刘经理"])
-        XCTAssertEqual(d.todos.first?.refs, [ConversationRef(recording: 1001, uid: 0)])
+        XCTAssertEqual(inputs[0].summary?.todos, ["周三前把报价发给刘经理"])
         XCTAssertEqual(d.decisions.first?.refs, [ConversationRef(recording: 1001, uid: 1)])
         XCTAssertEqual(bridge.modelName, "agent: fake-agent")
         XCTAssertEqual(log.filter { $0.hasPrefix("answered") }.count, 3)
@@ -120,7 +119,7 @@ private final class FakeAgent: @unchecked Sendable {
             case "ConversationSummary":
                 text = #"{"title":"新门店选址","summary":"李娜说新门店定在人民路，月底签合同。","kind":"conversation","key_points":["选址人民路"],"decisions":["新门店定在人民路"],"todos":[],"people":["李娜"],"things":["人民路"]}"#
             case "DayDiary":
-                text = #"{"overview":"上午定了报价的期限，下午定了新门店的选址。","highlights":[{"text":"报价周三前发给刘经理","refs":["S1"]},{"text":"新门店选在人民路","refs":["S2"]}],"decisions":[{"text":"新门店定在人民路","refs":["S2"]}],"todos":[{"text":"周三前把报价发给刘经理","owner":"张伟","refs":["S1"]}]}"#
+                text = #"{"overview":"上午定了报价的期限，下午定了新门店的选址。","highlights":[{"text":"报价周三前发给刘经理","refs":["S1"]},{"text":"新门店选在人民路","refs":["S2"]}],"decisions":[{"text":"新门店定在人民路","refs":["S2"]}]}"#
             default:
                 text = #"{"overview":"一天。"}"#
             }

@@ -224,6 +224,7 @@ public struct Diary: Codable, Sendable, Hashable {
     /// 当天的要点：值得记住的事实、数字、想法和教训（来自各段的要点，合并去重）。旧的日文件没有这一项
     public var highlights: [DiaryItem]
     public var decisions: [DiaryItem]
+    /// 写日记那一刻待办记录的样子（list 填的），不是大模型写的。旧的日文件里是大模型写的
     public var todos: [DiaryItem]
     /// 提到的人：名字照转写写，不合并不同写法；refs 是出现在哪几段
     public var people: [DiaryName]
@@ -243,6 +244,15 @@ public struct Diary: Codable, Sendable, Hashable {
         self.things = things
     }
 
+    /// 列出这天的待办记录。conversations：这天的段，出处只写这些；只有整条录音提过的，出处是这条录音当天的各段
+    public mutating func list(_ records: [Todo], conversations: [ConversationRef]) {
+        todos = records.map { t in
+            var refs = conversations.filter { t.mention(in: .conversation($0)) != nil }
+            if refs.isEmpty { refs = conversations.filter { t.mention(in: .recording($0.recording)) != nil } }
+            return DiaryItem(text: t.text.value, owner: t.unnamedOwner, refs: refs, mine: t.mine, todo: t.id)
+        }
+    }
+
     enum Keys: String, CodingKey { case overview, highlights, decisions, todos, people, things }
 
     public init(from decoder: Decoder) throws {
@@ -260,20 +270,23 @@ public struct Diary: Codable, Sendable, Hashable {
 /// 一条结论：文字和出处
 public struct DiaryItem: Codable, Sendable, Hashable {
     public var text: String
-    /// 待办的负责人（模型给的，可能没有）
+    /// 待办的负责人（可能没有）
     public var owner: String?
     public var refs: [ConversationRef]
     /// 待办：是佩戴者自己的（true）还是别人的（false）。没有「认出我的声音」标签的日子、和旧的日文件都是 nil
     public var mine: Bool?
+    /// 待办：记录的编号。旧的日文件没有
+    public var todo: TodoID?
 
-    public init(text: String, owner: String? = nil, refs: [ConversationRef], mine: Bool? = nil) {
+    public init(text: String, owner: String? = nil, refs: [ConversationRef], mine: Bool? = nil, todo: TodoID? = nil) {
         self.text = text
         self.owner = owner
         self.refs = refs
         self.mine = mine
+        self.todo = todo
     }
 
-    enum Keys: String, CodingKey { case text, owner, refs, mine }
+    enum Keys: String, CodingKey { case text, owner, refs, mine, todo }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
@@ -281,6 +294,7 @@ public struct DiaryItem: Codable, Sendable, Hashable {
         owner = try? c.decodeIfPresent(String.self, forKey: .owner)
         refs = ((try? c.decodeIfPresent([Lenient<ConversationRef>].self, forKey: .refs)) ?? []).compactMap(\.value)
         mine = try? c.decodeIfPresent(Bool.self, forKey: .mine)
+        todo = try? c.decodeIfPresent(TodoID.self, forKey: .todo)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -289,6 +303,7 @@ public struct DiaryItem: Codable, Sendable, Hashable {
         try c.encodeIfPresent(owner, forKey: .owner)
         try c.encode(refs, forKey: .refs)
         try c.encodeIfPresent(mine, forKey: .mine)
+        try c.encodeIfPresent(todo, forKey: .todo)
     }
 }
 

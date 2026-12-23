@@ -238,7 +238,7 @@ final class WearerDiaryTests: XCTestCase {
 
     func testUnlabelledDaySendsTheSamePromptAndKeepsTheOldOrder() async throws {
         let stub = try StubServer { _ in
-            #"{"overview":"开了会。","highlights":[{"text":"甲","refs":["S1"]},{"text":"乙","refs":["S2"]}],"todos":[{"text":"发报价","refs":["S2"]}]}"#
+            #"{"overview":"开了会。","highlights":[{"text":"甲","refs":["S1"]},{"text":"乙","refs":["S2"]}]}"#
         }
         defer { stub.stop() }
         let inputs = [input(0, at: 0, share: nil, keyPoints: ["甲"]), input(1, at: 60, share: nil, keyPoints: ["乙"], todos: ["发报价"])]
@@ -250,15 +250,12 @@ final class WearerDiaryTests: XCTestCase {
         XCTAssertFalse(out.labelled)
         let d = try XCTUnwrap(out.diary)
         XCTAssertEqual(d.highlights.map(\.text), ["甲", "乙"])
-        XCTAssertNil(d.todos[0].mine)
     }
 
-    func testTodosAreSplitAndMineComeFirst() async throws {
+    func testTheModelSeesWhoseToDosTheyAreAndWritesNone() async throws {
         let stub = try StubServer { _ in
             #"""
-            {"overview":"你和张伟定了报价。",
-             "my_todos":[{"text":"周三前把报价发给张伟","refs":["S1"]},{"text":"出处没有我的待办","refs":["S2"]}],
-             "todos":[{"text":"李娜下周一给初稿","owner":"李娜","refs":["S2"]},{"text":"盘点库存","refs":["S1"]}]}
+            {"overview":"你和张伟定了报价。", "my_todos":[{"text":"周三前把报价发给张伟","refs":["S1"]}]}
             """#
         }
         defer { stub.stop() }
@@ -267,17 +264,12 @@ final class WearerDiaryTests: XCTestCase {
         let out = try await writer(stub).write(inputs, languageSample: "今天开会")
         XCTAssertTrue(out.labelled)
         let sys = systemText(stub.requests[0]), user = userText(stub.requests[0])
-        XCTAssertTrue(sys.contains("\"my_todos\""))
+        XCTAssertFalse(sys.contains("my_todos"))
         XCTAssertTrue(sys.contains("\"you\""))
         XCTAssertTrue(user.contains("Wearer: spoke about 40% of the time"))
         XCTAssertTrue(user.contains("Wearer's to-dos:\n- 周三前把报价发给张伟"))
         XCTAssertTrue(user.contains("Other to-dos:\n- 盘点库存"))
-        let d = try XCTUnwrap(out.diary)
-        XCTAssertEqual(d.todos.map(\.text), ["周三前把报价发给张伟", "出处没有我的待办", "李娜下周一给初稿", "盘点库存"])
-        XCTAssertEqual(d.myTodos.map(\.text), ["周三前把报价发给张伟"])
-        XCTAssertEqual(Set(d.otherTodos.map(\.text)), ["李娜下周一给初稿", "出处没有我的待办", "盘点库存"])
-        XCTAssertTrue(d.todos.allSatisfy { $0.mine != nil })
-        XCTAssertEqual(out.droppedMine, 1)
+        XCTAssertEqual(out.diary?.todos, [])
     }
 
     func testAnOverheardConversationCannotLeadTheHighlights() async throws {
