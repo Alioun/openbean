@@ -387,8 +387,24 @@ struct CloudQueueTests {
         #expect(!gateway.isVerified)
         #expect(!state.isApproved(gateway), "A gateway never approves a manual batch")
         _ = state.enqueueAutomatic(try job(url, id: 1), identity: .codex("home"), joining: nil)
-        _ = state.enqueueAutomatic(try job(url, id: 2), identity: gateway, joining: nil)
+        var partial = try job(url, id: 2)
+        partial.resume.references = AstraReferences()
+        _ = state.enqueueAutomatic(partial, identity: gateway, joining: nil)
         #expect(state.next?.recording == 2)
+
+        let file = directory.appendingPathComponent("queue.json")
+        try state.save(to: file)
+        let restored = try CloudQueueState.load(from: file)
+        var batch = try #require(restored.batches.last)
+        #expect(batch.jobs.first?.resume.references == nil)
+        let other = CloudIdentity(provider: .codex, codexProvider: "home", gatewayURL: "http://127.0.0.1:8001/v1")
+        #expect(restored.resumesAutomatically(batch, current: gateway, syncIdentity: gateway))
+        #expect(!restored.resumesAutomatically(batch, current: gateway))
+        #expect(!restored.resumesAutomatically(batch, current: other, syncIdentity: gateway))
+        #expect(!restored.resumesAutomatically(batch, current: gateway, syncIdentity: other))
+        batch = CloudBatch(identity: gateway, jobs: batch.jobs)
+        batch.hold = .approval
+        #expect(!restored.resumesAutomatically(batch, current: gateway, syncIdentity: gateway))
     }
 
     @Test func identityNeedsAUserAndIgnoresBlankFields() {

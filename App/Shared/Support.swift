@@ -157,7 +157,7 @@ final class Settings {
             if astraProvider != oldValue { cancelAstra?() }
         }
     }
-    /// The Codex account the user opted in with. Every slice checks it before audio leaves the Mac.
+    /// The Codex account or local gateway explicitly approved for new recordings.
     var astraIdentity: CloudIdentity? {
         didSet { d.set(astraIdentity.flatMap { try? JSONEncoder().encode($0) }, forKey: "astraRecordingIdentity") }
     }

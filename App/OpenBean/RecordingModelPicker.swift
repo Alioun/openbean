@@ -38,16 +38,19 @@ struct RecordingModelPicker: View {
             get: { pending != nil }, set: { if !$0 { pending = nil } }
         ), presenting: pending) { identity in
             Button("Cancel", role: .cancel) {}
-            Button("Use Astra") {
-                guard settings.autoTranscribe, let provider = identity.codexProvider else { return }
-                settings.astraProvider = provider
-                settings.astraIdentity = identity
-                cloud.approve(identity)
+            if identity.gatewayURL != nil, let provider = identity.codexProvider {
+                Button("Confirm each batch") { select(.codex(provider)) }
+                Button("Trust gateway for sync") { select(identity) }
+            } else {
+                Button("Use Astra") { select(identity) }
             }
         } message: { identity in
             let provider = identity.codexProvider ?? ""
             let disclosure = String(localized: "After each sync, OpenBean sends new recordings to your Codex provider (\(provider)), including dictation captured in Heart mode. This uses your plan and may incur charges. API Zero Data Retention does not apply. The provider may retain audio and text.")
-            Text(verbatim: [disclosure, CloudTranscriptionSheet.retryDisclosure, behavior(identity)].joined(separator: "\n\n"))
+            let choice = identity.gatewayURL.map {
+                String(localized: "Trust \($0) to send new recordings automatically? OpenBean checks the provider and address before each upload. It can't detect account changes behind the gateway.")
+            } ?? behavior(identity)
+            Text(verbatim: [disclosure, CloudTranscriptionSheet.retryDisclosure, choice].joined(separator: "\n\n"))
         }
         if checking {
             Text("Checking Codex audio support…").font(.callout)
@@ -63,9 +66,17 @@ struct RecordingModelPicker: View {
         }
     }
 
-    /// What sync does with new recordings. Only a Codex user ID lets them start without asking.
+    private func select(_ identity: CloudIdentity) {
+        guard settings.autoTranscribe, let provider = identity.codexProvider else { return }
+        settings.astraProvider = provider
+        settings.astraIdentity = identity
+        cloud.approve(identity)
+    }
+
     private func behavior(_ identity: CloudIdentity?) -> String {
-        if identity == nil {
+        if let gateway = identity?.gatewayURL {
+            String(localized: "New recordings go to \(gateway) automatically. OpenBean checks the provider and address, but can't detect account changes behind the gateway.")
+        } else if identity == nil {
             String(localized: "Choose On this Mac, then choose Astra again to check the account. Until then, confirm each batch in the cloud queue.")
         } else if identity?.isVerified == true {
             String(localized: "New recordings join the cloud queue after each sync and start on their own while Codex stays signed in to this account. With another account they wait until you choose Continue.")

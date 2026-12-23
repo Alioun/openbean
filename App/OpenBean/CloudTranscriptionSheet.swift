@@ -221,7 +221,9 @@ struct CloudTranscriptionSheet: View {
                     if let identity = credentials.codex, let id = identity.codexProvider {
                         Toggle("I accept the retention policy of my Codex provider (\(id))", isOn: $credentials.checkedRetention)
                             .toggleStyle(.checkbox).font(.body)
-                        if !identity.isVerified {
+                        if let gateway = identity.gatewayURL {
+                            Text("This batch goes to \(gateway). OpenBean can't detect account changes behind the gateway.")
+                        } else if !identity.isVerified {
                             Text("Codex doesn't report which account is signed in. If OpenBean quits before the queue finishes, it asks again before it continues.")
                         } else if let batch = resuming, batch.identity != identity {
                             Text("OpenBean couldn't match this Codex account to the one that started the batch.")
@@ -487,7 +489,7 @@ extension CloudTranscriptionError {
         case CloudTranscriptionError.invalidResponse: String(localized: "The provider returned an unreadable transcript. Try again later.")
         case CloudTranscriptionError.unavailable: String(localized: "The provider is unavailable. Check your connection and try again.")
         case CloudTranscriptionError.codexUnavailable: String(localized: "Codex couldn't transcribe this recording. Check the Codex installation, audio support, sign-in and usage limits.")
-        case CloudTranscriptionError.codexProviderChanged: String(localized: "The Codex provider changed. No audio went to the new provider. Check its retention policy before retrying. To change the provider for sync, reselect Astra in General settings.")
+        case CloudTranscriptionError.codexProviderChanged: String(localized: "OpenBean couldn't match the Codex provider or gateway address. Uploads stopped. Check the destination before retrying. To change it for sync, reselect Astra in General settings.")
         case CloudTranscriptionError.codexAccountChanged: String(localized: "The Codex account changed. No audio went to the new account. Check its retention policy before you continue. To change the account for sync, reselect Astra in General settings.")
         default: String(localized: "Transcription failed. Check your connection and try again.")
         }

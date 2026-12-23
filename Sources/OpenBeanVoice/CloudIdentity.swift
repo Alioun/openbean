@@ -3,7 +3,7 @@
 #if os(macOS)
 import Foundation
 
-/// The account a batch was approved for. It never holds a credential.
+/// The destination a batch was approved for. It never holds a credential.
 /// An API-key provider has no account OpenBean can read, so only Codex can be verified.
 public struct CloudIdentity: Codable, Hashable, Sendable {
     public let provider: CloudTranscriptionProvider
@@ -14,9 +14,11 @@ public struct CloudIdentity: Codable, Hashable, Sendable {
     /// The ChatGPT workspace from Codex's experimental `workspaceRouting`, when present.
     public let accountID: String?
     public let backendOrigin: String?
+    /// The local Codex endpoint, independent of ChatGPT account verification.
+    public let gatewayURL: String?
 
     public init(provider: CloudTranscriptionProvider, codexProvider: String? = nil, userID: String? = nil,
-                accountID: String? = nil, backendOrigin: String? = nil) {
+                accountID: String? = nil, backendOrigin: String? = nil, gatewayURL: String? = nil) {
         func clean(_ value: String?) -> String? {
             guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
             return value
@@ -26,6 +28,26 @@ public struct CloudIdentity: Codable, Hashable, Sendable {
         self.userID = clean(userID)
         self.accountID = clean(accountID)
         self.backendOrigin = clean(backendOrigin)
+        let prefix = "http://127.0.0.1:"
+        let path = "/v1"
+        if provider == .codex, self.codexProvider != nil, self.codexProvider == codexProvider,
+           self.userID == nil, self.accountID == nil, self.backendOrigin == nil,
+           let gatewayURL, let port = UInt16(gatewayURL.dropFirst(prefix.count).dropLast(path.count)), port > 0,
+           gatewayURL == "\(prefix)\(port)\(path)" {
+            self.gatewayURL = gatewayURL
+        } else {
+            self.gatewayURL = nil
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(provider: values.decode(CloudTranscriptionProvider.self, forKey: .provider),
+                      codexProvider: values.decodeIfPresent(String.self, forKey: .codexProvider),
+                      userID: values.decodeIfPresent(String.self, forKey: .userID),
+                      accountID: values.decodeIfPresent(String.self, forKey: .accountID),
+                      backendOrigin: values.decodeIfPresent(String.self, forKey: .backendOrigin),
+                      gatewayURL: values.decodeIfPresent(String.self, forKey: .gatewayURL))
     }
 
     public static func codex(_ provider: String) -> Self { Self(provider: .codex, codexProvider: provider) }

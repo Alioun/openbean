@@ -16,7 +16,7 @@ public enum CodexAudioTranscriber {
         return provider
     }
 
-    /// The provider and, when Codex reports them, the account and workspace. No audio is sent.
+    /// The provider and any account, workspace or local gateway. No audio is sent.
     public static func configuredIdentity(backend: CLIBackend = CLIBackend(.codex)) async throws -> CloudIdentity {
         try await withCLI(backend) { command, env, directory in
             try await backend.runner.exchange(command, environment: env, timeout: 60) { stream in
@@ -34,7 +34,7 @@ public enum CodexAudioTranscriber {
                                     resume: CloudResume(), progress: progress) { _ in }.segments
     }
 
-    /// Every slice starts a fresh Codex process and checks the account before it sends audio.
+    /// Every slice starts a fresh Codex process and checks the destination before it sends audio.
     public static func transcribe(url: URL, backend: CLIBackend = CLIBackend(.codex), expected: CloudIdentity,
                                   dictationWindows: [Range<Double>] = [], resume: CloudResume,
                                   progress: @Sendable (Double) -> Void,
@@ -123,7 +123,8 @@ private final class CodexAudioSession {
             "developerInstructions": "Return only the transcript. Do not use tools."
         ])
         // A fresh CLI can pick up a provider or account switch. Check before sending any audio.
-        guard let provider = start["modelProvider"] as? String, !provider.isEmpty else { throw unavailable }
+        guard let provider = start["modelProvider"] as? String,
+              !provider.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw unavailable }
         if let expected, expected.codexProvider != provider { throw CloudTranscriptionError.codexProviderChanged }
         guard start["model"] as? String == model, let thread = start["thread"] as? Object,
               let id = thread["id"] as? String, !id.isEmpty else { throw unavailable }
@@ -131,11 +132,35 @@ private final class CodexAudioSession {
         let account = try request(6, "account/read", ["refreshToken": false], optional: true) ?? [:]
         let routing = account["workspaceRouting"] as? Object
             ?? (account["account"] as? Object)?["workspaceRouting"] as? Object
+        var gatewayURL: String?
+        if account["account"] is NSNull, account["userId"] is NSNull, isFalse(account["requiresOpenaiAuth"]) {
+            gatewayURL = try localGateway(directory: directory, provider: provider, expected: expected)
+        }
         let identity = CloudIdentity(provider: .codex, codexProvider: provider, userID: account["userId"] as? String,
                                      accountID: routing?["chatgptAccountId"] as? String,
-                                     backendOrigin: routing?["backendOrigin"] as? String)
+                                     backendOrigin: routing?["backendOrigin"] as? String, gatewayURL: gatewayURL)
+        if let expected, expected.gatewayURL != identity.gatewayURL { throw CloudTranscriptionError.codexProviderChanged }
         if let expected, expected != identity { throw CloudTranscriptionError.codexAccountChanged }
         return (identity, id)
+    }
+
+    private func localGateway(directory: String, provider: String, expected: CloudIdentity?) throws -> String? {
+        let result: Object?
+        do {
+            result = try request(7, "config/read", ["cwd": directory, "includeLayers": false], optional: true)
+        } catch where expected?.gatewayURL != nil {
+            throw CloudTranscriptionError.codexProviderChanged
+        }
+        guard let config = result?["config"] as? Object, config["model_provider"] as? String == provider,
+              let providers = config["model_providers"] as? Object, let route = providers[provider] as? Object,
+              isFalse(route["requires_openai_auth"]),
+              route["query_params"] == nil || route["query_params"] is NSNull else { return nil }
+        return route["base_url"] as? String
+    }
+
+    private func isFalse(_ value: Any?) -> Bool {
+        guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return false }
+        return !number.boolValue
     }
 
     func transcribe(_ slice: CloudAudio.Slice, references: AstraReferences, threadID id: String) throws -> [TranscriptSegment] {

@@ -87,13 +87,13 @@ struct CloudQueueView: View {
                 }
             }
             if queue.checking.contains(batch.id) {
-                Text("Checking the Codex account…")
+                Text("Checking the Codex connection…")
             } else if let hold = batch.hold, batch.hasWaitingJobs {
                 switch hold {
                 case .approval where batch.automatic && !library.cloudLaneFree:
                     Text("Waits until the recorder sync ends")
                 case .approval where batch.automatic:
-                    Text("New recordings from sync wait until you confirm the Codex account. Choose Continue to send them.")
+                    Text("Choose Continue to confirm where to send new recordings from sync.")
                 case .approval:
                     Text("Choose Continue to confirm the account and provider.")
                 case .unsavedChanges:

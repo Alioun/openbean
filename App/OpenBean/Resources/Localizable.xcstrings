@@ -1182,12 +1182,12 @@
         }
       }
     },
-    "Checking the Codex account…": {
+    "Checking the Codex connection…": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在检查 Codex 账号…"
+            "value": "正在检查 Codex 连接…"
           }
         }
       }
@@ -1238,6 +1238,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "点「继续」确认账号和服务商。"
+          }
+        }
+      }
+    },
+    "Choose Continue to confirm where to send new recordings from sync.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选「继续」确认同步来的新录音要发到哪里。"
           }
         }
       }
@@ -1548,6 +1558,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Codex 不会告知登录的是哪个账号。如果队列完成前 OpenBean 退出了，继续之前会再问你一次。"
+          }
+        }
+      }
+    },
+    "Confirm each batch": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐批确认"
           }
         }
       }
@@ -3322,12 +3342,12 @@
         }
       }
     },
-    "New recordings from sync wait until you confirm the Codex account. Choose Continue to send them.": {
+    "New recordings go to %@ automatically. OpenBean checks the provider and address, but can't detect account changes behind the gateway.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "同步来的新录音正在等你确认 Codex 账号。选「继续」发送。"
+            "value": "新录音会自动发送到 %@。OpenBean 会核对服务商和地址，但无法检测网关背后的账号变更。"
           }
         }
       }
@@ -3878,6 +3898,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "OpenBean 在你的 shell 里找不到 %1$@ 命令。装好 %2$@ 后再检查一次。"
+          }
+        }
+      }
+    },
+    "OpenBean couldn't match the Codex provider or gateway address. Uploads stopped. Check the destination before retrying. To change it for sync, reselect Astra in General settings.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBean 无法核实 Codex 服务商或网关地址，已停止上传。重试前请先核对发送目标。如需更改同步时的发送目标，请在通用设置中重新选择 Astra。"
           }
         }
       }
@@ -5532,16 +5562,6 @@
         }
       }
     },
-    "The Codex provider changed. No audio went to the new provider. Check its retention policy before retrying. To change the provider for sync, reselect Astra in General settings.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Codex 服务商已更改。OpenBean 未向新服务商发送音频。请先核实其数据保留政策再重试。如需更改同步时的服务商，请在通用设置中重新选择 Astra。"
-          }
-        }
-      }
-    },
     "The LLM server address isn't valid. Check it in Settings → AI & agents.": {
       "localizations": {
         "zh-Hans": {
@@ -5908,6 +5928,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "事"
+          }
+        }
+      }
+    },
+    "This batch goes to %@. OpenBean can't detect account changes behind the gateway.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这批录音将发送到 %@。OpenBean 无法检测网关背后的账号变更。"
           }
         }
       }
@@ -6378,6 +6408,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "触发"
+          }
+        }
+      }
+    },
+    "Trust %@ to send new recordings automatically? OpenBean checks the provider and address before each upload. It can't detect account changes behind the gateway.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要信任 %@ 并自动发送新录音吗？OpenBean 会在每次上传前核对服务商和地址，但无法检测网关背后的账号变更。"
+          }
+        }
+      }
+    },
+    "Trust gateway for sync": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步时信任此网关"
           }
         }
       }

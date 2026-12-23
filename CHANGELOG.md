@@ -20,8 +20,9 @@ The fork has no binary release yet. Build it from source as the [README](README.
 - **German and English recordings.** `Scripts/install-parakeet.sh` installs Parakeet TDT 0.6B v3 for local
   recording transcription on the Mac. Add `--dev` for OpenBean Dev. Voice typing keeps SenseVoice.
 - **GPT-6.3 Astra for new recordings.** Under **Settings → General → Recordings**, you can choose Astra for new
-  downloads. OpenBean checks your Codex account and provider before sending audio. If it cannot verify the account,
-  it asks you to confirm each batch. Transcripts include speaker labels, timestamps, and cues for sounds and tone.
+  downloads. OpenBean checks your Codex account and provider. If Codex reports no account, you can explicitly
+  trust a local gateway address for sync or confirm each batch. Transcripts include speaker labels, timestamps,
+  and cues for sounds and tone.
 - **Cloud transcription queue.** Send selected recordings or all untranscribed recordings to Astra, Deepgram EU,
   or the OpenAI API in one batch. Closing the queue keeps the work running. OpenBean saves new transcripts and keeps
   replacements for review. After a restart, it can reuse completed sections. If the provider stops responding,

@@ -149,8 +149,9 @@ dictation shows the live preview and SenseVoice-Small writes the final text.
   you record in Chinese, Japanese or Korean.
 - **GPT-6.3 Astra via Codex, for every new recording.** Off by default. In **Settings → General → Recordings**, turn
   on **Transcribe recordings after download**, choose **GPT-6.3 Astra via Codex** and confirm your Codex provider.
-  OpenBean can send new downloads automatically when it verifies the same account and provider.
-  Otherwise, confirm each batch in the queue. Choose **On this Mac** to stop automatic uploads.
+  OpenBean checks the account and provider before automatic uploads. If Codex uses a supported
+  [local gateway](docs/GUIDE.md#cloud-transcription), you can trust its address for sync instead.
+  OpenBean cannot detect account changes behind that gateway. Choose **On this Mac** to stop automatic uploads.
   Astra estimates speaker changes and timestamps. Speaker labels apply to one recording at a time.
 - **Selected recordings.** Select one or more recordings and choose **Transcribe in the cloud…**.
   In **Not transcribed**, choose **Transcribe all in the cloud…** to include all eligible recordings in the list.

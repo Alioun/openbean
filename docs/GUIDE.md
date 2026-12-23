@@ -145,8 +145,13 @@ NVIDIA licenses the weights under [CC BY 4.0](https://creativecommons.org/licens
 New recordings use local speech recognition unless you choose Astra on this Mac.
 Under **Settings → General → Recordings**, turn on **Transcribe recordings after download**.
 Choose **GPT-6.3 Astra via Codex** and confirm the provider. OpenBean queues new downloads for Astra.
-It sends them automatically only when it can verify the same account and provider. Otherwise, confirm the batch
-in **Window → Cloud transcription queue**. Choose **On this Mac** to stop automatic uploads.
+OpenBean sends them automatically when it verifies the same account and provider. Without a verified account,
+confirm each batch in **Window → Cloud transcription queue** or approve a supported local gateway.
+
+If Codex uses a local gateway at `http://127.0.0.1:<port>/v1`, check the address in the Astra prompt.
+Choose **Trust gateway for sync** only if you trust whatever runs at that address. OpenBean checks the provider
+and address before each audio section. It cannot detect a change of account or service behind that address.
+**Confirm each batch** keeps manual approval. Choose **On this Mac** to stop automatic uploads.
 
 Uploads include the full recording and any dictation captured in Heart mode. Live voice typing stays local.
 
@@ -171,7 +176,8 @@ as Markdown includes the labels and cues.
 ### Resume a batch or review a replacement
 
 Choose **Window → Cloud transcription queue**. OpenBean keeps completed sections and previews on this Mac.
-After a restart, it checks that the verified account and provider match the approval for that batch.
+After a restart, OpenBean checks the account and provider again. For automatic sync jobs, it can also
+match the provider and local gateway address you approved in Settings. Manual batches never inherit that approval.
 If OpenBean cannot verify a match, choose **Continue…** to confirm the batch again.
 **Cancel** stops further uploads for a recording. The provider can still charge for audio it received.
 

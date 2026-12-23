@@ -38,7 +38,7 @@ final class CloudQueue {
             keepUnreadable(error)
         }
         if library.settings.astraProvider == nil { cancelAutomatic() }
-        for batch in state.batches where batch.hold == .approval && state.isApproved(batch.identity) {
+        for batch in state.batches where state.canCheckApproval(batch, syncIdentity: library.settings.astraIdentity) {
             checking.insert(batch.id)
         }
         if !checking.isEmpty { Task { await resumeApprovedAccounts() } }
@@ -60,12 +60,12 @@ final class CloudQueue {
         }
     }
 
-    /// Resumes a batch only for the exact verified account the user approved. Anything else waits.
     private func resumeApprovedAccounts() async {
         let current = try? await CodexAudioTranscriber.configuredIdentity()
         for id in checking {
             guard let i = state.batches.firstIndex(where: { $0.id == id }) else { continue }
-            if let current, state.resumesAutomatically(state.batches[i], current: current) {
+            if let current, state.resumesAutomatically(state.batches[i], current: current,
+                                                       syncIdentity: library?.settings.astraIdentity) {
                 state.batches[i].hold = nil
             }
         }
@@ -97,8 +97,7 @@ final class CloudQueue {
         return jobs.count
     }
 
-    /// Sync's standing Astra opt-in. Each sync gets one batch. It starts on its own only for the
-    /// verified account the user opted in with, and otherwise waits for Continue once.
+    /// Each sync gets one batch under the saved Astra account or gateway choice.
     /// Returns false when the recording can't join, for example because a request already owns it.
     func enqueueAutomatic(_ recording: Recording, identity: CloudIdentity) -> Bool {
         guard let library, library.canRequestCloudTranscript(for: recording), !recording.transcribed,

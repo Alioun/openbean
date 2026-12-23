@@ -108,8 +108,7 @@ public struct CloudJob: Codable, Identifiable, Equatable, Sendable {
 
 public struct CloudBatch: Codable, Identifiable, Equatable, Sendable {
     public enum Hold: Codable, Equatable, Sendable {
-        /// After a restart. Resumes only after the user confirms the account again,
-        /// unless it is a verified Codex account the user approved before.
+        /// Requires confirmation or a fresh match against the original approval.
         case approval
         case unsavedChanges
         case failed(CloudFailure)
@@ -175,6 +174,8 @@ public struct CloudQueueState: Codable, Equatable, Sendable {
         for i in batches.indices {
             for j in batches[i].jobs.indices {
                 var job = batches[i].jobs[j]
+                // A gateway can change accounts while OpenBean is closed.
+                if batches[i].identity.gatewayURL != nil { job.resume.references = nil }
                 // The provider finished before the app quit. Saving or reviewing these words
                 // needs neither an upload nor another account check.
                 if job.status == .waiting, job.resume.finished {
@@ -202,14 +203,19 @@ public struct CloudQueueState: Codable, Equatable, Sendable {
 
     public func isApproved(_ identity: CloudIdentity) -> Bool { identity.isVerified && approved.contains(identity) }
 
-    /// Only the exact verified account the user approved resumes without asking.
-    public func resumesAutomatically(_ batch: CloudBatch, current: CloudIdentity) -> Bool {
-        batch.hold == .approval && batch.identity == current && isApproved(current)
+    public func canCheckApproval(_ batch: CloudBatch, syncIdentity: CloudIdentity?) -> Bool {
+        guard batch.hold == .approval else { return false }
+        return isApproved(batch.identity)
+            || (batch.automatic && batch.identity.gatewayURL != nil && batch.identity == syncIdentity)
+    }
+
+    public func resumesAutomatically(_ batch: CloudBatch, current: CloudIdentity, syncIdentity: CloudIdentity? = nil) -> Bool {
+        batch.identity == current && canCheckApproval(batch, syncIdentity: syncIdentity)
     }
 
     /// Adds a new download under sync's standing opt-in. It joins `batchID` when that batch is this
-    /// sync's and has the same account, otherwise it starts a batch. Only the verified account the
-    /// user approved starts without asking. Returns the batch, or nil when a request already owns it.
+    /// sync's and has the same destination. The identity comes from the user's saved sync choice,
+    /// never a fresh probe. Older provider-only choices wait for confirmation.
     public mutating func enqueueAutomatic(_ job: CloudJob, identity: CloudIdentity, joining batchID: UUID?) -> UUID? {
         guard !owns(job.recordingID) else { return nil }
         if let batchID, let i = batches.firstIndex(where: { $0.id == batchID && $0.automatic && $0.identity == identity }) {
@@ -217,7 +223,7 @@ public struct CloudQueueState: Codable, Equatable, Sendable {
             return batchID
         }
         var batch = CloudBatch(identity: identity, automatic: true, jobs: [job])
-        if !isApproved(identity) { batch.hold = .approval }
+        if !isApproved(identity) && identity.gatewayURL == nil { batch.hold = .approval }
         batches.append(batch)
         return batch.id
     }
