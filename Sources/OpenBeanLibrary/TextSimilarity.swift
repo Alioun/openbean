@@ -12,12 +12,21 @@ public enum TextSimilarity {
     static func closeness(_ a: String, _ b: String, threshold: Double = 0.7) -> Int? {
         let x = normalized(a), y = normalized(b)
         guard !x.isEmpty, !y.isEmpty else { return nil }
-        if x == y { return .max }
+        if x == y { return numbers(in: a) == numbers(in: b) ? .max : nil }
         if numbersDiffer(a, b) { return nil }
         let bx = bigrams(x), by = bigrams(y), shared = bx.intersection(by).count
         if min(x.count, y.count) >= 4, x.contains(y) || y.contains(x) { return shared }
         // 按短的那条算：短的大部分都在长的里面，就算同一件事
         return Double(shared) / Double(min(bx.count, by.count)) >= threshold ? shared : nil
+    }
+
+    /// 去掉空白标点后一样，数字也一样：「1/11」不是「11/1」，「$10.00」不是「$1,000」
+    static func isSame(_ a: String, _ b: String) -> Bool { normalized(a) == normalized(b) && numbers(in: a) == numbers(in: b) }
+
+    /// 阿拉伯数字，按顺序。数字里分组用的空白和千位符不算：「1,000」和「1000」一样
+    private static func numbers(in s: String) -> [Substring] {
+        s.replacingOccurrences(of: #"(?<=\d)(\s+|[.,'’](?=\d{3}(?!\d)))(?=\d)"#, with: "", options: .regularExpression)
+            .split { !$0.isNumber || $0.unicodeScalars.allSatisfy(\.properties.isIdeographic) }
     }
 
     /// 数字对不上就不是同一件事：「发票 101」不是「发票 102」。阿拉伯数字两边要一样；

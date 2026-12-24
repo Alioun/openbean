@@ -163,13 +163,17 @@ public final class TodoStore {
         var files: [UInt32: ConversationFile?] = [:]
 
         mutating func isPrivate(_ t: Todo) -> Bool {
-            if t.fromPrivate == true || t.wordPlaces.contains(where: { isPrivateSource($0, of: t) }) { return true }
-            // The app may have deleted a returned recording since `t` was read, and with it the labels. It saves what they said
-            // before it deletes them, so the record on disk knows. One that is gone went with its last recording.
-            guard t.mayReturn != nil else { return false }
+            if comesFromPrivate(t) { return true }
+            // The app may have changed the record and then the labels since `t` was read: it wrote a new summary, or it deleted a
+            // returned recording. It saves the record first, so the one on disk knows. One that is gone counts as private, and so do words it no longer has.
             let url = library.appendingPathComponent("\(TodoStore.folderName)/\(TodoStore.fileName(t.id))")
-            guard let d = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode(Todo.self, from: d) else { return true }
-            return saved.fromPrivate == true
+            guard let d = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode(Todo.self, from: d),
+                  (saved.text, saved.mine, saved.owner, saved.due) == (t.text, t.mine, t.owner, t.due) else { return true }
+            return comesFromPrivate(saved)
+        }
+
+        private mutating func comesFromPrivate(_ t: Todo) -> Bool {
+            t.fromPrivate == true || t.wordPlaces.contains { isPrivateSource($0, of: t) }
         }
 
         /// Whether the words that `t` has from this place were private there. A recording that may return counts only once it
@@ -222,8 +226,8 @@ public final class TodoStore {
         if t != todos[id] { try apply(TodoChange(saved: [t])) }
     }
 
-    public func dropLostConversations(of recording: UInt32, conversations: Set<Int>) throws {
-        try apply(TodoMatching.dropLostConversations(of: recording, conversations: conversations, todos: mentioned(in: recording)))
+    public func dropLostConversations(of recording: UInt32, in file: ConversationFile) throws {
+        try apply(TodoMatching.dropLostConversations(of: recording, in: file, todos: mentioned(in: recording)))
     }
 
     /// The user is about to delete a recording. Nobody can read its labels afterwards, so its to-dos remember now whether it

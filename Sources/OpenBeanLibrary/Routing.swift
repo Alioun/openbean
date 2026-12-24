@@ -39,4 +39,14 @@ public enum Routing {
             return !overheard && [.obsidian, .markdown].contains(destination)
         }
     }
+
+    /// Whether a to-do goes there. One said in several places goes when any of them lets it. `conversation` finds the
+    /// conversation of a place, and a to-do of a whole recording counts as personal.
+    public static func standard(todoFrom places: [TodoPlace], to destination: SyncDestination,
+                                conversation: (ConversationRef) -> Conversation?) -> Bool {
+        places.isEmpty || places.contains { place in
+            let c = place.conversation.flatMap(conversation)
+            return standard(.todos, to: destination, label: c?.label?.value, overheard: c?.overheard ?? false)
+        }
+    }
 }

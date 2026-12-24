@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import CryptoKit
 import Foundation
 
 /// 摘要和笔记什么时候可以改用户的东西（App 的 NoteService 和每日日记共用，单独放出来好测）
@@ -29,7 +30,7 @@ public enum NoteRules {
         case skip
     }
 
-    /// 用户改过这份笔记（文件修改时间晚于写入时记下的 2 秒以上）就不覆盖：自动写另存一份，手动保存先问，刷新不写；
+    /// 用户改过这份笔记（见 `edited`）就不覆盖：自动写另存一份，手动保存先问，刷新不写；
     /// 「另存」总是新文件；没改过就覆盖
     public static func existing(edited: Bool, mode: Mode) -> Existing {
         switch (edited, mode) {
@@ -40,7 +41,15 @@ public enum NoteRules {
         }
     }
 
-    public static func edited(modified: Date, writtenAt: Date) -> Bool {
-        modified.timeIntervalSince(writtenAt) > 2
+    /// 写进笔记的内容的指纹（SHA-256），跟着写入时间一起记下
+    public static func fingerprint(_ note: Data) -> String {
+        SHA256.hash(data: note).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// OpenBean 写完之后文件变了没有：内容和写的时候不一样就是用户改过，读不出来也当改过。
+    /// 以前的记录没有指纹，看修改时间是不是晚于写入时记下的 2 秒以上
+    public static func edited(_ note: Data?, fingerprint written: String?, modified: Date, writtenAt: Date) -> Bool {
+        guard let written else { return modified.timeIntervalSince(writtenAt) > 2 }
+        return note.map(fingerprint) != written
     }
 }

@@ -123,12 +123,13 @@ final class TodoReportTests: XCTestCase {
         for budget in [24_000, 400] {
             let stub = try StubServer { _ in #"{"title":"t","summary":"s"}"# }
             defer { stub.stop() }
-            _ = try await ConversationSummarizer(Summarizer(service: LLMService(endpoint: stub.url), budget: budget, timeout: 10))
-                .summarize(lines, day: friday, known: todos)
+            let summarizer = Summarizer(service: LLMService(endpoint: stub.url), budget: budget, timeout: 10)
+            _ = try await ConversationSummarizer(summarizer).summarize(lines, day: friday, known: todos)
             XCTAssertEqual(stub.requests.count, 1)
             let user = text(stub.requests[0], "user"), kept = ids.filter { user.contains($0) }
             XCTAssertEqual(kept, Array(ids.prefix(kept.count)), "the newest come first and stay")
             XCTAssertTrue(user.contains(lines[3].text), "the transcript is never cut")
+            XCTAssertEqual(GatedSummarizer(summarizer).offered(todos).map(\.id.rawValue), kept, "the app marks only these as sent")
             offered.append(kept.count)
         }
         XCTAssertEqual(offered[0], 6)

@@ -352,6 +352,24 @@ final class TodoMigrationTests: XCTestCase {
         }
     }
 
+    /// Without all its sources a tick could end up in a public recording only.
+    func testADamagedDayWaits() throws {
+        try fake.writeJSON("index.json", [FakeLibrary.entry(1, start: t0), FakeLibrary.entry(2, start: t0)])
+        for id in [1, 2] as [UInt32] { try fake.write("segments.json", conversations([[]]), id: id) }
+        let refs = [1, 2].map { ConversationRef(recording: $0, uid: 0) }
+        let whole = try day([DiaryItem(text: "Call the clinic", refs: refs)], conversations: refs)
+        try writeDay("todos.json", #"{"done":["Call the clinic"]}"#)
+        for damaged in [whole.replacingOccurrences(of: #""refs":["1#0""#, with: #""refs":["x""#),
+                        whole.replacingOccurrences(of: #""ref":"1#0""#, with: #""ref":"x""#)] {
+            XCTAssertNotEqual(damaged, whole)
+            try writeDay("day.json", damaged)
+            XCTAssertEqual(try migrate(), .init(todos: 0, unread: ["days/\(dayKey)"]))
+        }
+        try writeDay("day.json", whole)
+        XCTAssertEqual(try migrate(), .init(todos: 1, unread: []))
+        XCTAssertEqual(statuses(), ["Call the clinic": .done])
+    }
+
     /// Half of a recording would turn the merged list's copies into to-dos of their own.
     func testAnUnreadableRecordingWaitsAsAWhole() throws {
         try fake.writeJSON("index.json", [FakeLibrary.entry(1, start: t0)])

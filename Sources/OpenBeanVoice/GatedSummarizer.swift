@@ -19,14 +19,30 @@ public struct GatedSummarizer: Sendable {
     /// Summarizes one conversation. `transcript` holds the whole recording's sentences, while `marked`, `wearer` and
     /// `other` count within the conversation's `spokenLines`.
     ///
-    /// Throws `ModelGate.Refusal` for a private conversation, unless the user asked for this one request (`anyway`).
+    /// Throws `ModelGate.Refusal` for a private conversation, unless the user allowed this one summary (`anyway`).
     public func summarize(_ c: Conversation, transcript: [TimedLine], marked: Set<Int> = [], wearer: Set<Int>? = nil,
                           other: Set<Int> = [], todoCap: Int? = nil, day: CalendarDay? = nil, known: [Todo] = [],
-                          anyway: Bool = false) async throws -> ConversationSummarizer.Result {
-        guard anyway || gate.admits(c) else { throw ModelGate.Refusal() }
-        let lines = c.spokenLines.filter { transcript.indices.contains($0) }.map { transcript[$0] }
+                          anyway: SummaryPermission? = nil) async throws -> ConversationSummarizer.Result {
+        guard admits(c, anyway: anyway) || !needsRequest(c, transcript: transcript) else { throw ModelGate.Refusal() }
         return try await ConversationSummarizer(base, todoCap: todoCap)
-            .summarize(lines, marked: marked, wearer: wearer, other: other, day: day, known: known)
+            .summarize(spoken(c, transcript), marked: marked, wearer: wearer, other: other, day: day, known: known)
+    }
+
+    /// Whether the model may read this conversation, by its label or by the user's permission
+    public func admits(_ c: Conversation, anyway: SummaryPermission?) -> Bool {
+        gate.admits(c) || anyway?.covers(c, by: base.backend) == true
+    }
+
+    /// The known to-dos that fit into the request for a conversation's summary. The others aren't sent.
+    public func offered(_ known: [Todo]) -> [Todo] { ConversationSummarizer.fitting(known, budget: base.budget / 4) }
+
+    /// Whether a summary of this conversation takes a model. A few words are called a fragment without one.
+    public func needsRequest(_ c: Conversation, transcript: [TimedLine]) -> Bool {
+        !ConversationSummarizer.isFragment(spoken(c, transcript))
+    }
+
+    private func spoken(_ c: Conversation, _ transcript: [TimedLine]) -> [TimedLine] {
+        c.spokenLines.filter { transcript.indices.contains($0) }.map { transcript[$0] }
     }
 
     /// Summarizes a recording from its transcript. `skipped` are the sentences dictated into other apps.
@@ -52,7 +68,11 @@ public struct GatedSummarizer: Sendable {
         let open = file.segments.filter { gate.admits($0) && $0.summary != nil }
         if open.isEmpty, !hidden.isEmpty {
             let own = hidden.compactMap(\.summary)
-            if own.count == 1 { return (RecordingSummary(own[0]), nil) }
+            if own.count == 1 {
+                var others = file
+                others.segments.removeAll { $0.summary != nil }
+                return (RecordingSummary(own[0]), gate.leftOut(of: others))
+            }
             throw own.isEmpty && hidden.allSatisfy { $0.kind != nil } ? Summarizer.Failure.tooShort : ModelGate.Refusal() as any Error
         }
         guard !open.isEmpty else { throw Summarizer.Failure.tooShort }
@@ -102,7 +122,7 @@ private extension Speaker {
     }
 }
 
-extension RecordingSummary {
+public extension RecordingSummary {
     /// A recording with one conversation has that conversation's summary
     init(_ s: ConversationSummary) {
         self.init(title: s.title, summary: s.summary, keyPoints: s.keyPoints, actionItems: s.todos)

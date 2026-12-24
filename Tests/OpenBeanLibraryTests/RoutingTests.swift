@@ -40,4 +40,19 @@ final class RoutingTests: XCTestCase {
             }
         }
     }
+
+    func testATodoGoesWhenOneOfItsPlacesLetsIt() {
+        var f = ConversationFile.build([.init(start: 0, end: 5, text: "one"), .init(start: 1000, end: 1005, text: "two")],
+                                       recordingStart: Date(timeIntervalSince1970: 1_797_000_000), wallApprox: false)
+        f.segments[1].label = AppliedLabel(.private, source: .manual, at: .distantPast, by: "mac")
+        let open = TodoPlace.conversation(ConversationRef(recording: 1, uid: 0)), hidden = TodoPlace.conversation(ConversationRef(recording: 1, uid: 1))
+        func goes(_ places: [TodoPlace], to d: SyncDestination) -> Bool {
+            Routing.standard(todoFrom: places, to: d) { r in f.segments.first { $0.uid == r.uid } }
+        }
+        XCTAssertTrue(goes([hidden], to: .markdown))
+        XCTAssertFalse(goes([hidden], to: .todoist))
+        XCTAssertTrue(goes([hidden, open], to: .todoist))
+        XCTAssertTrue(goes([.recording(1)], to: .todoist))
+        XCTAssertTrue(goes([], to: .todoist))
+    }
 }

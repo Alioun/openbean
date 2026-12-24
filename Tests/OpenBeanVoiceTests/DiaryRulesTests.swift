@@ -35,6 +35,15 @@ final class TextSimilarityTests: XCTestCase {
         XCTAssertEqual(TextSimilarity.dedupe(["周三前把报价发给刘经理", "把报价发给刘经理", "约牙医"]).count, 2)
     }
 
+    func testSameTextNeedsTheSameNumbers() {
+        for (a, b) in [("Order lunch for 1/11", "Order lunch for 11/1"), ("Pay $10.00", "Pay $1,000"), ("Buy 1.5 kg", "Buy 15 kg")] {
+            XCTAssertFalse(TextSimilarity.similar(a, b), a)
+        }
+        for (a, b) in [("Pay $1,000.", "Pay $1000"), ("Pay 1.234.567 €", "Pay 1 234 567 €"), ("Call 030 123 456", "Call 030123456"), ("Buy 1.5 kg", "buy 1,5 kg")] {
+            XCTAssertTrue(TextSimilarity.similar(a, b), a)
+        }
+    }
+
     func testDifferentNumbersAreNeverSimilar() {
         XCTAssertFalse(TextSimilarity.similar("Pay invoice 101", "Pay invoice 102"))
         XCTAssertFalse(TextSimilarity.similar("Pay invoice 101", "Pay invoices 101 and 102"))
@@ -66,9 +75,19 @@ final class NoteRulesTests: XCTestCase {
         XCTAssertEqual(NoteRules.existing(edited: false, mode: .refresh), .overwrite)
         XCTAssertEqual(NoteRules.existing(edited: true, mode: .replace), .overwrite)
         XCTAssertEqual(NoteRules.existing(edited: false, mode: .newFile), .newFile)
-        let t = Date()
-        XCTAssertFalse(NoteRules.edited(modified: t.addingTimeInterval(1.5), writtenAt: t))
-        XCTAssertTrue(NoteRules.edited(modified: t.addingTimeInterval(3), writtenAt: t))
+    }
+
+    func testAnEditRightAfterTheNoteWasWrittenCounts() {
+        let t = Date(), note = Data("written".utf8), written = NoteRules.fingerprint(note)
+        func edited(_ data: Data?, _ fingerprint: String?, after seconds: Double) -> Bool {
+            NoteRules.edited(data, fingerprint: fingerprint, modified: t.addingTimeInterval(seconds), writtenAt: t)
+        }
+        XCTAssertTrue(edited(Data("written, and more".utf8), written, after: 0.5))
+        XCTAssertFalse(edited(note, written, after: 60), "a sync tool saved the same text again")
+        XCTAssertTrue(edited(nil, written, after: 0), "nobody can tell what is in it")
+        // Records from before the fingerprint
+        XCTAssertFalse(edited(Data("written, and more".utf8), nil, after: 1.5))
+        XCTAssertTrue(edited(note, nil, after: 3))
     }
 }
 

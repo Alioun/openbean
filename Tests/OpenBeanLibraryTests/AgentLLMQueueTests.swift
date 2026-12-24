@@ -48,6 +48,14 @@ final class AgentLLMQueueTests: XCTestCase {
         XCTAssertNotNil(queue.request(early.id))
     }
 
+    /// The app that waited is gone, and a conversation in a request may be private by now
+    func testANewLaunchHandsOutNoOldRequest() throws {
+        for n in ["a", "b"] { try queue.submit(request(n)) }
+        queue.removeAll()
+        XCTAssertTrue(queue.pending(now: t0).isEmpty)
+        XCTAssertNil(try queue.claimNext(by: .init(), now: t0))
+    }
+
     func testAnswerRefusesUnknownAnsweredAndExpired() throws {
         let r = request("a")
         try queue.submit(r)

@@ -75,13 +75,15 @@ final class DaysTests: XCTestCase {
 
         let messy = """
         {"date": "2026-11-13", "extra": 1, "status": "weird",
-         "conversations": [{"ref": "9#1", "wallStart": "2026-11-13T01:00:00Z"}, {"ref": "bad"}, 7],
+         "conversations": [{"ref": "9#1", "wallStart": "2026-11-13T01:00:00Z", "wallEnd": "2026-11-13T01:10:00Z"}, {"ref": "bad"}, 7],
          "diary": {"overview": "o", "todos": [{"text": "x", "refs": ["9#1", "nope"]}, {"refs": []}], "people": "no"}}
         """
         let m = try JSONDecoder().decode(DayFile.self, from: Data(messy.utf8))
         XCTAssertEqual(m.status, .brief)
         XCTAssertEqual(m.conversations.count, 1)
-        XCTAssertEqual(m.diary?.todos, [DiaryItem(text: "x", refs: [r])])
+        XCTAssertTrue(m.isDamaged)
+        XCTAssertEqual(m.diary?.todos.map(\.text), ["x"])
+        XCTAssertEqual(m.diary?.todos.map(\.refs), [[r]])
         XCTAssertEqual(m.diary?.people, [])
         XCTAssertEqual(m.dayStartHour, 4)
     }
@@ -111,10 +113,12 @@ final class DaysTests: XCTestCase {
     /// 有「要点」之前写的日文件照样能读：没有这一项就是空
     func testOldDiaryWithoutHighlightsDecodes() throws {
         let old = """
-        {"version": 1, "date": "2026-11-13", "status": "diary", "signature": "s", "conversations": [],
+        {"version": 1, "date": "2026-11-13", "status": "diary", "signature": "s",
+         "conversations": [{"ref": "9#1", "wallStart": "2026-11-13T01:00:00Z", "wallEnd": "2026-11-13T01:10:00Z"}],
          "diary": {"overview": "o", "decisions": [{"text": "d", "refs": ["9#1"]}], "todos": [], "people": [], "things": []}}
         """
         let m = try JSONDecoder().decode(DayFile.self, from: Data(old.utf8))
+        XCTAssertFalse(m.isDamaged)
         XCTAssertEqual(m.diary?.highlights, [])
         XCTAssertEqual(m.diary?.decisions.map(\.text), ["d"])
         XCTAssertEqual(m.diary?.overview, "o")

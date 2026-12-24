@@ -294,7 +294,7 @@ enum DemoData {
         }
         func dayConversations(_ cs: [(Recording, Conversation)]) -> [DayConversation] {
             cs.map { DayConversation(ref: ConversationRef(recording: $0.0.id, uid: $0.1.uid), wallStart: $0.1.wallStart,
-                                     wallEnd: $0.1.wallEnd, kind: $0.1.kind, title: $0.1.summary?.title, summary: $0.1.summary?.summary) }
+                                     wallEnd: $0.1.wallEnd, hash: $0.1.hash, kind: $0.1.kind, title: $0.1.summary?.title, summary: $0.1.summary?.summary) }
         }
         func ref(_ cs: [(Recording, Conversation)], _ title: String) -> [ConversationRef] {
             cs.filter { $0.1.summary?.title.hasPrefix(title) == true }.map { ConversationRef(recording: $0.0.id, uid: $0.1.uid) }

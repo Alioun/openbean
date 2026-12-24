@@ -140,26 +140,45 @@ final class DiaryService {
     /// 最近一次段摘要没写完的退避状态（日记那一层用来给出原因）
     @ObservationIgnored private var lastSegmentState: RetryLedger.State = .allowed
 
-    /// labelsNewer：也重写标签比摘要新的段（只有手动写某天的日记时）
-    private func summarize(_ id: UInt32, force: Bool, backend: (any LLMBackend)?, labelsNewer: Bool = false) async throws {
+    /// 现在的模型该写、还没写摘要的段。没有模型时按设备外的算
+    private func awaitsSummary(_ c: Conversation) -> Bool {
+        c.kind == nil && ModelGate(sendsTextOffDevice: notes?.backend?.sendsTextOffDevice ?? true).admits(c)
+    }
+
+    /// labelsNewer：也重写标签比摘要新的段（只有手动写某天的日记时）。anyway：只写用户允许的这一段，私密的也发
+    func summarize(_ id: UInt32, force: Bool, backend: (any LLMBackend)?, labelsNewer: Bool = false, anyway: SummaryPermission? = nil) async throws {
         guard let library, let notes, let r = library.recordings.first(where: { $0.id == id }), r.transcribed, !r.isDictation else { return }
-        let todo = library.conversations.conversations(id).filter { force || $0.kind == nil || (labelsNewer && self.labelsNewer(r, $0)) }
+        let todo = library.conversations.conversations(id).filter {
+            anyway.map { [uid = $0.uid] in $0.conversation.uid == uid } ?? (force || $0.kind == nil || (labelsNewer && self.labelsNewer(r, $0)))
+        }
         guard !todo.isEmpty else { try dropLostTodos(id); return }
         guard let backend else { throw URLError(.badURL) }
         // Keep the text and the indices of excluded dictations from the same transcript.
         let segs = library.transcript(id)
         guard await backend.check() == .ok else { throw URLError(.cannotConnectToHost) }
-        let summarizer = ConversationSummarizer(await notes.summarizer(backend), todoCap: settings.todoCap)
+        let gated = GatedSummarizer(await notes.summarizer(backend))
+        let cap = settings.todoCap
+        let timed = segs.map { TimedLine(start: $0.start, text: $0.text) }
         let t0 = Date()
         var calls = 0, dropped = 0, droppedMine = 0, labelled = 0, unverified = 0
         let spans = segs.map { (start: $0.start, end: $0.end) }
         lastSegmentState = .allowed
-        for c in todo {
+        // 私密的先写：切开后，旧待办先由说它的那段认走
+        var rest = Array((todo.filter(\.isPrivate) + todo.filter { !$0.isPrivate }).reversed())
+        while let next = rest.popLast() {
+            // 等别的段的时候标签可能改了、段可能重新切过，照现在的来
+            let ref = ConversationRef(recording: id, uid: next.uid)
+            guard let file = library.conversations.file(id), let c = file.segments.first(where: { $0.uid == next.uid }),
+                  c.hash == next.hash else { continue }
             // 用户在这段里做了重点标记的句子：送给模型的转写里注明（下标相对这段）
             // 录音豆在录时用语音输入说的句子（Conversation.voiceTyping）不送给模型
             let spoken = c.spokenLines
             guard !spoken.isEmpty else { continue }
-            let ref = ConversationRef(recording: id, uid: c.uid)
+            let asks = gated.needsRequest(c, transcript: timed)
+            guard !asks || gated.admits(c, anyway: anyway) else {
+                Log.write("段摘要 \(ref)：私密，模型在设备外，" + (anyway == nil ? "跳过" : "用户允许之后变了，不发"))
+                continue
+            }
             guard c.isCut(from: segs) else {
                 Log.write("段摘要 \(ref)：段和现在的转写对不上，跳过")
                 continue
@@ -184,16 +203,19 @@ final class DiaryService {
             let wearer = stats.map { _ in Set(spoken.enumerated().filter { segs[$0.element].isWearer == true }.map(\.offset)) }
             // 别人说的句子也标出来（[other]）；isWearer 为 nil 的是不知道（[?]），不当作别人
             let other = stats == nil ? [] : Set(spoken.enumerated().filter { segs[$0.element].isWearer == false }.map(\.offset))
-            var source = TodoMatching.Source(place: .conversation(ref), at: c.wallStart, conversations: library.conversations.uids(id))
+            var source = TodoMatching.Source(c, of: id, in: file)
             var res: ConversationSummarizer.Result
             do {
                 // 用 agent 当大模型时告诉它这是哪一段
-                res = try await LLMPurpose.$current.withValue("conversation summary \(ref)") {
-                    try await summarizer.summarize(spoken.map { TimedLine(start: segs[$0].start, text: segs[$0].text) }, marked: marked,
-                                                   wearer: wearer, other: other, day: CalendarDay(c.wallStart),
-                                                   known: notes.todos.candidates(for: source, isPrivate: c.isPrivate,
-                                                                                     gate: ModelGate(sendsTextOffDevice: backend.sendsTextOffDevice)))
+                let known = gated.offered(notes.todos.candidates(for: source, isPrivate: c.isPrivate, gate: gated.gate))
+                let sent = asks ? notes.sources(of: known).union([.conversation(ref)]) : []
+                res = try await notes.send(sent, through: gated.gate, purpose: "conversation summary \(ref)", allowed: anyway?.conversation) {
+                    try await gated.summarize(c, transcript: timed, marked: marked, wearer: wearer, other: other, todoCap: cap,
+                                              day: CalendarDay(c.wallStart), known: known, anyway: anyway)
                 }
+            } catch is NoteService.Withdrawn {
+                rest.append(next)
+                continue
             } catch {
                 if RetryLedger.counts(error) {
                     ledger.failed(lk, signature: c.hash, reason: RetryLedger.reason(error))
@@ -211,14 +233,14 @@ final class DiaryService {
             unverified += res.unverifiedMine
             if stats != nil { labelled += 1 }
             // 等大模型的时候可能重新切过段：这段没了或文字变了，这份摘要和里面的待办都不要
-            let live = library.conversations.conversations(id)
-            guard live.contains(where: { $0.uid == c.uid && $0.hash == c.hash }) else { continue }
-            source.conversations = Set(live.map(\.uid))
+            guard let now = library.conversations.file(id),
+                  now.segments.contains(where: { $0.uid == c.uid && $0.hash == c.hash }) else { continue }
+            source = .init(c, of: id, in: now, isWritten: res.summary != nil)
             try notes.todos.reconcile(res.todos, from: source)
             // 段摘要里存一份记录现在的样子，MCP 和写日记时读
             res.summary?.list(notes.todos.todos(in: [source.place]))
-            library.conversations.setSummary(ref, hash: c.hash, kind: res.kind, summary: res.summary,
-                                             model: backend.modelName, wearer: stats, guess: res.label)
+            guard library.conversations.setSummary(ref, hash: c.hash, kind: res.kind, summary: res.summary,
+                                                   model: backend.modelName, wearer: stats, guess: res.label) else { throw NoteService.NotSaved() }
         }
         try dropLostTodos(id)
         Log.write(String(format: "段摘要 %u：%d 段，%d 次调用，%.0f 秒，丢掉转写里找不到的名字 %d 个",
@@ -226,28 +248,38 @@ final class DiaryService {
                   + (labelled > 0 ? "；\(labelled) 段带本人标签，对不上本人原话、改成别人的待办 \(droppedMine) 条，说是本人说的、核不出来的要点 \(unverified) 条" : ""))
     }
 
-    /// 重新切段后有的段没了，它们的话在别的段里。剩下的段都有摘要之后，只有没了的段提过的待办去掉
+    /// 重新切段后有的段没了，它们的话在别的段里。剩下的公开段都有摘要之后，只有没了的段提过的待办去掉
     private func dropLostTodos(_ id: UInt32) throws {
-        guard let notes, let live = library?.conversations.conversations(id),
-              !live.isEmpty, live.allSatisfy({ $0.kind != nil }) else { return }
-        try notes.todos.dropLostConversations(of: id, conversations: Set(live.map(\.uid)))
+        guard let notes, let file = library?.conversations.file(id) else { return }
+        try notes.todos.dropLostConversations(of: id, in: file)
     }
 
     /// 开着日记时整条录音的摘要：以段摘要为准。一段直接用；多段时用合并提示词合成一份（一次调用）
-    func recordingSummary(_ id: UInt32, force: Bool) async throws -> RecordingSummary {
+    /// 模型在设备外时，私密的段不参加合并，leftOut 记着它们的时间
+    func recordingSummary(_ id: UInt32, force: Bool) async throws -> (summary: RecordingSummary, leftOut: [ClosedRange<Double>]?) {
         try await summarize(id, force: force, backend: notes?.backend)
         guard let library, let notes, let backend = notes.backend else { throw URLError(.badURL) }
-        let conversations = library.conversations.conversations(id)
-        let parts = conversations.compactMap(\.summary)
-            .map { RecordingSummary(title: $0.title, summary: $0.summary, keyPoints: $0.keyPoints, actionItems: $0.todos) }
-        guard !parts.isEmpty else { throw Summarizer.Failure.tooShort }
-        let segs = library.transcript(id)
-        guard conversations.allSatisfy({ $0.isCut(from: segs) }) else { throw TranscriptChanged() }
-        let sample = String(conversations.flatMap { $0.spokenTexts(in: segs) }.joined().prefix(4000))
-        let merger = await notes.summarizer(backend)
-        return try await LLMPurpose.$current.withValue("recording summary \(id) (merging its conversations)") {
-            try await merger.merge(parts, languageSample: sample).0
+        let gated = GatedSummarizer(await notes.summarizer(backend))
+        guard var file = library.conversations.file(id) else { throw Summarizer.Failure.tooShort }
+        for i in file.segments.indices {
+            let ref = ConversationRef(recording: id, uid: file.segments[i].uid)
+            file.segments[i].summary = file.segments[i].summary.map { notes.todos.summary($0, of: ref, gate: gated.gate) }
         }
+        let segs = library.transcript(id)
+        guard file.segments.allSatisfy({ $0.isCut(from: segs) }) else { throw TranscriptChanged() }
+        let texts = segs.map(\.text)
+        let open = file.segments.filter { $0.summary != nil && gated.gate.admits($0) }.map { ConversationRef(recording: id, uid: $0.uid) }
+        // 只有一份时直接用，不发请求
+        let sent = open.count > 1 ? carried(by: open, through: gated.gate) : []
+        return try await notes.send(sent, through: gated.gate, purpose: "recording summary \(id) (merging its conversations)") { [file] in
+            try await gated.merge(file, transcript: texts)
+        }
+    }
+
+    /// 这几段的段摘要里可能有哪些段的话：待办可能是和别的段共用的
+    private func carried(by refs: [ConversationRef], through gate: ModelGate) -> Set<TodoPlace> {
+        let places = refs.map { TodoPlace.conversation($0) }
+        return notes?.sources(of: notes?.todos.todos(in: places, gate: gate) ?? []).union(places) ?? Set(places)
     }
 
     // MARK: 日
@@ -321,12 +353,16 @@ final class DiaryService {
         notes?.enqueue { [weak self] in for k in keys.sorted() { await self?.refreshDay(k) } }
     }
 
+    private func dayKeys() -> [String] {
+        (try? FileManager.default.contentsOfDirectory(atPath: AppPaths.library.appendingPathComponent("days").path)) ?? []
+    }
+
+    /// 读坏了的那天说不清有哪些录音，也算
     private func daysReferencing(_ id: UInt32) -> Set<String> {
-        let dir = AppPaths.library.appendingPathComponent("days")
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
-        return Set(names.filter { name in
-            let f = cache[name] ?? DayFile.read(DayFile.url(library: AppPaths.library, date: name))
-            return f?.conversations.contains { $0.ref.recording == id } ?? false
+        Set(dayKeys().filter { name in
+            let url = DayFile.url(library: AppPaths.library, date: name)
+            return (cache[name] ?? DayFile.read(url)).map { $0.isDamaged || $0.conversations.contains { $0.ref.recording == id } }
+                ?? FileManager.default.fileExists(atPath: url.path)
         })
     }
 
@@ -349,15 +385,44 @@ final class DiaryService {
         return e
     }()
 
+    /// 这天的段、每段佩戴者说了多少和输入的签名，都取自同一时刻。有段和现在的转写对不上时记下原因，返回 nil
+    private func dayInputs(_ key: String, _ day0: Date) -> (included: [(Recording, Conversation)], shares: [ConversationRef: Double], signature: String)? {
+        guard let library else { return nil }
+        let included = gather(boundary.interval(of: day0))
+        // 每段佩戴者说了多少（按现在的标签算，代码算，不经大模型）；没有能用的标签时 nil
+        var shares: [ConversationRef: Double] = [:]
+        for (id, items) in Dictionary(grouping: included, by: { $0.0.id }) {
+            let t = library.transcript(id)
+            guard items.allSatisfy({ $0.1.isCut(from: t) }) else {
+                Log.write("日记 \(key)：录音 \(id) 的段和现在的转写对不上，下次再试")
+                problems[key] = DayProblem(kind: .transcriptChanged, failures: 0, reason: "")
+                return nil
+            }
+            for (r, c) in items {
+                if let s = wearerStats(r, c, t)?.share { shares[ConversationRef(recording: id, uid: c.uid)] = s }
+            }
+        }
+        // 带标签的一天签名换一个版本（带标签的做法改了就换：v3 只标本人，v4 要点分说话人）；没有标签的日子签名和以前一样，不会重写
+        let signature = DayFile.signature(included.map { r, c in
+            // 键要排序：不排序时 JSONEncoder 的键顺序每次可能不同，签名跟着变，内容没变也会重写日记
+            let s = (try? Self.signatureEncoder.encode(c.summary)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+            let share = shares[ConversationRef(recording: r.id, uid: c.uid)].map { String(format: "|wearer=%.2f", $0) } ?? ""
+            // 没有私密段的日子签名和以前一样
+            return "\(r.id)#\(c.uid)|\(c.hash)|\(c.kind ?? "")|\(s)|marks=\(c.marks)" + share + (c.isPrivate ? "|private" : "")
+        } + [shares.isEmpty ? "diary-v2" : "diary-v4-speakers", "start=\(settings.dayStartHour)", "tz=\(TimeZone.current.identifier)"])
+        return (included, shares, signature)
+    }
+
     /// 重算某一天的日记。返回 .written 也包括「输入没变，不用重写」和「这天已经没有录音」
     @discardableResult
     func refreshDay(_ key: String, force: Bool = false) async -> SyncRun.DiaryResult {
         guard settings.mode.writesDiary, let library, let notes, let day0 = DayFile.day(key, calendar: boundary.calendar) else { return .written }
         let url = DayFile.url(library: AppPaths.library, date: key)
-        var included = gather(boundary.interval(of: day0))
-        guard !included.isEmpty else {
+        let found = gather(boundary.interval(of: day0))
+        guard !found.isEmpty else {
             // 这天的录音都删了：日文件跟着去掉（知识库里的日记笔记不动）
             if FileManager.default.fileExists(atPath: url.path) {
+                rememberRecordings(key)
                 try? FileManager.default.removeItem(at: url)
                 Log.write("日记 \(key)：已经没有录音，去掉日文件")
             }
@@ -367,37 +432,17 @@ final class DiaryService {
             return .written
         }
         // 先把段摘要补齐；没补齐就不写（不写半成品）。手动写这天时，标签比摘要新的段也重写（只这一天的段）
-        let stale = force ? Set(included.filter { labelsNewer($0.0, $0.1) }.map(\.0.id)) : []
+        let stale = force ? Set(found.filter { labelsNewer($0.0, $0.1) }.map(\.0.id)) : []
         if !stale.isEmpty { Log.write("日记 \(key)：\(stale.count) 条录音有段的本人标签比段摘要新，重写这些段") }
-        for id in Set(included.filter { $0.1.kind == nil }.map(\.0.id)).union(stale).sorted() {
+        for id in Set(found.filter { awaitsSummary($0.1) }.map(\.0.id)).union(stale).sorted() {
             let target = DiaryTarget(settings)
             guard await summarizeConversations(id, force: false, backend: target.backend, labelsNewer: stale.contains(id)) else {
                 Log.write("日记 \(key)：段摘要没写完，下次再试")
                 return await failure(key, target: target)
             }
         }
-        included = gather(boundary.interval(of: day0))
-        // 每段佩戴者说了多少（按现在的标签算，代码算，不经大模型）；没有能用的标签时 nil
-        var shares: [ConversationRef: Double] = [:]
-        for (id, items) in Dictionary(grouping: included, by: { $0.0.id }) {
-            let t = library.transcript(id)
-            guard items.allSatisfy({ $0.1.isCut(from: t) }) else {
-                Log.write("日记 \(key)：录音 \(id) 的段和现在的转写对不上，下次再试")
-                problems[key] = DayProblem(kind: .transcriptChanged, failures: 0, reason: "")
-                return .failed
-            }
-            for (r, c) in items {
-                if let s = wearerStats(r, c, t)?.share { shares[ConversationRef(recording: id, uid: c.uid)] = s }
-            }
-        }
-        // 带标签的一天签名换一个版本（带标签的做法改了就换：v3 只标本人，v4 要点分说话人）；没有标签的日子签名和以前一样，不会重写
-        let sig = DayFile.signature(included.map { r, c in
-            // 键要排序：不排序时 JSONEncoder 的键顺序每次可能不同，签名跟着变，内容没变也会重写日记
-            let s = (try? Self.signatureEncoder.encode(c.summary)).map { String(decoding: $0, as: UTF8.self) } ?? ""
-            let share = shares[ConversationRef(recording: r.id, uid: c.uid)].map { String(format: "|wearer=%.2f", $0) } ?? ""
-            return "\(r.id)#\(c.uid)|\(c.hash)|\(c.kind ?? "")|\(s)|marks=\(c.marks)" + share
-        } + [shares.isEmpty ? "diary-v2" : "diary-v4-speakers", "start=\(settings.dayStartHour)", "tz=\(TimeZone.current.identifier)"])
-        if !force, let old = DayFile.read(url), old.version == DayFile.currentVersion, old.signature == sig {
+        guard let (before, _, sig) = dayInputs(key, day0) else { return .failed }
+        if !force, let old = DayFile.read(url), old.version == DayFile.currentVersion, old.signature == sig, !old.isDamaged {
             if notes.notesFolder != nil, noteRecord(key) == nil { writeNote(old) }
             problems[key] = nil
             return .written
@@ -411,7 +456,24 @@ final class DiaryService {
             problems[key] = Self.problem(st)
             return .failed
         }
-        // Collect quotes before awaiting the backend. A new transcript can replace these lines while we wait.
+        let target = DiaryTarget(settings)
+        let gate = ModelGate(sendsTextOffDevice: target.backend?.sendsTextOffDevice ?? true)
+        let backendReady = before.contains { gate.admits(isPrivate: $0.1.isPrivate) } ? await target.backend?.check() == .ok : true
+        guard let backend = target.backend, backendReady else {
+            Log.write("日记 \(key)：服务不可用，下次再试")
+            problems[key] = DayProblem(kind: .unreachable, failures: 0, reason: "unreachable")
+            return .unavailable(target.issue)
+        }
+        working.insert(key)
+        defer { working.remove(key) }
+        let gated = GatedSummarizer(await notes.summarizer(backend))
+        // Labels, transcripts and to-dos can change while we wait. From here to `send` nothing waits,
+        // so the request's text and the conversations it is checked for come from the same state.
+        guard let (included, shares, now) = dayInputs(key, day0) else { return .failed }
+        guard now == sig else {
+            Log.write("日记 \(key)：等的时候这天的段变了，照现在的重写")
+            return await refreshDay(key, force: force)
+        }
         // 当天的重点标记：每个标记的时刻、所在的段和前后的原话（代码摘，不经大模型）
         let marks = Dictionary(grouping: included, by: { $0.0.id }).flatMap { id, items -> [DiaryMark] in
             let t = library.transcript(id)
@@ -419,28 +481,30 @@ final class DiaryService {
                                      spans: t.map { ($0.start, $0.end) }, texts: t.map(\.text))
         }.sorted { $0.wall < $1.wall }
         var sample = ""
+        let hidden = Set(included.filter { $0.1.isPrivate }.map { ConversationRef(recording: $0.0.id, uid: $0.1.uid) })
         let inputs = included.map { r, c in
             let texts = c.spokenTexts(in: library.transcript(r.id))
             if sample.count < 4000 { sample += texts.joined().prefix(4000 - sample.count) }
             let ref = ConversationRef(recording: r.id, uid: c.uid)
             return DiaryWriter.Input(ref: ref, wallStart: c.wallStart, wallEnd: c.wallEnd,
-                                     kind: c.kind, summary: c.summary, chars: texts.reduce(0) { $0 + $1.count },
+                                     kind: c.kind, summary: c.summary.map { notes.todos.summary($0, of: ref, gate: gate) },
+                                     chars: texts.reduce(0) { $0 + $1.count },
                                      marks: marks.filter { $0.ref == ref }.map { $0.quote.joined(separator: " ") }
                                          .filter { !$0.isEmpty }, wearerShare: shares[ref])
         }
-        let target = DiaryTarget(settings)
-        guard let backend = target.backend, await backend.check() == .ok else {
-            Log.write("日记 \(key)：服务不可用，下次再试")
-            problems[key] = DayProblem(kind: .unreachable, failures: 0, reason: "unreachable")
-            return .unavailable(target.issue)
-        }
-        working.insert(key)
-        defer { working.remove(key) }
+        let open = inputs.filter { gate.admits(isPrivate: hidden.contains($0.ref)) }
         let t0 = Date()
-        let out: DiaryWriter.Output
+        let out: DiaryWriter.Output, leftOut: [ConversationRef]?
         do {
-            let writer = DiaryWriter(await notes.summarizer(backend))
-            out = try await LLMPurpose.$current.withValue("diary \(key)") { try await writer.write(inputs, languageSample: sample) }
+            let words = sample
+            let isBrief = DiaryWriter.isBrief(open)
+            func sources(_ inputs: [DiaryWriter.Input]) -> Set<TodoPlace> { isBrief ? [] : carried(by: inputs.map(\.ref), through: gate) }
+            (out, leftOut) = try await notes.send(sources(open), through: gate, carrying: library.conversations.times(of: sources(DiaryWriter.usable(open))), purpose: "diary \(key)") {
+                try await gated.diary(inputs, private: hidden, languageSample: words)
+            }
+        } catch is NoteService.Withdrawn {
+            Log.write("日记 \(key)：等的时候有一段标成了私密，照现在的标签重写")
+            return await refreshDay(key, force: force)
         } catch {
             Log.write("日记 \(key) 没写成：\(error)，下次再试")
             if RetryLedger.counts(error) {
@@ -460,14 +524,15 @@ final class DiaryService {
                           status: out.status,
                           conversations: included.map { r, c in
                               DayConversation(ref: ConversationRef(recording: r.id, uid: c.uid), wallStart: c.wallStart,
-                                              wallEnd: c.wallEnd, wallApprox: c.wallApprox, kind: c.kind,
+                                              wallEnd: c.wallEnd, hash: c.hash, wallApprox: c.wallApprox, kind: c.kind,
                                               title: c.summary?.title, summary: c.summary?.summary,
                                               wearerShare: shares[ConversationRef(recording: r.id, uid: c.uid)])
                           },
                           diary: diary, model: backend.modelName, createdAt: Date(),
-                          stats: DayStats(calls: out.calls, seconds: secs, dropped: out.dropped), marks: marks)
+                          stats: DayStats(calls: out.calls, seconds: secs, dropped: out.dropped), marks: marks, leftOut: leftOut)
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            rememberRecordings(key)
             try day.encoded().write(to: url, options: .atomic)
         } catch {
             Log.write("写日文件失败 \(key)：\(error)")
@@ -499,6 +564,17 @@ final class DiaryService {
         return try? JSONDecoder().decode(NoteRecord.self, from: d)
     }
 
+    /// 日文件要换掉或去掉了：里面的录音记到日记笔记的记录里，以后标成私密时还找得到这份笔记
+    private func rememberRecordings(_ key: String) {
+        guard var record = noteRecord(key), let old = cache[key] ?? DayFile.read(DayFile.url(library: AppPaths.library, date: key)) else { return }
+        let known = Set(record.recordings ?? []), all = known.union(old.conversations.map(\.ref.recording))
+        guard all != known else { return }
+        record.recordings = all.sorted()
+        do { try JSONEncoder().encode(record).write(to: noteRecordURL(key), options: .atomic) } catch {
+            Log.write("日记 \(key)：没记下笔记里有过的录音：\(error)")
+        }
+    }
+
     /// 日记笔记所在的文件夹：设置里的相对路径（规则见 DiaryNote.folder）；不合规时用默认的子文件夹
     var noteFolder: URL? {
         guard let dir = notes?.notesFolder else { return nil }
@@ -521,28 +597,64 @@ final class DiaryService {
                          media: String(localized: "media"), marks: String(localized: "Marked moments"),
                          highlights: String(localized: "Highlights"), myTodos: String(localized: "My to-dos"),
                          otherTodos: String(localized: "Other people's to-dos"), saidByMe: String(localized: "said by you"),
-                         saidByOthers: String(localized: "said by others"))
+                         saidByOthers: String(localized: "said by others"), noSummary: NoteService.noSummaryText)
     }
 
-    /// 写（或重写）某天的日记笔记。规则同逐条笔记：没被改过就原地覆盖；用户改过就不动它，另写一份
-    func writeNote(_ day: DayFile) {
-        guard settings.mode.writesDiary, let notes, let folder = noteFolder else { return }
+    /// 提到这条录音的、或以前提到过的那几天的日记笔记，和它们现在该写成什么样
+    func writtenNotes(touching id: UInt32) -> [(path: String, now: String)] {
+        let referencing = daysReferencing(id)
+        return dayKeys().sorted().flatMap { k -> [(path: String, now: String)] in
+            guard let record = noteRecord(k), referencing.contains(k) || record.recordings?.contains(id) == true else { return [] }
+            let paths = record.paths
+            let day = cache[k] ?? DayFile.read(DayFile.url(library: AppPaths.library, date: k))
+            let now = if let day, let notes, let folder = noteFolder { noteText(of: day, in: folder, notes) } else { "" }
+            return paths.map { ($0, now) }
+        }
+    }
+
+    /// 标签变了：这几天的日记笔记按现在的标签再写一遍。不问大模型，用户改过的、没写过的都不动
+    func rewriteNotes(touching id: UInt32) {
+        for k in daysReferencing(id).sorted() {
+            if let day = cache[k] ?? DayFile.read(DayFile.url(library: AppPaths.library, date: k)) { writeNote(day, refresh: true) }
+        }
+    }
+
+    /// 写（或重写）某天的日记笔记。规则同逐条笔记：没被改过就原地覆盖；用户改过就不动它，另写一份。
+    /// refresh：只重写写过、没被改过的那份
+    func writeNote(_ day: DayFile, refresh: Bool = false) {
+        guard settings.mode.writesDiary || refresh, let notes, let folder = noteFolder else { return }
         let fm = FileManager.default
         try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
         var target: URL?
         if let rec = noteRecord(day.date) {
             let old = URL(fileURLWithPath: rec.path)
             if old.deletingLastPathComponent().standardizedFileURL.path == folder.standardizedFileURL.path, fm.fileExists(atPath: old.path) {
-                let mod = (try? fm.attributesOfItem(atPath: old.path)[.modificationDate] as? Date) ?? .distantPast
-                if NoteRules.existing(edited: NoteRules.edited(modified: mod, writtenAt: rec.writtenAt), mode: .auto) == .newFile { Log.write("日记笔记被改过，另写一份：\(old.lastPathComponent)") } else { target = old }
+                switch NoteRules.existing(edited: rec.isEdited, mode: refresh ? .refresh : .auto) {
+                case .overwrite: target = old
+                case .newFile: Log.write("日记笔记被改过，另写一份：\(old.lastPathComponent)")
+                case .ask, .skip: break
+                }
             }
         }
+        if target == nil, refresh { return }
         if target == nil {
             var name = "\(day.date).md", n = 2
             while fm.fileExists(atPath: folder.appendingPathComponent(name).path) { name = "\(day.date)-\(n).md"; n += 1 }
             target = folder.appendingPathComponent(name)
         }
         guard let url = target else { return }
+        let text = noteText(of: day, in: folder, notes)
+        do {
+            try NoteRecord.write(text, to: url, record: noteRecordURL(day.date), after: noteRecord(day.date))
+        } catch {
+            Log.write("写日记笔记失败 \(day.date)：\(error)")
+            return
+        }
+        Log.write("已写日记笔记 \(day.date)：\(url.lastPathComponent)")
+    }
+
+    /// 这天的日记笔记现在该写成什么样
+    private func noteText(of day: DayFile, in folder: URL, _ notes: NoteService) -> String {
         var links: [ConversationRef: String] = [:]
         for c in day.conversations {
             links[c.ref] = notes.noteURL(c.ref.recording).map { DiaryNote.relativeLink(from: folder, to: $0) } ?? "openbean://open/\(c.ref.recording)"
@@ -550,17 +662,13 @@ final class DiaryService {
         let ids = Array(Set(day.conversations.map(\.ref.recording))).sorted()
         let spoken = day.conversations.reduce(0.0) { $0 + max($1.wallEnd.timeIntervalSince($1.wallStart), 0) }
         let frozen = links
-        let text = DiaryNote.render(.init(day: day, recordedSeconds: spoken, recordings: ids, labels: Self.labels) {
+        let conversations = library?.conversations
+        let marked = Dictionary(day.conversations.map { entry in
+            // 录音删了、不知道当时标的什么：当私密
+            (entry.ref, conversations?.file(entry.ref.recording)?.isPrivate(entry) ?? true ? ConversationLabel.private : conversations?.conversation(entry.ref)?.label?.value)
+        }, uniquingKeysWith: { $0 == .private ? $0 : $1 }).compactMapValues { $0 }
+        return DiaryNote.render(.init(day: day, recordedSeconds: spoken, recordings: ids, labels: Self.labels, marked: marked) {
             frozen[$0] ?? "openbean://open/\($0.recording)"
         })
-        do {
-            try text.write(to: url, atomically: true, encoding: .utf8)
-        } catch {
-            Log.write("写日记笔记失败 \(day.date)：\(error)")
-            return
-        }
-        let mod = (try? fm.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? Date()
-        if let d = try? JSONEncoder().encode(NoteRecord(path: url.path, writtenAt: mod)) { try? d.write(to: noteRecordURL(day.date), options: .atomic) }
-        Log.write("已写日记笔记 \(day.date)：\(url.lastPathComponent)")
     }
 }

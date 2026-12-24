@@ -58,7 +58,7 @@ final class ConversationLabelTests: XCTestCase {
 
     func testUnreadableLabelCountsAsPrivateUntilTheUserSetsOne() throws {
         let time = #""start":0,"end":9,"wallStart":"2026-11-12T01:00:00Z","wallEnd":"2026-11-12T01:00:09Z""#
-        for broken in [#""secret""#, #"{"value":"hush","source":"manual"}"#, #"{"value":"work","source":"moon"}"#, "7"] {
+        for broken in [#""secret""#, #"{"value":"hush","source":"manual"}"#, #"{"value":"work","source":"moon"}"#, "7", "null"] {
             let json = #"{"version":1,"segments":[{"index":0,"from":0,"to":2,"# + time + #","label":"# + broken + "}]}"
             let f = try JSONDecoder().decode(ConversationFile.self, from: Data(json.utf8))
             XCTAssertEqual(f.segments[0].label, .unreadable, broken)
@@ -129,6 +129,25 @@ final class ConversationLabelTests: XCTestCase {
         XCTAssertEqual(try read(1) { $0["end"] = 1 }.damage, .broken, "it ends before it starts")
     }
 
+    /// Without them, dictated words at a private time would look public, and words that were sent as if they stayed here.
+    func testAFieldAboutTheWholeRecordingThatCantBeReadDamagesTheFile() throws {
+        let lines = talk(0, 6) + talk(1000, 6)
+        var good = build(lines)
+        good.segments[1].label = label(.private)
+        let whole = try XCTUnwrap(JSONSerialization.jsonObject(with: good.encoded()) as? [String: Any])
+        func read(_ change: [String: Any]) throws -> ConversationFile {
+            try JSONDecoder().decode(ConversationFile.self, from: JSONSerialization.data(withJSONObject: whole.merging(change) { $1 }))
+        }
+        XCTAssertNil(try read(["voiceTyping": [6], "uploaded": true, "sentTimes": [[0, 58]]]).damage)
+        for (key, value) in ["voiceTyping": [6, "x"], "uploaded": "x", "sentTimes": [[0, "x"]], "unheard": "x"] as [String: Any] {
+            for value in [value, NSNull()] {
+                let f = try read([key: value])
+                XCTAssertEqual(f.damage, .broken, "\(key): \(value)")
+                XCTAssertEqual(f.privateLines(in: lines), Set(lines.indices), "\(key): \(value)")
+            }
+        }
+    }
+
     // MARK: A new cut
 
     private func labelled(_ lines: [ConversationFile.Line], _ labels: [AppliedLabel?]) -> ConversationFile {
@@ -183,7 +202,26 @@ final class ConversationLabelTests: XCTestCase {
         XCTAssertTrue(local.uploaded)
         XCTAssertFalse(ConversationFile.build(all, recordingStart: Date(), wallApprox: false).uploaded)
         // The cloud service heard nothing at all, or failed
-        XCTAssertTrue(ConversationFile.build(all, recordingStart: Date(), wallApprox: false, previous: .uploadedOnly()).uploaded)
+        var uncut = ConversationFile.withoutCut()
+        uncut.uploaded = true
+        XCTAssertTrue(ConversationFile.build(all, recordingStart: Date(), wallApprox: false, previous: uncut).uploaded)
+    }
+
+    /// The conversations may have been cut anew since the request was made, or not at all yet.
+    func testWhatWasSentCountsByItsTime() throws {
+        let lines = talk(0, 6) + talk(1000, 6) + talk(2000, 6)
+        var file = build(lines)
+        let second = file.segments[1].span
+        XCTAssertTrue(file.noteSent([second]))
+        XCTAssertFalse(file.noteSent([second]), "nothing new to save")
+        XCTAssertEqual(file.segments.map(\.sentOffDevice), [nil, true, nil])
+
+        var uncut = ConversationFile.withoutCut()
+        XCTAssertTrue(uncut.noteSent([0...1100]))
+        XCTAssertFalse(uncut.noteSent([0...1100]))
+        XCTAssertFalse(uncut.hasCut)
+        let saved = try JSONDecoder().decode(ConversationFile.self, from: uncut.encoded())
+        XCTAssertEqual(build(lines, previous: saved).segments.map(\.sentOffDevice), [true, true, nil])
     }
 
     func testAConversationThatOnlyTouchesAPrivateOneStaysAsItWas() {
@@ -269,10 +307,10 @@ final class ConversationLabelTests: XCTestCase {
         let fm = FileManager.default, folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let url = folder.appendingPathComponent("segments.json")
         defer { try? fm.removeItem(at: folder) }
-        func delete(_ content: Data, onRecorder: Bool = true) throws -> ConversationFile? {
+        func delete(_ content: Data, onRecorder: Bool = true, uploaded: Bool = false) throws -> ConversationFile? {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
             for name in ["segments.json", "transcript.json"] { try content.write(to: folder.appendingPathComponent(name)) }
-            try ConversationFile.removeRecording(folder, keepingPrivateTimeFrom: onRecorder ? t0 : nil)
+            try ConversationFile.removeRecording(folder, keepingPrivateTimeFrom: onRecorder ? t0 : nil, uploaded: uploaded)
             XCTAssertFalse(fm.fileExists(atPath: folder.appendingPathComponent("transcript.json").path))
             return ConversationFile.load(url)
         }
@@ -311,6 +349,11 @@ final class ConversationLabelTests: XCTestCase {
         sent.uploaded = true
         XCTAssertTrue(recut([0], previous: try XCTUnwrap(try delete(sent.encoded()))).uploaded)
         XCTAssertNil(try delete(sent.encoded(), onRecorder: false))
+        // Older versions kept an upload only in the transcript, and the labels may be damaged
+        for content in [labelled(speech([0]), [nil]).encoded, { Data("{".utf8) }] {
+            XCTAssertTrue(recut([0], previous: try XCTUnwrap(try delete(content(), uploaded: true))).uploaded)
+            XCTAssertNil(try delete(content(), onRecorder: false, uploaded: true))
+        }
 
         // The note is still in the user's folder, and OpenBean must find it when the user marks a conversation private later
         let note = folder.appendingPathComponent("note.json")
@@ -322,6 +365,29 @@ final class ConversationLabelTests: XCTestCase {
         }
         _ = try delete(old.encoded(), onRecorder: false)
         XCTAssertFalse(fm.fileExists(atPath: folder.path))
+    }
+
+    /// Older versions kept an upload only in the transcript, which goes before `segments.json`.
+    func testADeletionThatStopsHalfwayKeepsTheUpload() throws {
+        let fm = FileManager.default, folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let locked = folder.appendingPathComponent("locked"), url = folder.appendingPathComponent("segments.json")
+        try fm.createDirectory(at: locked, withIntermediateDirectories: true)
+        try Data().write(to: locked.appendingPathComponent("file"))
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+        defer {
+            try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
+            try? fm.removeItem(at: folder)
+        }
+        for content in [try clinicAndShop().encoded(), Data("{".utf8), nil] {
+            try? fm.removeItem(at: url)
+            try content?.write(to: url)
+            let before = ConversationFile.load(url)
+            XCTAssertThrowsError(try ConversationFile.removeRecording(folder, keepingPrivateTimeFrom: t0, uploaded: true))
+            let left = try XCTUnwrap(ConversationFile.load(url))
+            XCTAssertTrue(left.uploaded)
+            XCTAssertEqual(left.segments, before?.segments ?? [])
+            XCTAssertEqual(left.damage, before?.damage)
+        }
     }
 
     /// The labels go last, so that a deletion that stops halfway can't make a private conversation public.
@@ -500,7 +566,7 @@ final class ConversationLabelTests: XCTestCase {
         var f = build(talk(0, 6) + talk(400, 6) + talk(2000, 6), previous: one)
         XCTAssertEqual(f.segments.count, 3)
         func entry(_ c: Conversation, uid: Int? = nil) -> DayConversation {
-            DayConversation(ref: ConversationRef(recording: 1, uid: uid ?? c.uid), wallStart: c.wallStart, wallEnd: c.wallEnd)
+            DayConversation(ref: ConversationRef(recording: 1, uid: uid ?? c.uid), wallStart: c.wallStart, wallEnd: c.wallEnd, hash: c.hash)
         }
         let whole = entry(one.segments[0])
         XCTAssertFalse(f.isPrivate(whole))
@@ -513,6 +579,94 @@ final class ConversationLabelTests: XCTestCase {
         XCTAssertTrue(f.isPrivate(entry(f.segments[1 - kept])))
         XCTAssertTrue(f.isPrivate(entry(f.segments[2], uid: whole.ref.uid)), "its time is another conversation's")
         XCTAssertTrue(f.isPrivate(entry(f.segments[2], uid: 9)), "nobody knows which conversation that was")
+    }
+
+    /// A sentence moves by a few seconds from one transcription to the next, so times alone don't show where it went.
+    func testADayEntryIsPrivateWhenItsLastSentenceMovedToAPrivateConversation() throws {
+        let first = talk(0, 10), said = "The test is positive."
+        let old = build(first + [.init(start: 215, end: 221, text: said)], hardGap: 120)
+        var f = build(first + [.init(start: 221, end: 224, text: said)], previous: old, hardGap: 120)
+        XCTAssertEqual([old.segments.count, f.segments.count], [1, 2])
+        func entry(_ c: Conversation, hash: String?) throws -> DayConversation {
+            let e = DayConversation(ref: ConversationRef(recording: 1, uid: old.segments[0].uid), wallStart: c.wallStart, wallEnd: c.wallEnd, hash: hash)
+            return try JSONDecoder().decode(DayConversation.self, from: JSONEncoder().encode(e))
+        }
+        let before = try entry(old.segments[0], hash: old.segments[0].hash)
+        XCTAssertFalse(f.isPrivate(before))
+        f.segments[1].label = label(.private)
+        XCTAssertTrue(f.isPrivate(before))
+        XCTAssertTrue(f.isPrivate(try entry(old.segments[0], hash: nil)), "an older file")
+        XCTAssertFalse(f.isPrivate(try entry(f.segments[0], hash: f.segments[0].hash)), "written after the cut")
+        XCTAssertFalse(f.isPrivate(try entry(f.segments[0], hash: "x")), "other words, far from anything private")
+
+        // One talk cut only for its length: the private part follows at once
+        f.segments[1].wallStart = f.segments[0].wallEnd
+        XCTAssertFalse(f.isPrivate(try entry(f.segments[0], hash: f.segments[0].hash)))
+        for hash in [nil, "x", ""] { XCTAssertTrue(f.isPrivate(try entry(f.segments[0], hash: hash))) }
+        f.segments[0].hash = ""
+        XCTAssertTrue(f.isPrivate(try entry(f.segments[0], hash: "")), "a hash that couldn't be read is no match")
+    }
+
+    /// The pause before a sentence grows a little in a new transcription, so the sentence becomes a conversation of its own.
+    func testASentenceThatMovedOutOfAPrivateConversationStaysPrivate() throws {
+        let first = talk(0, 10), said = "The test is positive.", later = talk(338, 6)
+        func moved(_ after: [ConversationFile.Line], _ previous: ConversationFile) -> [Bool] { build(after, previous: previous, hardGap: 120).segments.map(\.isPrivate) }
+        var old = build(first + [.init(start: 217, end: 218, text: said)] + later, hardGap: 120)
+        XCTAssertEqual(old.segments.count, 2)
+        old.segments[0].label = label(.private)
+        old.segments[0].sentOffDevice = true
+        let alone = first + [.init(start: 218.1, end: 219.1, text: said)] + talk(340, 6)
+        XCTAssertEqual(moved(alone, old), [true, true, false])
+        XCTAssertEqual(build(alone, previous: old, hardGap: 120).segments.map { $0.sentOffDevice == true }, [true, true, false])
+        XCTAssertEqual(moved(first + [.init(start: 219, end: 221, text: said)] + later, old), [true, true], "it joined the next conversation")
+
+        // One talk cut only for its length: the next conversation follows at once
+        let long = Segmenter.Params(maxLength: 60), lines = talk(0, 10)
+        var cut = ConversationFile.build(lines, recordingStart: t0, wallApprox: false, params: long)
+        cut.segments[0].label = label(.private)
+        func again(_ lines: [ConversationFile.Line]) -> [Bool] {
+            ConversationFile.build(lines, recordingStart: t0, wallApprox: false, params: long, previous: cut).segments.map(\.isPrivate)
+        }
+        XCTAssertGreaterThan(cut.segments.count, 1)
+        cut = try JSONDecoder().decode(ConversationFile.self, from: cut.encoded())
+        XCTAssertEqual(again(lines), cut.segments.map(\.isPrivate), "the same transcript")
+        XCTAssertEqual(again(talk(0, 10, "VAT")), cut.segments.map(\.isPrivate), "other words at the same times")
+
+        // The last private sentence moved to the start of the next conversation, which still begins and ends where it did.
+        let k = cut.segments[1].from, start = lines[k].start
+        let slipped = Array(lines[..<(k - 1)]) + [.init(start: start, end: start + 2, text: said), .init(start: start + 2, end: lines[k].end, text: lines[k].text)]
+            + lines[(k + 1)...]
+        let new = ConversationFile.build(slipped, recordingStart: t0, wallApprox: false, params: long, previous: cut)
+        XCTAssertEqual(new.segments[1].span, cut.segments[1].span)
+        XCTAssertEqual(new.segments[1].from, k - 1)
+        XCTAssertTrue(new.segments[1].isPrivate)
+
+        // It moved into the first line there, so every conversation keeps its line numbers, its start and its end.
+        var merged = lines
+        merged[k].text = "\(said) \(lines[k].text)"
+        merged[k].end += 1
+        let same = ConversationFile.build(merged, recordingStart: t0, wallApprox: false, params: long, previous: cut)
+        XCTAssertEqual(same.segments.map(\.lines), cut.segments.map(\.lines))
+        XCTAssertEqual(same.segments.map(\.span), cut.segments.map(\.span))
+        XCTAssertTrue(same.segments[1].isPrivate)
+
+        // The private part changed, and the rest is the same to the word.
+        XCTAssertEqual(again([.init(start: 0, end: 8, text: said)] + lines[1...]), cut.segments.map(\.isPrivate))
+    }
+
+    /// A new transcription moved the first private sentence into the voice typing before it, so it counts as dictated.
+    func testAPrivateSentenceThatMovedIntoVoiceTypingStaysPrivate() {
+        let before = talk(0, 6) + [.init(start: 700, end: 705, text: "note one"), .init(start: 990, end: 998, text: "note two")]
+        func cut(_ lines: [ConversationFile.Line], dictated: Set<Int>, _ previous: ConversationFile? = nil) -> ConversationFile {
+            .build(lines, recordingStart: t0, wallApprox: false, params: .init(hardGap: 300), previous: previous, voiceTyping: dictated)
+        }
+        var old = cut(before + talk(1000, 6), dictated: [6, 7])
+        XCTAssertEqual(old.segments.count, 2)
+        old.segments[1].label = label(.private)
+        let after = before + [.init(start: 998.1, end: 999.1, text: "The test is positive.")] + talk(1010, 5)
+        let new = cut(after, dictated: [6, 7, 8], old)
+        XCTAssertEqual(new.segments.map(\.isPrivate), [false, true])
+        XCTAssertEqual(new.privateLines(in: after), Set(7..<14), "the dictation long before it stays public")
     }
 
     // MARK: Lines

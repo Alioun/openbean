@@ -69,6 +69,16 @@ final class MarksTests: XCTestCase {
         XCTAssertEqual(quotes(Array(old.prefix(3))), [[]])
     }
 
+    /// The word list changed the text after a note was written. The conversations still fit, so the older words can be found.
+    func testMarksQuoteAnotherWordingOfTheSameTranscript() {
+        let t0 = Date(timeIntervalSince1970: 1_794_500_000)
+        let lines = ["Yes.", "Call Zedd.", "Today."].enumerated().map { ConversationFile.Line(start: Double($0) * 5, end: Double($0) * 5 + 4, text: $1) }
+        let f = ConversationFile.build(lines, recordingStart: t0, wallApprox: false, marks: [6])
+        let marks = DiaryMark.collect(recording: 9, recordingStart: t0, conversations: f.segments, spans: lines.map { ($0.start, $0.end) },
+                                      texts: lines.map(\.text), wording: ["Yes.", "Call Zed.", "Today."])
+        XCTAssertEqual(marks.map(\.quote), [["Yes.", "Call Zed.", "Today."]])
+    }
+
     func testMarksFileAndDayFileRoundTrip() throws {
         let m = RecordingMarks(marks: [68.02, 33.22, 33.22, -1, 102.88])
         XCTAssertEqual(m.marks, [33.22, 68.02, 102.88])

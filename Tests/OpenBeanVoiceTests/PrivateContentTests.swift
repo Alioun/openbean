@@ -97,11 +97,49 @@ final class PrivateContentTests: XCTestCase {
         XCTAssertTrue(local.sent.contains("zebra clinic"))
     }
 
-    func testTheUserCanAllowOneRequest() async throws {
-        let r = try await gated(cloud).summarize(file().segments[1], transcript: timed, anyway: true)
+    func testTheUserCanAllowOneSummary() async throws {
+        let c = file().segments[1]
+        let r = try await gated(cloud).summarize(c, transcript: timed, anyway: SummaryPermission(c, of: 1, by: cloud))
         XCTAssertNotNil(r.summary)
         XCTAssertTrue(cloud.sent.contains("zebra clinic"))
         XCTAssertFalse(cloud.sent.contains("Dictated"))
+    }
+
+    func testAPermissionEndsWhenTheConversationChanges() async throws {
+        let f = file()
+        let allowed = SummaryPermission(f.segments[1], of: 1, by: cloud)
+        var grown = f.segments[1]
+        grown.hash = "another text"
+        for c in [grown, file { $0.segments[0].label = $0.segments[1].label }.segments[0]] {
+            await assertRefused { _ = try await self.gated(self.cloud).summarize(c, transcript: self.timed, anyway: allowed) }
+        }
+        XCTAssertEqual(cloud.requests.count, 0)
+        let r = try await gated(local).summarize(grown, transcript: timed, anyway: allowed)
+        XCTAssertNotNil(r.summary, "a model on the device needs no permission")
+    }
+
+    func testAPermissionEndsWhenTheServiceOrItsModelChanges() throws {
+        let c = file().segments[1]
+        func server(_ host: String, _ model: String) throws -> LLMService {
+            LLMService(endpoint: try XCTUnwrap(URL(string: "https://\(host)/v1")), model: model)
+        }
+        let allowed = SummaryPermission(c, of: 1, by: try server("a.example", "small"))
+        XCTAssertTrue(allowed.covers(c, by: try server("a.example", "small")))
+        XCTAssertFalse(allowed.covers(c, by: try server("a.example", "large")))
+        XCTAssertFalse(allowed.covers(c, by: try server("b.example", "small")))
+        XCTAssertFalse(allowed.covers(c, by: cloud))
+    }
+
+    func testAnAgentThatOnlyNowNamesItsModelIsStillTheChosenOne() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let c = file().segments[1], agent = AgentBridge(library: folder)
+        let lastModel = AgentBridge.ModelBox.shared(for: agent.queue.folder)
+        let before = SummaryPermission(c, of: 1, by: agent)
+        lastModel.value = "model-a"
+        XCTAssertTrue(before.covers(c, by: agent))
+        let after = SummaryPermission(c, of: 1, by: agent)
+        lastModel.value = "model-b"
+        XCTAssertFalse(after.covers(c, by: agent))
     }
 
     func testAnUnreadableLabelCountsAsPrivate() async throws {
@@ -185,6 +223,16 @@ final class PrivateContentTests: XCTestCase {
         let r = try await gated(cloud).merge(only, transcript: lines.map(\.text))
         XCTAssertEqual(r.summary.title, "The zebra")
         XCTAssertNil(r.leftOut, "it isn't free of private content")
+        // The user allowed a summary of one of two private conversations
+        let two = file {
+            $0.segments = Array($0.segments[0...1])
+            $0.segments[0].label = $0.segments[1].label
+            $0.segments[0].summary = nil
+        }
+        let one = try await gated(cloud).merge(two, transcript: lines.map(\.text))
+        XCTAssertEqual(one.summary.title, "The zebra")
+        XCTAssertEqual(one.leftOut, [two.segments[0].span])
+        XCTAssertFalse(two.isFreeOfPrivate(leavingOut: one.leftOut))
         XCTAssertEqual(cloud.requests.count, 0)
         let hidden = file { for i in $0.segments.indices { $0.segments[i].label = $0.segments[1].label } }
         await assertRefused { _ = try await self.gated(self.cloud).merge(hidden, transcript: self.lines.map(\.text)) }
@@ -264,6 +312,31 @@ final class PrivateContentTests: XCTestCase {
                                                  known: store.candidates(for: later, isPrivate: isPrivate, gate: gated(local).gate))
             XCTAssertEqual(local.sent.contains("Call the zebra clinic"), isPrivate, "only a private conversation may repeat it")
         }
+    }
+
+    // MARK: Taking a request back
+
+    /// The app cancels the running request when the user marks one of its conversations private.
+    func testACancelledRequestSendsNothingMore() async throws {
+        let f = file(), transcript = timed, summarizer = gated(cloud)
+        let task = Task {
+            while !Task.isCancelled { await Task.yield() }
+            return try await summarizer.summarize(f.segments[0], transcript: transcript)
+        }
+        task.cancel()
+        do { _ = try await task.value; XCTFail("it went out") } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
+        XCTAssertEqual(cloud.requests.count, 0)
+    }
+
+    func testAFewWordsNeedNoModel() async throws {
+        let short = [ConversationFile.Line(start: 0, end: 2, text: "Yes, sure.")]
+        var c = ConversationFile.build(short, recordingStart: t0, wallApprox: false).segments[0]
+        c.label = AppliedLabel(.private, source: .manual, at: t0, by: "mac")
+        let words = short.map { TimedLine(start: $0.start, text: $0.text) }
+        XCTAssertFalse(gated(cloud).needsRequest(c, transcript: words))
+        let r = try await gated(cloud).summarize(c, transcript: words)
+        XCTAssertEqual(r.kind, "fragment")
+        XCTAssertEqual(cloud.requests.count, 0)
     }
 
     // MARK: Which backends count

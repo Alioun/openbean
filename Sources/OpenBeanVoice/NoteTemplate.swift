@@ -84,12 +84,15 @@ public enum NoteTemplate {
             self.sections = sections
         }
 
-        /// 文字为空的句子（干净版里整句是语气词）不写，除非这句有标记
+        /// 文字为空的句子（干净版里整句是语气词）不写，除非这句有标记。没写进笔记的段，在它开头的位置写 notice
         func transcript(_ r: Range<Int>) -> String {
-            r.filter { !excluded.contains($0) && (!lines[$0].text.isEmpty || marks[$0] != nil) }.map { i in
+            let notices = Dictionary(sections.compactMap { s in s.notice.map { (s.lines.lowerBound, $0) } }, uniquingKeysWith: { a, _ in a })
+            return r.flatMap { i -> [String] in
+                let notice = notices[i].map { [$0] } ?? []
                 let l = lines[i]
+                guard !excluded.contains(i), !l.text.isEmpty || marks[i] != nil else { return notice }
                 let flag = marks[i].map { m in " ⚑ " + m.map { "[\(Summarizer.clock($0))]" }.joined(separator: " ") } ?? ""
-                return "[\(Summarizer.clock(l.start))]\(flag) \(l.text)"
+                return notice + ["[\(Summarizer.clock(l.start))]\(flag) \(l.text)"]
             }.joined(separator: "\n\n")
         }
 
@@ -137,8 +140,12 @@ public enum NoteTemplate {
         public var approximate: Bool
         /// 段的小标题（段摘要给的）；没有时标题只有时间
         public var title: String?
+        /// 这段的转写没写进笔记时，写在原处的话
+        public var notice: String?
 
-        public init(lines: Range<Int>, start: Date, end: Date, approximate: Bool = false, title: String? = nil) {
+        public init(lines: Range<Int>, start: Date, end: Date, approximate: Bool = false, title: String? = nil,
+                    notice: String? = nil) {
+            self.notice = notice
             self.lines = lines
             self.start = start
             self.end = end

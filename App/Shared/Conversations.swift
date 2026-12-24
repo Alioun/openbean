@@ -10,7 +10,7 @@ import OpenBeanVoice
 /// - 什么时候算：转写完成（含重新转写）和词表回填改了转写之后，立刻重算这一条（在写笔记之前，笔记要用段）；
 ///   App 启动后在后台把所有已转写的录音过一遍，文件缺了、过时了（转写比它新、规则或参数变了）才重算。
 /// - 不用大模型、不花钱，跟「每天写一篇日记」开不开无关。语音输入片段不切。
-/// - 删本机副本时文件跟着录音文件夹一起删，这里只丢缓存。录音还在录音豆上、又有私密的段时，留一份只有私密时间的（见 removeRecording）。
+/// - 删本机副本时文件跟着录音文件夹一起删，这里只丢缓存。录音还在录音豆上、又有私密的段、或有话发出去过时，留一份只有时间的（见 removeRecording）。
 @MainActor @Observable
 final class ConversationStore {
     @ObservationIgnored weak var library: LibraryStore?
@@ -44,14 +44,19 @@ final class ConversationStore {
 
     func uids(_ id: UInt32) -> Set<Int> { Set(conversations(id).map(\.uid)) }
 
+    /// 现在是不是私密的。读坏了的当私密
+    func isPrivate(_ ref: ConversationRef) -> Bool { file(ref.recording)?.isPrivate(uid: ref.uid) ?? false }
+
     /// 里面有没有私密的段。读坏了的当有
     func holdsPrivate(_ id: UInt32) -> Bool { file(id)?.holdsPrivate ?? false }
 
-    /// 待办记在哪：有段摘要的录音记在各段上（only：只要这一段），别的记在整条录音上
+    /// 待办记在哪：有段摘要的录音记在各段上（only：只要这一段），别的记在整条录音上。还有段没摘要时两处都算：
+    /// 不写日记时，只有「仍要摘要」的私密段有段摘要，别的段的待办在整条录音上
     func todoPlaces(_ id: UInt32, only: Conversation? = nil) -> [TodoPlace] {
         let all = conversations(id)
         guard all.contains(where: { $0.summary != nil }) else { return [.recording(id)] }
-        return (only.map { [$0] } ?? all).map { .conversation(ConversationRef(recording: id, uid: $0.uid)) }
+        let shown = only.map { [$0] } ?? all
+        return shown.map { .conversation(ConversationRef(recording: id, uid: $0.uid)) } + (shown.contains { $0.kind == nil } ? [.recording(id)] : [])
     }
 
     /// 按当前转写重算这一条并写盘（转写完成、词表回填之后调用）。很快：几千句也只是一遍线性扫描加一次哈希
@@ -60,6 +65,8 @@ final class ConversationStore {
         let segs = library.transcript(id)
         let lines = segs.map { ConversationFile.Line(start: $0.start, end: $0.end, text: $0.text) }
         let previous = file(id)
+        // 转写回来了，和它共用的待办就又算私密的了，哪怕下面切不了、存不下
+        if previous?.holdsPrivate == true { library.notes.withdraw(id) }
         guard previous?.damage != .unreadable else {
             Log.write("切段 \(id)：segments.json 现在读不出来，先不切")
             return
@@ -71,8 +78,10 @@ final class ConversationStore {
         let skip = Self.voiceTypingLines(for: r, segments: segs)
         let f = ConversationFile.build(lines, recordingStart: r.start,
                                        wallApprox: ConversationFile.likelyPaused(start: r.start, end: r.end, duration: r.duration),
-                                       previous: previous, marks: library.marks(id), voiceTyping: skip)
+                                       previous: previous, marks: library.marks(id), voiceTyping: skip,
+                                       uploaded: segs.contains { $0.cloudTranscribed == true })
         guard store(f, id) else { return }
+        hideInNotes(f, id)
         Log.write("切段 \(id)：\(f.segments.count) 段" + (skip.isEmpty ? "" : "，跳过语音输入 \(skip.count) 句"))
     }
 
@@ -113,6 +122,7 @@ final class ConversationStore {
         f.segments[i].summaryModel = model
         f.segments[i].summarizedAt = Date()
         f.segments[i].wearer = wearer
+        f.segments[i].knowsSent = true
         return store(f, ref.recording)
     }
 
@@ -122,19 +132,50 @@ final class ConversationStore {
         return store(f, ref.recording)
     }
 
-    /// 要把这几段发给设备外的模型了：先记下来，用户以后标成私密时能说清楚哪些已经发出去过。
-    /// 没记成返回 false，这次就不能发
-    func noteSent(_ refs: Set<ConversationRef>) -> Bool {
-        for (id, refs) in Dictionary(grouping: refs, by: \.recording) {
-            guard var f = file(id) else { continue }
+    /// 每条录音里的一些时间（秒，相对录音开头）
+    typealias Times = [UInt32: [ClosedRange<Double>]]
+
+    /// 指着整条录音的，是整条录音的时间：里面的话不一定在现在的哪一段里。本机副本删了的也算，它可能再下载回来
+    func times(of places: Set<TodoPlace>) -> Times {
+        places.reduce(into: [:]) { all, place in
+            switch place {
+            case .conversation(let ref):
+                if let c = conversation(ref) { all[ref.recording, default: []].append(c.span) }
+            case .recording(let id):
+                guard let r = library?.recordings.first(where: { $0.id == id }) else { return }
+                all[id, default: []].append(0...max(r.duration, library?.transcript(id).map(\.end).max() ?? 0))
+            }
+        }
+    }
+
+    /// 要把这些时间的话发给设备外的模型了：先记下来，用户以后标成私密时能说清楚哪些已经发出去过。
+    /// 按时间不按段的号：等的时候可能重新切过，也可能还没切。没记成返回 false，这次就不能发
+    func noteSent(_ times: Times) -> Bool {
+        for (id, times) in times {
+            guard let library, var f = file(id) ?? (library.recordings.contains { $0.id == id } ? .withoutCut() : nil) else { continue }
+            // 本机副本删了的，文件夹可能也没了
+            _ = library.folder(id)
             guard f.damage == nil else { return false }
-            let uids = Set(refs.map(\.uid))
-            let new = f.segments.indices.filter { uids.contains(f.segments[$0].uid) && f.segments[$0].sentOffDevice != true }
-            guard !new.isEmpty else { continue }
-            for i in new { f.segments[i].sentOffDevice = true }
-            guard store(f, id) else { return false }
+            guard !f.noteSent(times) || store(f, id, withdraws: false) else { return false }
         }
         return true
+    }
+
+    /// 要把整条录音发给云端转写了：先记下来。没记成返回 false
+    func noteUpload(_ id: UInt32) -> Bool {
+        var f = file(id) ?? .withoutCut()
+        guard !f.uploaded else { return true }
+        guard f.damage == nil else { return false }
+        f.uploaded = true
+        return store(f, id)
+    }
+
+    /// 云端的转写要换掉了：以前的版本只在那里面记着上传过，先记到段的文件里。标签坏了的也记，接着就要重切
+    func keepUpload(of transcript: [TranscriptSegment], _ id: UInt32) {
+        var f = file(id) ?? .withoutCut()
+        guard transcript.contains(where: { $0.cloudTranscribed == true }), !f.uploaded, f.damage != .unreadable else { return }
+        f.uploaded = true
+        _ = store(f, id)
     }
 
     /// 等启动后的补算跑完（日记要用补算出来的段）
@@ -149,18 +190,26 @@ final class ConversationStore {
     }
 
     /// 写成了才换掉缓存里的，免得界面显示一个没存下的标签。
-    private func store(_ f: ConversationFile, _ id: UInt32) -> Bool {
+    /// 里面有私密的：正在发的请求带着这条录音的话就停下，照现在的段重做。
+    /// withdraws：请求自己记「要发了」时不停，标签没变
+    private func store(_ f: ConversationFile, _ id: UInt32, withdraws: Bool = true) -> Bool {
         do {
             try f.encoded().write(to: Self.url(id), options: .atomic)
         } catch {
             Log.write("写 segments.json 失败 \(id)：\(error)")
             return false
         }
+        if withdraws, f.holdsPrivate { library?.notes.withdraw(id) }
         cache[id] = f
         missing.remove(id)
         generation[id, default: 0] += 1
         revision += 1
         return true
+    }
+
+    /// 重新切过段：并进私密段的话在写过的笔记里可能还在。不管现在还写不写笔记，用户没改过的都照新的段再写一遍
+    private func hideInNotes(_ f: ConversationFile, _ id: UInt32) {
+        if f.holdsPrivate { library?.notes.rewriteNotes(touching: id) }
     }
 
     // MARK: 启动后补算
@@ -197,8 +246,10 @@ final class ConversationStore {
             guard let f = result, generation[id, default: 0] == gen,
                   library.recordings.contains(where: { $0.id == id && $0.transcribed }) else { continue }
             // 心力模式的录音还没有段：转写完时语音输入记录读不出来，摘要和笔记也没写，现在补上
-            let wasWaiting = r.source == .heart && !FileManager.default.fileExists(atPath: Self.url(id).path)
+            let before = file(id)
+            let wasWaiting = r.source == .heart && before?.hasCut != true && before?.damage == nil
             guard store(f, id) else { continue }
+            hideInNotes(f, id)
             if wasWaiting { library.notes.afterTranscription(id) }
             redone += 1
         }
@@ -233,7 +284,7 @@ final class ConversationStore {
         let marks = RecordingMarks.read(AppPaths.library.appendingPathComponent(String(id))
             .appendingPathComponent(RecordingMarks.fileName))?.marks ?? []
         return ConversationFile.build(lines, recordingStart: recording.start, wallApprox: wallApprox, previous: old, marks: marks,
-                                      voiceTyping: skip)
+                                      voiceTyping: skip, uploaded: segs.contains { $0.cloudTranscribed == true })
     }
 }
 

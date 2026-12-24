@@ -299,6 +299,11 @@ public struct ConversationSummarizer: Sendable {
         }
     }
 
+    /// 太短，不用问模型
+    static func isFragment(_ lines: [TimedLine]) -> Bool {
+        Summarizer.estimateTokens(lines.map(\.text).joined()) < Summarizer.minTokens
+    }
+
     private func summarizeOnce(_ lines: [TimedLine], marked: Set<Int>, wearer: Set<Int>?, other: Set<Int>,
                                voice: WearerVoice, day: CalendarDay?, known: [Todo]) async throws -> Result {
         let text = lines.map(\.text).joined()
@@ -311,7 +316,7 @@ public struct ConversationSummarizer: Sendable {
         // 日期和已有的待办也占位置，从转写的预算里扣
         let budget = max(base.budget - Summarizer.estimateTokens(date) - Self.cost(offered), base.budget / 2)
         let chunks = Summarizer.chunk(Self.annotate(Self.tagSpeakers(lines, wearer: mine, other: others), marked: marked), budget: budget)
-        guard !chunks.isEmpty, Summarizer.estimateTokens(text) >= Summarizer.minTokens else {
+        guard !chunks.isEmpty, !Self.isFragment(lines) else {
             return Result(summary: nil, kind: "fragment", calls: 0, droppedNames: 0)
         }
         // 不把词表放进提示词：模型会把词表原样抄进「人」和「事」。词表只在事后纠正拼写（finish）

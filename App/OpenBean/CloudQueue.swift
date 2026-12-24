@@ -309,7 +309,7 @@ final class CloudQueue {
         let audioURL = library.audioURL(id)
         let identity = batch.identity
         let windows = provider == .codex ? ConversationStore.dictationWindows(for: recording) : []
-        guard library.conversations.noteSent(Set(library.conversations.uids(id).map { ConversationRef(recording: id, uid: $0) })) else {
+        guard library.conversations.noteUpload(id) else {
             state.update(batch.id, id) { $0.status = .failed(.cannotSave) }
             reportAutomatic(batch.id, id)
             persist()

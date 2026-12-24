@@ -53,6 +53,10 @@ struct LLMAsk {
         var plainRetried = false
         let cap = Self.cap(for: maxOutput)
         while true {
+            // 等着的时候用户把里面的对话标成了私密：不再发
+            try Task.checkCancellation()
+            // 话要离开设备了：先记下来
+            try await OutgoingRequest.current?.leave()
             let reply = try await channel.complete(LLMRequest(system: system, user: user, maxTokens: limit,
                                                               temperature: temperature, shape: shape))
             calls += 1

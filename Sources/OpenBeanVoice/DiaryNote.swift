@@ -28,12 +28,16 @@ public enum DiaryNote {
         /// 要点是谁说的（带标签的日子，代码核过的）
         public var saidByMe = "said by you"
         public var saidByOthers = "said by others"
+        /// 私密的对话还没有摘要
+        public var noSummary = "No summary was written."
 
         public init() {}
         public init(overview: String, decisions: String, todos: String, peopleAndThings: String, people: String,
                     things: String, conversations: String, transcript: String, media: String, marks: String = "Marked",
                     highlights: String = "Highlights", myTodos: String = "My to-dos", otherTodos: String = "Other people's to-dos",
-                    saidByMe: String = "said by you", saidByOthers: String = "said by others") {
+                    saidByMe: String = "said by you", saidByOthers: String = "said by others",
+                    noSummary: String = "No summary was written.") {
+            self.noSummary = noSummary
             self.saidByMe = saidByMe
             self.saidByOthers = saidByOthers
             self.myTodos = myTodos
@@ -62,9 +66,13 @@ public enum DiaryNote {
         /// 出处 → 链接地址
         public var link: @Sendable (ConversationRef) -> String
         public var labels: Labels
+        /// 各段现在的标签（day.json 写的时候可能还没标）
+        public var marked: [ConversationRef: ConversationLabel]
 
         public init(day: DayFile, recordedSeconds: Double, recordings: [UInt32], timeZone: TimeZone = .current,
-                    labels: Labels = Labels(), link: @escaping @Sendable (ConversationRef) -> String) {
+                    labels: Labels = Labels(), marked: [ConversationRef: ConversationLabel] = [:],
+                    link: @escaping @Sendable (ConversationRef) -> String) {
+            self.marked = marked
             self.labels = labels
             self.day = day
             self.recordedSeconds = recordedSeconds
@@ -74,12 +82,30 @@ public enum DiaryNote {
         }
     }
 
+    /// 标记那行开头的时刻
+    static func stamp(_ m: DiaryMark, _ timeZone: TimeZone) -> String {
+        "**\((m.wallApprox ? "~" : "") + NoteTemplate.format(m.wall, "HH:mm", timeZone))**"
+    }
+
     public static func render(_ v: Values) -> String {
         let byRef = Dictionary(v.day.conversations.map { ($0.ref, $0) }, uniquingKeysWith: { a, _ in a })
         func time(_ d: Date) -> String { NoteTemplate.format(d, "HH:mm", v.timeZone) }
         func clock(_ c: DayConversation) -> String { (c.wallApprox ? "~" : "") + time(c.wallStart) }
         func refLinks(_ refs: [ConversationRef]) -> String {
             refs.compactMap { r in byRef[r].map { "[\(clock($0))](\(v.link(r)))" } }.joined(separator: ", ")
+        }
+        // 哪些部分写进笔记：Standard 路由（纯 Markdown）
+        func writes(_ part: ConversationPart, _ ref: ConversationRef) -> Bool {
+            Routing.standard(part, to: .markdown, label: v.marked[ref], overheard: byRef[ref]?.wearerShare == 0)
+        }
+        func todos(_ items: [DiaryItem]) -> [DiaryItem] {
+            items.filter { t in t.refs.isEmpty || t.refs.contains { writes(.todos, $0) } }
+        }
+        func names(_ all: [DiaryName]) -> [DiaryName] {
+            all.compactMap { n in
+                let refs = n.refs.filter { writes(.people, $0) }
+                return refs.isEmpty && !n.refs.isEmpty ? nil : DiaryName(name: n.name, refs: refs)
+            }
         }
         let shown = v.day.status == .brief ? v.day.conversations : v.day.conversations.filter { $0.kind != "fragment" }
 
@@ -106,7 +132,7 @@ public enum DiaryNote {
         // 标记：用户在录音豆上双击标出的时刻。每条：时刻、所在的那段对话（链接）、标记那句和前后各一句的原话
         if !v.day.marks.isEmpty {
             s += "\n## \(L.marks)\n\n" + v.day.marks.map { m in
-                var line = "- **\((m.wallApprox ? "~" : "") + time(m.wall))**"
+                var line = "- " + stamp(m, v.timeZone)
                 if let c = byRef[m.ref] {
                     var name = "\(clock(c))–\(time(c.wallEnd))"
                     if let t = c.title, !t.isEmpty { name += " " + t }
@@ -114,7 +140,8 @@ public enum DiaryNote {
                 } else {
                     line += " · [\(L.transcript)](\(v.link(m.ref)))"
                 }
-                if !m.quote.isEmpty { line += "\n  > " + m.quote.joined(separator: " ") }
+                // 日文件里没有这段对话（读坏了）：不知道现在标的什么，原话不写
+                if !m.quote.isEmpty, byRef[m.ref] != nil, writes(.transcript, m.ref) { line += "\n  > " + m.quote.joined(separator: " ") }
                 return line
             }.joined(separator: "\n") + "\n"
         }
@@ -128,17 +155,19 @@ public enum DiaryNote {
                     return "- [ ] \(t.text)\(who) (\(refLinks(t.refs)))"
                 }.joined(separator: "\n") + "\n"
             }
-            if !d.myTodos.isEmpty {
+            let mine = todos(d.myTodos), others = todos(d.otherTodos)
+            if !mine.isEmpty {
                 // 带标签的日子：自己的在前，别人的另起一节（没有就不写这一节）
-                s += "\n## \(L.myTodos)\n\n" + todoLines(d.myTodos)
-                if !d.otherTodos.isEmpty { s += "\n## \(L.otherTodos)\n\n" + todoLines(d.otherTodos) }
-            } else if !d.todos.isEmpty {
-                s += "\n## \(L.todos)\n\n" + todoLines(d.todos)
+                s += "\n## \(L.myTodos)\n\n" + todoLines(mine)
+                if !others.isEmpty { s += "\n## \(L.otherTodos)\n\n" + todoLines(others) }
+            } else if !others.isEmpty {
+                s += "\n## \(L.todos)\n\n" + todoLines(others)
             }
-            if !d.people.isEmpty || !d.things.isEmpty {
+            let people = names(d.people), things = names(d.things)
+            if !people.isEmpty || !things.isEmpty {
                 s += "\n## \(L.peopleAndThings)\n\n"
-                if !d.people.isEmpty { s += "- **\(L.people)**: " + d.people.map { "\($0.name) (\(refLinks($0.refs)))" }.joined(separator: "; ") + "\n" }
-                if !d.things.isEmpty { s += "- **\(L.things)**: " + d.things.map { "\($0.name) (\(refLinks($0.refs)))" }.joined(separator: "; ") + "\n" }
+                if !people.isEmpty { s += "- **\(L.people)**: " + people.map { "\($0.name) (\(refLinks($0.refs)))" }.joined(separator: "; ") + "\n" }
+                if !things.isEmpty { s += "- **\(L.things)**: " + things.map { "\($0.name) (\(refLinks($0.refs)))" }.joined(separator: "; ") + "\n" }
             }
         }
         if !shown.isEmpty {
@@ -149,6 +178,7 @@ public enum DiaryNote {
                 if c.kind == "media" { head += " (\(L.media))" }
                 s += "\n### \(head)\n\n"
                 if let sum = c.summary, !sum.isEmpty { s += sum + " " }
+                else if c.kind == nil, v.marked[c.ref] == .private { s += L.noSummary + " " }
                 s += "[\(L.transcript)](\(v.link(c.ref)))\n"
             }
         }

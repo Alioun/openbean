@@ -21,6 +21,7 @@ final class TodoMatchingTests: XCTestCase {
     /// Applies the decision to `todos` with ids from 900 on
     private func reconcile(_ reports: [TodoReport], _ source: TodoMatching.Source, _ todos: [Todo]) -> [TodoID: Todo] {
         var all = Dictionary(uniqueKeysWithValues: todos.map { ($0.id, $0) }), next = 899
+        while all[id(next + 1)] != nil { next += 1 }
         let change = TodoMatching.reconcile(reports, from: source, todos: all, now: t0 + 30 * day) {
             next += 1
             return self.id(next)
@@ -67,6 +68,97 @@ final class TodoMatchingTests: XCTestCase {
         XCTAssertEqual(all[id(3)]?.mentions.map(\.place), [place(2, 0)])
         XCTAssertEqual(all[id(3)]?.origin, .said(place(2, 0)))
         XCTAssertEqual(all[id(900)]?.mention(in: place(1, 0))?.position, 0)
+    }
+
+    private let alice = "Send the signed consent form to Alice", bob = "Send the signed consent form to Bob"
+
+    func testASummaryOfARecordingKeepsTheTodosOfAPrivateConversationItDidntSee() throws {
+        var file = ConversationFile.build([0, 1000].map { .init(start: $0, end: $0 + 8, text: "Line at \($0)") }, recordingStart: t0,
+                                          wallApprox: false)
+        XCTAssertEqual(file.segments.count, 2)
+        XCTAssertTrue(file.setLabel(1, .private, by: "mac"))
+        let leftOut = try XCTUnwrap(ModelGate.mcpClient.leftOut(of: file))
+        func after(_ todos: [Todo], knowsRest: Bool = false, leftOut: [ClosedRange<Double>]? = nil, says text: String? = nil) -> [TodoID: Todo] {
+            reconcile([.init(text: text ?? bob)], .init(recording: 1, at: t0, in: file, leftOut: leftOut, knowsRest: knowsRest), todos)
+        }
+        let old = [todo(1, alice, .recording(1)), todo(2, "Book the clinic", .recording(1), position: 1)]
+        // Not summarised yet, and too short for a summary. An agent's summary may not know what it lacks.
+        for (kind, leftOut) in [(nil, leftOut), ("fragment", leftOut), ("fragment", nil)] {
+            file.segments[1].kind = kind
+            let first = after(old, leftOut: leftOut)
+            XCTAssertEqual(first.mapValues(\.text.value), [id(1): alice, id(2): "Book the clinic", id(900): bob])
+            XCTAssertEqual(first[id(2)]?.formerly, [1])
+        }
+        // The next ones like it still keep those, but not what only summaries without the private words said
+        var kept = Array(after(old, leftOut: leftOut).values)
+        for text in ["Water the plants", "Buy stamps"] {
+            kept = Array(after(kept, leftOut: leftOut, says: text).values)
+            XCTAssertEqual(Set(kept.map(\.text.value)), [alice, "Book the clinic", text])
+        }
+        // Both conversations may have said what the first one repeats
+        let repeated = Array(after(old, leftOut: leftOut, says: alice).values)
+        XCTAssertEqual(Set(after(repeated, leftOut: leftOut, says: "Buy stamps").values.map(\.text.value)), [alice, "Book the clinic", "Buy stamps"])
+        XCTAssertEqual(Set(after(kept, knowsRest: true).values.map(\.text.value)), [bob])
+        // Public again while the summary without it was being written
+        XCTAssertTrue(file.setLabel(1, .personal, by: "mac"))
+        XCTAssertNotNil(after(old, leftOut: leftOut)[id(2)])
+        XCTAssertNil(after(old)[id(2)])
+        // It has its own summary, and its to-dos with it. Bob's to-do is no new wording of Alice's
+        XCTAssertTrue(file.setLabel(1, .private, by: "mac"))
+        file.segments[1].summary = ConversationSummary(title: "Clinic")
+        let own = after(old + [todo(4, alice, place(1, 1))], leftOut: leftOut)
+        XCTAssertEqual(own.mapValues(\.text.value), [id(1): bob, id(4): alice])
+        XCTAssertEqual(own[id(4)]?.mentions.count, 1)
+        // A new transcript misses the private words altogether
+        file.segments[1].summary = nil
+        file = .build([.init(start: 0, end: 8, text: "Line at 0")], recordingStart: t0, wallApprox: false, previous: file)
+        XCTAssertEqual(file.unheard.count, 1)
+        XCTAssertNotNil(after(old, leftOut: leftOut)[id(2)])
+    }
+
+    /// The private half may have named Jo, the day and the amount.
+    func testASummaryThatLacksPrivateWordsChangesNothingInATodo() throws {
+        var file = ConversationFile.build([0, 1000].map { .init(start: $0, end: $0 + 8, text: "Line at \($0)") }, recordingStart: t0,
+                                          wallApprox: false)
+        XCTAssertTrue(file.setLabel(1, .private, by: "mac"))
+        let friday = CalendarDay(t0 + 3 * day), monday = CalendarDay(t0 + 6 * day)
+        func after(_ reports: [TodoReport]) -> [TodoID: Todo] {
+            var form = todo(1, "Send the form", .recording(1)), other = todo(3, "Call the bank", .recording(1), position: 2)
+            (form.owner, form.due) = ("Jo", Stamped(friday, at: t0, by: Todo.summary))
+            other.mine = nil
+            return reconcile(reports, .init(recording: 1, at: t0, in: file, leftOut: ModelGate.mcpClient.leftOut(of: file), knowsRest: true),
+                             [form, todo(2, "Pay $1,000", .recording(1), position: 1), other])
+        }
+        for summary in [nil, ConversationSummary(title: "Clinic")] {
+            file.segments[1].summary = summary
+            for due in [nil, monday] {
+                let all = after([.init(text: "Send the form.", due: due), .init(text: "Pay $10.00"), .init(text: "Call the bank", owner: "Sam", due: monday)])
+                guard summary == nil else { continue }
+                XCTAssertEqual(all[id(1)].map { [$0.text.value, $0.owner] }, ["Send the form", "Jo"])
+                XCTAssertEqual(all[id(1)]?.due.value, friday)
+                XCTAssertEqual([all[id(2)], all[id(900)]].map(\.?.text.value), ["Pay $1,000", "Pay $10.00"])
+                XCTAssertEqual(all[id(3)]?.owner, "Sam", "it had none")
+                XCTAssertEqual(all[id(3)]?.due.value, monday)
+            }
+        }
+    }
+
+    /// A new transcript lost the end of a private conversation. The model on the device gets all that is left.
+    func testLocalSummariesBesideLostWordsDontPileUp() throws {
+        func build(_ count: Int, _ old: ConversationFile? = nil) -> ConversationFile {
+            .build((0..<count).map { .init(start: Double($0) * 10, end: Double($0) * 10 + 8, text: "Line") }, recordingStart: t0, wallApprox: false,
+                   previous: old)
+        }
+        var file = build(10)
+        XCTAssertTrue(file.setLabel(0, .private, by: "mac"))
+        file = build(9, file)
+        let leftOut = ModelGate(sendsTextOffDevice: false).leftOut(of: file)
+        XCTAssertEqual(leftOut, [88...98])
+        var todos: [Todo] = []
+        for text in ["Water the plants", "Buy stamps", "Order filters"] {
+            todos = Array(reconcile([.init(text: text)], .init(recording: 1, at: t0, in: file, leftOut: leftOut, knowsRest: true), todos).values)
+            XCTAssertEqual(todos.map(\.text.value), [text])
+        }
     }
 
     func testSimilarTodoOfALiveConversationStaysItsOwn() {
@@ -218,10 +310,22 @@ final class TodoMatchingTests: XCTestCase {
         var moved = todo(3, "Order filters", place(1, 1))
         moved.add(TodoMention(place: place(1, 0), at: t0, position: 0))
         let live = todo(4, "Buy stamps", place(1, 0))
-        let change = TodoMatching.dropLostConversations(of: 1, conversations: [0], todos: [untouched, ticked, moved, live])
+        var now = ConversationFile.build([.init(start: 0, end: 8, text: "Line")], recordingStart: t0, wallApprox: false)
+        now.segments[0].kind = "fragment"
+        let change = TodoMatching.dropLostConversations(of: 1, in: now, todos: [untouched, ticked, moved, live])
         XCTAssertEqual(change.removed, [id(1)])
         XCTAssertEqual(change.saved.map(\.id), [id(3)])
         XCTAssertEqual(change.saved.first?.mentions.map(\.place), [place(1, 0)])
+
+        // A few private words of the lost conversation, which never get a summary
+        var there = untouched, elsewhere = untouched
+        there.mentions[0].words = [4...50]
+        elsewhere.mentions[0].words = [20...50]
+        XCTAssertEqual(TodoMatching.dropLostConversations(of: 1, in: now, todos: [there]).removed, [id(1)])
+        XCTAssertTrue(now.setLabel(0, .private, by: "mac"))
+        XCTAssertEqual(TodoMatching.dropLostConversations(of: 1, in: now, todos: [untouched]), TodoChange())
+        XCTAssertEqual(TodoMatching.dropLostConversations(of: 1, in: now, todos: [there]), TodoChange())
+        XCTAssertEqual(TodoMatching.dropLostConversations(of: 1, in: now, todos: [elsewhere]).removed, [id(1)])
     }
 
     func testForgettingARecordingKeepsTodosOthersMention() {

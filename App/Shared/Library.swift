@@ -422,7 +422,7 @@ final class LibraryStore {
         save()
     }
 
-    /// 删除本机副本（不动设备上的录音）。录音还在设备上时，私密的时间记着，不然再下载回来就不算私密了
+    /// 删除本机副本（不动设备上的录音）。录音还在设备上时，私密的和发出去过的时间记着，不然再下载回来就不算了
     @discardableResult
     func deleteLocal(_ id: UInt32) -> Bool {
         #if os(macOS)
@@ -432,8 +432,10 @@ final class LibraryStore {
         guard notes.willDelete(id) else { return false }
         let r = recordings.first { $0.id == id }
         deletions[id, default: 0] += 1
-        do { try ConversationFile.removeRecording(folder(id), keepingPrivateTimeFrom: r?.onDevice == true ? r?.start : nil) }
-        catch { return false }
+        do {
+            try ConversationFile.removeRecording(folder(id), keepingPrivateTimeFrom: r?.onDevice == true ? r?.start : nil,
+                                                 uploaded: transcript(id).contains { $0.cloudTranscribed == true })
+        } catch { return false }
         transcripts[id] = nil
         markCache[id] = nil
         conversations.forget(id)
@@ -1382,6 +1384,7 @@ final class LibraryStore {
             if let w = output.speaker, let r = recordings.first(where: { $0.id == id }) {
                 scan = speakers.finish(r, windows: w.windows, candidate: w.candidate, segments: &segs, seconds: w.seconds)
             }
+            conversations.keepUpload(of: transcript(id), id)
             transcripts[id] = segs
             if let d = try? JSONEncoder().encode(segs) { try? d.write(to: transcriptURL(id), options: .atomic) }
             update(id) {

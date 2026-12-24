@@ -162,7 +162,7 @@ final class WearerSummaryTests: XCTestCase {
         let item = try JSONDecoder().decode(DiaryItem.self, from: Data(#"{"text":"x","refs":["1#0"]}"#.utf8))
         XCTAssertNil(item.mine)
         XCTAssertEqual(String(decoding: try e.encode(item), as: UTF8.self), #"{"refs":["1#0"],"text":"x"}"#)
-        let dc = try JSONDecoder().decode(DayConversation.self, from: Data(#"{"ref":"1#0","wallStart":"2026-11-16T09:00:00+08:00"}"#.utf8))
+        let dc = try JSONDecoder().decode(DayConversation.self, from: Data(#"{"ref":"1#0","wallStart":"2026-11-16T09:00:00+08:00","wallEnd":"2026-11-16T09:00:30+08:00"}"#.utf8))
         XCTAssertNil(dc.wearerShare)
 
         // 新字段读得回来；mine 里越界的下标丢掉

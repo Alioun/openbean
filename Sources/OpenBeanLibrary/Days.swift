@@ -70,10 +70,15 @@ public struct DayFile: Codable, Sendable, Hashable {
     public var stats: DayStats?
     /// 当天的重点标记，按时刻排（代码从段和转写摘出来，不经大模型；内容太少、不写概述的日子也有）
     public var marks: [DiaryMark]
+    /// 写日记的模型在设备外时，没给它看的私密对话。nil：都给它看了
+    public var leftOut: [ConversationRef]?
+    /// 读的时候有一项、一个出处或一段对话的时间读不出来。说不清里面有没有私密的，按有算。不写进文件：重写一天时整份重新生成
+    public private(set) var isDamaged = false
 
     public init(version: Int = DayFile.currentVersion, date: String, timeZone: String, dayStartHour: Int, signature: String,
                 status: Status, conversations: [DayConversation], diary: Diary?, model: String?, createdAt: Date,
-                stats: DayStats? = nil, marks: [DiaryMark] = []) {
+                stats: DayStats? = nil, marks: [DiaryMark] = [], leftOut: [ConversationRef]? = nil) {
+        self.leftOut = leftOut
         self.marks = marks
         self.version = version
         self.date = date
@@ -89,7 +94,7 @@ public struct DayFile: Codable, Sendable, Hashable {
     }
 
     enum Keys: String, CodingKey {
-        case version, date, timeZone, dayStartHour, signature, status, conversations, diary, model, createdAt, stats, marks
+        case version, date, timeZone, dayStartHour, signature, status, conversations, diary, model, createdAt, stats, marks, leftOut
     }
 
     public init(from decoder: Decoder) throws {
@@ -100,12 +105,17 @@ public struct DayFile: Codable, Sendable, Hashable {
         dayStartHour = (try? c.decodeIfPresent(Int.self, forKey: .dayStartHour)) ?? 4
         signature = (try? c.decodeIfPresent(String.self, forKey: .signature)) ?? ""
         status = (try? c.decodeIfPresent(Status.self, forKey: .status)) ?? .brief
-        conversations = ((try? c.decodeIfPresent([Lenient<DayConversation>].self, forKey: .conversations)) ?? []).compactMap(\.value)
-        diary = try? c.decodeIfPresent(Diary.self, forKey: .diary)
+        var lost = false
+        conversations = c.readable(.conversations, required: true, lost: &lost)
+        do { diary = try c.decodeIfPresent(Diary.self, forKey: .diary) } catch { (diary, lost) = (nil, true) }
         model = try? c.decodeIfPresent(String.self, forKey: .model)
         createdAt = ISODate.decode(c, .createdAt) ?? .distantPast
         stats = try? c.decodeIfPresent(DayStats.self, forKey: .stats)
-        marks = ((try? c.decodeIfPresent([Lenient<DiaryMark>].self, forKey: .marks)) ?? []).compactMap(\.value)
+        marks = c.readable(.marks, lost: &lost)
+        leftOut = try? c.decodeIfPresent([ConversationRef].self, forKey: .leftOut)
+        // 出处和标记都只指这天的段：指着一段没有的，就是那段丢了
+        let known = Set(conversations.map(\.ref))
+        isDamaged = lost || diary?.isDamaged == true || !(diary?.refs ?? []).union(marks.map(\.ref)).isSubset(of: known)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -122,6 +132,7 @@ public struct DayFile: Codable, Sendable, Hashable {
         try c.encode(ISODate.string(createdAt), forKey: .createdAt)
         try c.encodeIfPresent(stats, forKey: .stats)
         if !marks.isEmpty { try c.encode(marks, forKey: .marks) }
+        try c.encodeIfPresent(leftOut, forKey: .leftOut)
     }
 
     // MARK: 文件
@@ -171,6 +182,8 @@ public struct DayConversation: Codable, Sendable, Hashable {
     public var ref: ConversationRef
     public var wallStart: Date
     public var wallEnd: Date
+    /// 写的时候这一段的 `Conversation.hash`：现在还一样，就还是同样的话。旧的日文件没有
+    public var hash: String?
     public var wallApprox: Bool
     public var kind: String?
     public var title: String?
@@ -178,8 +191,9 @@ public struct DayConversation: Codable, Sendable, Hashable {
     /// 佩戴者说话的时长占比（「认出我的声音」开着、这段有能用的标签时才有；0 = 他没说话，是旁听到的）
     public var wearerShare: Double?
 
-    public init(ref: ConversationRef, wallStart: Date, wallEnd: Date, wallApprox: Bool = false, kind: String? = nil,
-                title: String? = nil, summary: String? = nil, wearerShare: Double? = nil) {
+    public init(ref: ConversationRef, wallStart: Date, wallEnd: Date, hash: String? = nil, wallApprox: Bool = false,
+                kind: String? = nil, title: String? = nil, summary: String? = nil, wearerShare: Double? = nil) {
+        self.hash = hash
         self.wearerShare = wearerShare
         self.ref = ref
         self.wallStart = wallStart
@@ -190,13 +204,16 @@ public struct DayConversation: Codable, Sendable, Hashable {
         self.summary = summary
     }
 
-    enum Keys: String, CodingKey { case ref, wallStart, wallEnd, wallApprox, kind, title, summary, wearerShare }
+    enum Keys: String, CodingKey { case ref, wallStart, wallEnd, hash, wallApprox, kind, title, summary, wearerShare }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
         ref = try c.decode(ConversationRef.self, forKey: .ref)
-        wallStart = ISODate.decode(c, .wallStart) ?? .distantPast
-        wallEnd = ISODate.decode(c, .wallEnd) ?? wallStart
+        guard let start = ISODate.decode(c, .wallStart), let end = ISODate.decode(c, .wallEnd) else {
+            throw DecodingError.dataCorruptedError(forKey: .wallEnd, in: c, debugDescription: "bad time")
+        }
+        (wallStart, wallEnd) = (start, end)
+        hash = try? c.decodeIfPresent(String.self, forKey: .hash)
         wallApprox = (try? c.decodeIfPresent(Bool.self, forKey: .wallApprox)) ?? false
         kind = try? c.decodeIfPresent(String.self, forKey: .kind)
         title = try? c.decodeIfPresent(String.self, forKey: .title)
@@ -209,6 +226,7 @@ public struct DayConversation: Codable, Sendable, Hashable {
         try c.encode(ref, forKey: .ref)
         try c.encode(ISODate.string(wallStart), forKey: .wallStart)
         try c.encode(ISODate.string(wallEnd), forKey: .wallEnd)
+        try c.encodeIfPresent(hash, forKey: .hash)
         try c.encode(wallApprox, forKey: .wallApprox)
         try c.encodeIfPresent(kind, forKey: .kind)
         try c.encodeIfPresent(title, forKey: .title)
@@ -229,6 +247,10 @@ public struct Diary: Codable, Sendable, Hashable {
     /// 提到的人：名字照转写写，不合并不同写法；refs 是出现在哪几段
     public var people: [DiaryName]
     public var things: [DiaryName]
+    /// 见 `DayFile.isDamaged`
+    private(set) var isDamaged = false
+    /// 所有条目的出处
+    var refs: Set<ConversationRef> { Set((highlights + decisions + todos).flatMap(\.refs) + (people + things).flatMap(\.refs)) }
 
     /// 佩戴者自己的待办 / 别人的（和不知道是谁的）待办
     public var myTodos: [DiaryItem] { todos.filter { $0.mine == true } }
@@ -257,13 +279,14 @@ public struct Diary: Codable, Sendable, Hashable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
-        func list<T: Decodable>(_ k: Keys) -> [T] { ((try? c.decodeIfPresent([Lenient<T>].self, forKey: k)) ?? []).compactMap(\.value) }
+        var lost = false
         overview = try? c.decodeIfPresent(String.self, forKey: .overview)
-        highlights = list(.highlights)
-        decisions = list(.decisions)
-        todos = list(.todos)
-        people = list(.people)
-        things = list(.things)
+        highlights = c.readable(.highlights, lost: &lost)
+        decisions = c.readable(.decisions, lost: &lost)
+        todos = c.readable(.todos, lost: &lost)
+        people = c.readable(.people, lost: &lost)
+        things = c.readable(.things, lost: &lost)
+        isDamaged = lost || (highlights + decisions + todos).contains(where: \.lostRefs) || (people + things).contains(where: \.lostRefs)
     }
 }
 
@@ -277,6 +300,8 @@ public struct DiaryItem: Codable, Sendable, Hashable {
     public var mine: Bool?
     /// 待办：记录的编号。旧的日文件没有
     public var todo: TodoID?
+    /// 读的时候有出处读不出来
+    private(set) var lostRefs = false
 
     public init(text: String, owner: String? = nil, refs: [ConversationRef], mine: Bool? = nil, todo: TodoID? = nil) {
         self.text = text
@@ -292,7 +317,7 @@ public struct DiaryItem: Codable, Sendable, Hashable {
         let c = try decoder.container(keyedBy: Keys.self)
         text = try c.decode(String.self, forKey: .text)
         owner = try? c.decodeIfPresent(String.self, forKey: .owner)
-        refs = ((try? c.decodeIfPresent([Lenient<ConversationRef>].self, forKey: .refs)) ?? []).compactMap(\.value)
+        refs = c.readable(.refs, required: true, lost: &lostRefs)
         mine = try? c.decodeIfPresent(Bool.self, forKey: .mine)
         todo = try? c.decodeIfPresent(TodoID.self, forKey: .todo)
     }
@@ -310,6 +335,8 @@ public struct DiaryItem: Codable, Sendable, Hashable {
 public struct DiaryName: Codable, Sendable, Hashable {
     public var name: String
     public var refs: [ConversationRef]
+    /// 读的时候有出处读不出来
+    private(set) var lostRefs = false
 
     public init(name: String, refs: [ConversationRef]) {
         self.name = name
@@ -321,7 +348,17 @@ public struct DiaryName: Codable, Sendable, Hashable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
         name = try c.decode(String.self, forKey: .name)
-        refs = ((try? c.decodeIfPresent([Lenient<ConversationRef>].self, forKey: .refs)) ?? []).compactMap(\.value)
+        refs = c.readable(.refs, required: true, lost: &lostRefs)
+    }
+}
+
+private extension KeyedDecodingContainer {
+    /// 一列里读得出来的项。有读不出来的就把 `lost` 设上。整列没有：旧的文件里可能还没有这一项，`required` 的才算读不出来
+    func readable<T: Decodable>(_ key: Key, required: Bool = false, lost: inout Bool) -> [T] {
+        guard contains(key) || required else { return [] }
+        let read = try? decodeIfPresent([Lenient<T>].self, forKey: key), items = (read ?? []).compactMap(\.value)
+        if read?.count != items.count { lost = true }
+        return items
     }
 }
 
@@ -366,16 +403,17 @@ public struct DiaryMark: Codable, Sendable, Hashable {
     }
 
     /// 一条录音里这些段的标记，按时刻排。`spans` 和 `texts` 是这条录音的转写（每句的起止、文字），
-    /// 用来找标记落在哪句、摘前后各一句；段不是照这份转写切的（`Conversation.isCut`）只有时刻
+    /// 用来找标记落在哪句、摘前后各一句；段不是照这份转写切的（`Conversation.isCut`）只有时刻。
+    /// `wording`：同样这些句子的另一种写法，摘这个（比如词表改之前的）
     public static func collect(recording: UInt32, recordingStart: Date, conversations: [Conversation],
-                               spans: [(start: Double, end: Double)], texts: [String]) -> [DiaryMark] {
+                               spans: [(start: Double, end: Double)], texts: [String], wording: [String]? = nil) -> [DiaryMark] {
         let transcript = zip(spans, texts).map { ConversationFile.Line(start: $0.start, end: $0.end, text: $1) }
         return conversations.flatMap { c in
             let quotable = c.isCut(from: transcript)
             return c.marks.map { m in
                 var quote: [String] = []
                 if quotable, let i = MarkPlacement.line(for: m, spans: spans), c.lines.contains(i) {
-                    quote = MarkPlacement.quote(texts, line: i, within: c.lines, excluding: Set(c.voiceTyping))
+                    quote = MarkPlacement.quote(wording ?? texts, line: i, within: c.lines, excluding: Set(c.voiceTyping))
                 }
                 return DiaryMark(ref: ConversationRef(recording: recording, uid: c.uid), at: m,
                                  wall: recordingStart.addingTimeInterval(m), wallApprox: c.wallApprox, quote: quote)

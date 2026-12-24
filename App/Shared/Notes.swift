@@ -15,19 +15,57 @@ struct StoredSummary: Codable, Sendable {
     var model: String
     /// 摘要自动填进去的标题；用户没改过标题时，重新摘要会换成新标题
     var appliedTitle: String?
+    /// 写它的模型在设备外时，没给它看的私密对话的时间（秒，相对录音开头）。nil：都给它看了
+    var leftOut: [ClosedRange<Double>]?
+    /// agent 写的：它可能没看到的话的时间（`LibrarySummary.mayLack`）
+    var mayLack: [ClosedRange<Double>]?
+    /// 写它的版本已经会记哪些段发出去过（`Conversation.sentOffDevice`）。以前的没有
+    var knowsSent: Bool?
 }
 
-/// 这条录音写到知识库里的笔记（note.json）：路径和写入后的修改时间
+/// 写到知识库里的笔记（note.json，录音的和日记的）：路径，写入后的修改时间和写进去的内容的指纹
 struct NoteRecord: Codable {
     var path: String
     var writtenAt: Date
+    /// 以前的记录没有
+    var fingerprint: String?
+    /// 以前写过、现在不再写的文件：用户改过的、留在别的文件夹里的。标成私密时要查里面还有没有转写
+    var earlier: [String]?
+    /// 只有日记的：以前的日文件里有过的录音。日文件换掉或去掉以后，笔记里可能还有它们的话
+    var recordings: [UInt32]?
+
+    /// 写笔记，再记到 record。新文件记不下来就不留着：以后标成私密时，OpenBean 找不到它
+    static func write(_ text: String, to url: URL, record: URL, after old: NoteRecord?) throws {
+        let fm = FileManager.default
+        let isNew = !fm.fileExists(atPath: url.path)
+        try text.write(to: url, atomically: true, encoding: .utf8)
+        let kept = NoteRules.earlier(old?.paths ?? [], besides: url.path)
+        let new = NoteRecord(path: url.path, writtenAt: modified(url) ?? Date(), fingerprint: NoteRules.fingerprint(Data(text.utf8)),
+                             earlier: kept.isEmpty ? nil : kept, recordings: old?.recordings)
+        do { try JSONEncoder().encode(new).write(to: record, options: .atomic) } catch {
+            if isNew { try? fm.removeItem(at: url) }
+            throw error
+        }
+    }
+
+    var paths: [String] { [path] + (earlier ?? []) }
+
+    /// 写完之后文件变过
+    var isEdited: Bool {
+        let url = URL(fileURLWithPath: path)
+        return NoteRules.edited(try? Data(contentsOf: url), fingerprint: fingerprint, modified: Self.modified(url) ?? .distantPast, writtenAt: writtenAt)
+    }
+
+    private static func modified(_ url: URL) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+    }
 }
 
 /// 录音摘要 + 知识库笔记。
 /// 任务排成一队依次执行，免得同时下载的几条录音一起压到本机模型上。
 ///
-/// 覆盖规则：记下每条笔记写入后的修改时间。之后再写（重新摘要、自动写入、补写）时，
-/// 文件没被改过就原地覆盖；文件被用户改过（修改时间晚于记录 2 秒以上）就不动它，另写一份新文件
+/// 覆盖规则：记下每条笔记写了什么（指纹）。之后再写（重新摘要、自动写入、补写）时，
+/// 文件没被改过就原地覆盖；文件被用户改过（NoteRules.edited）就不动它，另写一份新文件
 /// （同名规则加 -HHmm），并改为记住新文件。手动「保存笔记」遇到改过的文件会先问：替换还是另存。
 @MainActor @Observable
 final class NoteService {
@@ -44,7 +82,7 @@ final class NoteService {
     @ObservationIgnored private var noSummary: Set<UInt32> = []
 
     @ObservationIgnored weak var library: LibraryStore?
-    @ObservationIgnored private let settings: Settings
+    @ObservationIgnored let settings: Settings
     @ObservationIgnored private var queue: Task<Void, Never>?
     /// 每日日记（段摘要、当天日记、日记笔记），和摘要共用这一个队列
     @ObservationIgnored let diary: DiaryService
@@ -65,6 +103,9 @@ final class NoteService {
             Log.write("待办没搬成，下次启动再试：\(error)")
         }
         if !todos.unreadable.isEmpty { Log.write("读不出来的待办，原样留着：\(todos.unreadable.sorted().joined(separator: "、"))") }
+        #if os(macOS)
+        AgentLLMQueue(library: AppPaths.library).removeAll()
+        #endif
         diary = DiaryService(settings: settings)
         diary.notes = self
     }
@@ -86,6 +127,15 @@ final class NoteService {
               let s = try? JSONDecoder().decode(StoredSummary.self, from: d) else { noSummary.insert(id); return nil }
         summaries[id] = s
         return s
+    }
+
+    /// 写整条摘要的模型，只给还不会记哪些段发出去过的版本写的
+    func untrackedModel(_ id: UInt32) -> String? { stored(id).flatMap { $0.knowsSent == true ? nil : $0.model } }
+
+    /// 整条录音的摘要没有讲到这一段（没有摘要，或写的时候没给模型看）
+    func leavesOut(_ c: Conversation, _ id: UInt32) -> Bool {
+        _ = revision
+        return stored(id).map { c.sharesTime(with: $0.leftOut) } ?? true
     }
 
     // MARK: 待办
@@ -122,10 +172,13 @@ final class NoteService {
         todos.openCount(ofRecording: id) { keptTodos($0, summaries[$0]?.summary) }
     }
 
-    /// 整条录音自己的摘要列出的待办
-    private func reconcileTodos(_ actionItems: [String], _ r: Recording) throws {
+    /// 整条录音自己的摘要列出的待办。leftOut：写摘要的模型没看到的私密段的时间。
+    /// mayLack：agent 可能没看到的时间。knowsRest：其余的话它都看到了（agent 不一定读完）
+    private func reconcileTodos(_ actionItems: [String], _ r: Recording, leftOut: [ClosedRange<Double>]? = nil,
+                                mayLack: [ClosedRange<Double>]? = nil, knowsRest: Bool = false) throws {
         try todos.reconcile(actionItems.map { TodoReport(text: $0) },
-                            from: .init(place: .recording(r.id), at: r.start, conversations: library?.conversations.uids(r.id) ?? []))
+                            from: .init(recording: r.id, at: r.start, in: library?.conversations.file(r.id), leftOut: leftOut,
+                                        mayLack: mayLack, knowsRest: knowsRest))
     }
 
     /// 只看缓存，不读盘（侧栏数字、「今天」这类一次要看很多条的地方用；配合 preload）
@@ -166,6 +219,9 @@ final class NoteService {
         return try? JSONDecoder().decode(NoteRecord.self, from: d)
     }
 
+    /// OpenBean 给这条录音写过的笔记文件
+    func notePaths(_ id: UInt32) -> [String] { noteRecord(id)?.paths ?? [] }
+
     /// 删除本机副本之前调用：标签要跟着文件一起删了，先让待办记下来的那段是不是私密的。
     /// 没记成返回 false，这次就不能删，不然私密的待办会变成不私密的
     func willDelete(_ id: UInt32) -> Bool {
@@ -176,7 +232,7 @@ final class NoteService {
         return true
     }
 
-    /// 删除本机副本之后调用（summary.json / note.json 跟着录音文件夹一起删了；知识库里的笔记不动）
+    /// 删除本机副本之后调用（summary.json 跟着录音文件夹一起删了；知识库里的笔记不动，录音还在录音豆上时 note.json 也留着）
     /// canReturn：录音还在录音豆上，会再下载回来
     func forget(_ id: UInt32, canReturn: Bool) {
         diary.recordingRemoved(id)
@@ -242,6 +298,39 @@ final class NoteService {
         }
     }
 
+    /// 正在发给设备外模型的请求
+    @ObservationIgnored private var outgoing: OutgoingRequest?
+
+    typealias Withdrawn = OutgoingRequest.Withdrawn
+
+    /// 没存下来：段摘要，或「这几段发出去过」（那样就不发）
+    struct NotSaved: Error {}
+
+    /// 所有带着对话内容的请求都从这里发，sources 是里面的话来自哪些段（待办的来源见 sources(of:)）。模型在设备外时：
+    /// 里面有私密的就不发（allowed：用户允许为它写这一份摘要的那段），真要发出去之前记下这几段发出去过，发的时候其中一条录音
+    /// 有了私密的段就停下。carrying：请求里的话不正好是 sources 的那几段时，给出它们的时间
+    func send<T: Sendable>(_ sources: Set<TodoPlace>, through gate: ModelGate, carrying: ConversationStore.Times? = nil, purpose: String,
+                           allowed: ConversationRef? = nil, _ request: @escaping @Sendable () async throws -> T) async throws -> T {
+        guard gate.sendsTextOffDevice, let conversations = library?.conversations else {
+            return try await LLMPurpose.$current.withValue(purpose) { try await request() }
+        }
+        let refs = Set(sources.compactMap(\.conversation))
+        guard !refs.contains(where: { $0 != allowed && conversations.isPrivate($0) }) else { throw Withdrawn() }
+        let times = carrying ?? conversations.times(of: sources)
+        let running = OutgoingRequest(sources) { guard conversations.noteSent(times) else { throw NotSaved() } }
+        outgoing = running
+        defer { outgoing = nil }
+        return try await running.run { try await LLMPurpose.$current.withValue(purpose) { try await request() } }
+    }
+
+    /// 这条录音里有私密的段了：正在发的请求带着它的话就停下
+    func withdraw(_ recording: UInt32) { outgoing?.withdraw(recording) }
+
+    /// 这些待办里可能有哪些段的话。删了本机副本、可能还会回来的录音没有段，记的是整条录音
+    func sources(of todos: [Todo]) -> Set<TodoPlace> {
+        todos.reduce(into: []) { all, t in all.formUnion(t.sources { library?.conversations.conversations($0) ?? [] }) }
+    }
+
     /// 转写完成后：按设置自动摘要、写笔记（语音输入片段不处理）。
     /// 开着每日日记时：先给各段写段摘要（开着摘要时整条的摘要由段摘要合成，不再另读一遍转写），最后更新涉及的那几天的日记
     func afterTranscription(_ id: UInt32) {
@@ -272,8 +361,7 @@ final class NoteService {
     /// 「摘要」/「重新摘要」；写过笔记（或开着自动笔记）就顺手更新笔记
     func summarize(_ id: UInt32) {
         guard summarizing[id] == nil else { return }
-        summarizing[id] = 0
-        errors[id] = nil
+        begin(id)
         enqueue { [weak self] in
             guard let self else { return }
             await self.runSummary(id, manual: true)
@@ -285,37 +373,95 @@ final class NoteService {
 
     // MARK: 摘要
 
+    func begin(_ id: UInt32) {
+        summarizing[id] = 0
+        errors[id] = nil
+    }
+
+    /// 能用的后端；没有时说明原因，返回 nil
+    private func readyBackend(_ id: UInt32, manual: Bool) async -> (any LLMBackend)? {
+        guard let backend else { fail(id, manual, Self.noBackendMessage(settings.llmChoice)); return nil }
+        let status = await backend.check()
+        if status == .ok { return backend }
+        if manual {
+            fail(id, manual, status == .unauthorized && backend is LLMService
+                ? String(localized: "The LLM server rejected the API key. Check it in Settings → AI & agents.")
+                : Self.unreachableMessage(backend, status))
+        } else {
+            Log.write("跳过摘要 \(id)：服务不可用（\(status)）")
+        }
+        return nil
+    }
+
+    private func report(_ error: Error, _ id: UInt32, manual: Bool) {
+        switch error {
+        case is ModelGate.Refusal:
+            fail(id, manual, String(localized: "This recording is private and the chosen model runs outside your devices, so no summary was written."))
+        case Summarizer.Failure.tooShort:
+            Log.write("跳过摘要 \(id)：转写太短")
+            if manual { errors[id] = String(localized: "This recording is too short to summarise.") }
+        case is DiaryService.TranscriptChanged:
+            fail(id, manual, String(localized: "This recording's conversations don't match its transcript yet. Try again after the next sync."))
+        case is NotSaved:
+            fail(id, manual, String(localized: "No summary was written because OpenBean couldn't save to its library. Check available disk space and try again."))
+        default:
+            Log.write("摘要失败 \(id)：\(error)")
+            guard manual else { return }
+            fail(id, manual, error is Summarizer.Failure
+                 ? String(localized: "The model's reply could not be used. Try again or use a larger model.")
+                 : String(localized: "The LLM server didn't answer. Check that it's running, then try again."))
+        }
+    }
+
+    /// 用户允许为这一段私密对话写一份摘要（「仍要摘要」）。排队的时候这段的话或选的模型变了，就不发
+    func runAnyway(_ allowed: SummaryPermission) async {
+        let id = allowed.conversation.recording
+        defer { summarizing[id] = nil }
+        guard let library, let r = library.recordings.first(where: { $0.id == id }),
+              let backend = await readyBackend(id, manual: true) else { return }
+        summarizing[id] = 0.02
+        do {
+            try await diary.summarize(id, force: true, backend: backend, anyway: allowed)
+            guard library.conversations.conversation(allowed.conversation)?.kind != nil else {
+                return fail(id, true, String(localized: "This conversation or the chosen model has changed, so no summary was written. Choose “Summarise anyway” again if you still want one."))
+            }
+            // 录音只有这一段：整条的摘要就是它
+            let all = library.conversations.conversations(id)
+            guard all.count == 1, let own = all[0].summary else { return }
+            var s = RecordingSummary(own)
+            s.actionItems = []
+            try reconcileTodos([], r)
+            keep(StoredSummary(summary: s, createdAt: Date(), model: backend.modelName, appliedTitle: stored(id)?.appliedTitle, knowsSent: true), for: r)
+        } catch { report(error, id, manual: true) }
+    }
+
     private func runSummary(_ id: UInt32, manual: Bool) async {
         defer { summarizing[id] = nil }
-        guard let library, let r = library.recordings.first(where: { $0.id == id }), canSummarize(r) else { return }
+        guard let library, let r = library.recordings.first(where: { $0.id == id }), canSummarize(r),
+              let backend = await readyBackend(id, manual: manual) else { return }
+        summarizing[id] = 0.02
+        let gated = GatedSummarizer(await summarizer(backend))
+        // 从这里到 send 中间不能再等：发出去的话和它们来自哪些段要是同一刻的
         guard ConversationStore.dictationLogReadable(for: r) else {
             fail(id, manual, String(localized: "The summary wasn't written because the voice typing log can't be read."))
             return
         }
-        let lines = summaryLines(r)
-        guard let backend else { fail(id, manual, Self.noBackendMessage(settings.llmChoice)); return }
-        let status = await backend.check()
-        guard status == .ok else {
-            if manual {
-                fail(id, manual, status == .unauthorized && backend is LLMService
-                    ? String(localized: "The LLM server rejected the API key. Check it in Settings → AI & agents.")
-                    : Self.unreachableMessage(backend, status))
-            } else {
-                Log.write("跳过摘要 \(id)：服务不可用（\(status)）")
-            }
-            return
-        }
-        summarizing[id] = 0.02
+        let (lines, skipped) = transcriptLines(r)
         let t0 = Date()
         do {
             var s: RecordingSummary
+            let leftOut: [ClosedRange<Double>]?
             let fromConversations = settings.mode.writesDiary
             if fromConversations {
                 // 开着每日日记：以段摘要为准，整条的摘要由它们合成（一段时直接用，多段时合并一次）
-                s = try await diary.recordingSummary(id, force: manual)
+                (s, leftOut) = try await diary.recordingSummary(id, force: manual)
             } else {
-                s = try await LLMPurpose.$current.withValue("recording summary \(id)") {
-                    try await summarizer(backend).summarize(lines) { p in
+                let file = library.conversations.file(id)
+                let open = (file?.segments ?? []).filter { gated.gate.admits($0) }.map { TodoPlace.conversation(ConversationRef(recording: id, uid: $0.uid)) }
+                // 还没照这份转写切段的录音，发出去的是整条
+                let whole: [TodoPlace] = file?.isCut(from: lines) == true ? [] : [.recording(id)]
+                (s, leftOut) = try await send(Set(open + whole), through: gated.gate, purpose: "recording summary \(id)") {
+                    try await gated.summarize(lines, skipping: skipped, file: file) { p in
                         Task { @MainActor [weak self] in
                             if self?.summarizing[id] != nil { self?.summarizing[id] = max(p, 0.02) }
                         }
@@ -325,37 +471,28 @@ final class NoteService {
             // 等大模型的时候录音可能删了
             guard library.recordings.contains(where: { $0.id == id && $0.transcribed }) else { return }
             // 转写或要跳过的语音输入也可能变了：这份摘要和里面的待办都不要，照现在的重写
-            guard summaryLines(r) == lines else {
+            guard transcriptLines(r) == (lines, skipped) else {
                 Log.write("摘要 \(id)：等的时候转写变了，重写")
                 return await runSummary(id, manual: manual)
             }
             // 由段摘要合成的：待办已经记在各段上，合并出来的不要
             if fromConversations { s.actionItems = [] }
-            try reconcileTodos(s.actionItems, r)
             let old = stored(id)
-            keep(StoredSummary(summary: s, createdAt: Date(), model: backend.modelName, appliedTitle: old?.appliedTitle), for: r)
+            try reconcileTodos(s.actionItems, r, leftOut: leftOut, knowsRest: !fromConversations)
+            keep(StoredSummary(summary: s, createdAt: Date(), model: backend.modelName, appliedTitle: old?.appliedTitle, leftOut: leftOut,
+                               knowsSent: true), for: r)
             errors[id] = nil
             Log.write("已摘要 \(id)：\(lines.count) 句，\(Int(Date().timeIntervalSince(t0))) 秒")
-        } catch Summarizer.Failure.tooShort {
-            Log.write("跳过摘要 \(id)：转写太短")
-            if manual { errors[id] = String(localized: "This recording is too short to summarise.") }
-        } catch is DiaryService.TranscriptChanged {
-            fail(id, manual, String(localized: "This recording's conversations don't match its transcript yet. Try again after the next sync."))
-        } catch {
-            Log.write("摘要失败 \(id)：\(error)")
-            if manual {
-                fail(id, manual, error is Summarizer.Failure
-                     ? String(localized: "The model's reply could not be used. Try again or use a larger model.")
-                     : String(localized: "The LLM server didn't answer. Check that it's running, then try again."))
-            }
-        }
+        } catch is Withdrawn {
+            Log.write("摘要 \(id)：等的时候有一段标成了私密，照现在的标签重写")
+            return await runSummary(id, manual: manual)
+        } catch { report(error, id, manual: manual) }
     }
 
-    /// 整条录音的摘要读的句子：跳过语音输入的
-    private func summaryLines(_ r: Recording) -> [TimedLine] {
-        guard let segments = library?.transcript(r.id) else { return [] }
-        let skip = ConversationStore.voiceTypingLines(for: r, segments: segments)
-        return segments.indices.filter { !skip.contains($0) }.map { TimedLine(start: segments[$0].start, text: segments[$0].text) }
+    /// 现在的转写，和里面用语音输入说的句子（不进摘要）
+    private func transcriptLines(_ r: Recording) -> (lines: [ConversationFile.Line], skipped: Set<Int>) {
+        guard let segments = library?.transcript(r.id) else { return ([], []) }
+        return (segments.map { .init(start: $0.start, end: $0.end, text: $0.text) }, ConversationStore.voiceTypingLines(for: r, segments: segments))
     }
 
     /// 新摘要落地：没有用户自己起的标题（或者标题就是上次摘要给的）时用摘要的标题，进缓存、写 summary.json、刷新界面。
@@ -363,7 +500,9 @@ final class NoteService {
     private func keep(_ new: StoredSummary, for r: Recording) {
         var stored = new
         stored.summary = withTodos(new.summary, r.id)
-        if NoteRules.applyTitle(generated: new.summary.title, current: r.title, lastApplied: new.appliedTitle) {
+        // 写摘要的时候用户可能改了标题，r 是开始时的
+        let current = (library?.recordings.first { $0.id == r.id } ?? r).title
+        if NoteRules.applyTitle(generated: new.summary.title, current: current, lastApplied: new.appliedTitle) {
             library?.rename(r.id, to: new.summary.title)
             stored.appliedTitle = new.summary.title
         }
@@ -389,7 +528,7 @@ final class NoteService {
         summaries[id] = nil
         noSummary.remove(id)
         guard let s = stored(id) else { revision += 1; done(); return }
-        do { try reconcileTodos(s.summary.actionItems, r) } catch {
+        do { try reconcileTodos(s.summary.actionItems, r, leftOut: s.leftOut, mayLack: s.mayLack) } catch {
             Log.write("agent 摘要 \(id) 的待办没记下，下次启动再试：\(error)")
             return
         }
@@ -493,8 +632,7 @@ final class NoteService {
             // 只认当前笔记文件夹里还在的那份；换了文件夹就在新文件夹里另写
             if old.deletingLastPathComponent().standardizedFileURL.path == dir.standardizedFileURL.path,
                fm.fileExists(atPath: old.path) {
-                let mod = (try? fm.attributesOfItem(atPath: old.path)[.modificationDate] as? Date) ?? .distantPast
-                let edited = NoteRules.edited(modified: mod, writtenAt: rec.writtenAt)
+                let edited = rec.isEdited
                 switch NoteRules.existing(edited: edited, mode: mode.rule) {
                 case .newFile: target = nil
                 case .ask: return .edited(old)
@@ -505,6 +643,7 @@ final class NoteService {
             }
         }
         // 笔记没被改过、录音后来有了标题（摘要给的或用户起的）：文件名跟着改成「日期-标题」
+        var oldName: URL?
         if let old = target, let title = r.title, !title.isEmpty {
             let name = NoteTemplate.fileName(title: title, start: r.start) {
                 $0 != old.lastPathComponent && fm.fileExists(atPath: dir.appendingPathComponent($0).path)
@@ -512,7 +651,7 @@ final class NoteService {
             let renamed = dir.appendingPathComponent(name)
             if name != old.lastPathComponent, (try? fm.moveItem(at: old, to: renamed)) != nil {
                 Log.write("笔记改名 \(id)：\(old.lastPathComponent) → \(name)")
-                target = renamed
+                (oldName, target) = (old, renamed)
             }
         }
         if target == nil, mode == .refresh { return .skipped("no note") }
@@ -524,31 +663,48 @@ final class NoteService {
         }
         guard let url = target else { return .skipped("") }
 
-        // 对话段：转写在笔记里按段分节（{{segments}}）
-        let sections = library.conversations.conversations(id).map {
-            NoteTemplate.Section(lines: $0.lines, start: $0.wallStart, end: $0.wallEnd, approximate: $0.wallApprox,
-                                 title: $0.summary?.title)
+        let text = noteText(r, in: library)
+        guard let record = noteRecordURL(id) else { return .skipped("") }
+        do {
+            try NoteRecord.write(text, to: url, record: record, after: noteRecord(id))
+        } catch {
+            // note.json 里还是原来的名字
+            if let oldName { try? fm.moveItem(at: url, to: oldName) }
+            Log.write("写笔记失败 \(id)：\(error)")
+            return .skipped(error.localizedDescription)
         }
+        Log.write("已写笔记 \(id)：\(url.lastPathComponent)")
+        return .written(url)
+    }
+
+    /// 这条录音的笔记现在该写成什么样
+    func noteText(_ r: Recording, in library: LibraryStore) -> String {
+        let id = r.id, segs = library.transcript(id)
+        // 对话段：转写在笔记里按段分节（{{segments}}），私密的段不写转写
+        let file = library.conversations.file(id)
+        let (sections, kept) = NoteTemplate.sections(
+            file: file, lines: transcriptLines(r).lines, start: r.start, end: r.start.addingTimeInterval(r.duration),
+            unsummarized: Set((file?.segments ?? []).filter { lacksSummary($0, of: id) }.map(\.uid)), notice: Self.privateNotice)
+        var summary = stored(id)?.summary
+        summary?.actionItems = listedTodos(ofRecording: id).filter { t in
+            Routing.standard(todoFrom: t.places, to: .markdown, conversation: library.conversations.conversation)
+        }.map(\.line)
         let values = NoteTemplate.Values(title: r.displayTitle, start: r.start, duration: r.duration, recordingID: id,
-                                         summary: summary(id),
+                                         summary: summary,
                                          // 笔记里的转写跟着「去掉语气词」的设置（下标不变，干净版里空了的句子不写）
                                          lines: zip(segs, library.exportLines(id)).map { TimedLine(start: $0.start, text: $1) },
                                          sections: sections,
                                          marks: MarkPlacement.byLine(library.marks(id), spans: segs.map { ($0.start, $0.end) }),
-                                         excluded: dictated)
-        let text = NoteTemplate.render(AppPaths.readNoteTemplate(), values)
-        do {
-            try text.write(to: url, atomically: true, encoding: .utf8)
-        } catch {
-            Log.write("写笔记失败 \(id)：\(error)")
-            return .skipped(error.localizedDescription)
-        }
-        let mod = (try? fm.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? Date()
-        if let rurl = noteRecordURL(id), let d = try? JSONEncoder().encode(NoteRecord(path: url.path, writtenAt: mod)) {
-            try? d.write(to: rurl, options: .atomic)
-        }
-        Log.write("已写笔记 \(id)：\(url.lastPathComponent)")
-        return .written(url)
+                                         excluded: ConversationStore.voiceTypingLines(for: r, segments: segs).union(kept))
+        return NoteTemplate.render(AppPaths.readNoteTemplate(), values)
+    }
+
+    private static var privateNotice: NoteTemplate.PrivateNotice {
+        .init(transcript: String(localized: "This conversation is private, so its transcript stays in OpenBean."),
+              noSummary: noSummaryText)
+    }
+    static var noSummaryText: String {
+        String(localized: "No summary was written, because a private conversation is only summarized by a model on your own devices.")
     }
 
     /// 已写过的笔记文件（在当前笔记文件夹里且还在）

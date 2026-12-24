@@ -184,6 +184,11 @@ public struct AgentLLMQueue: Sendable {
         }
     }
 
+    /// 删掉所有请求。App 启动时做：等这些回复的那次运行已经不在了，里面的对话可能后来标成了私密
+    public func removeAll() {
+        for r in allRequests() { remove(r.id) }
+    }
+
     /// 最近一次 agent 调用队列工具的时刻
     public func lastHeartbeat() -> Date? {
         guard let s = try? String(contentsOf: heartbeatURL, encoding: .utf8),

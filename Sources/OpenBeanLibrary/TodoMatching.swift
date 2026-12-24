@@ -50,6 +50,48 @@ public enum TodoMatching {
         public var at: Date
         /// The `uid`s the recording's conversations have now. A to-do of a conversation that is gone may turn up in this one.
         public var conversations: Set<Int>
+        /// The private conversations whose words the summary doesn't know
+        var unseen: Set<Int> = []
+        /// The times whose words it knows. Nil means every time of the recording, or that nobody can tell.
+        var words: [ClosedRange<Double>]?
+        /// The times whose words it lacks and whose to-dos no summary of their own lists. A short conversation never gets one.
+        var owed: [ClosedRange<Double>] = []
+
+        /// The summary of a conversation. `file`: the recording's conversations now. `isWritten`: false when the conversation
+        /// got no summary, because it is too short for one.
+        public init(_ c: Conversation, of recording: UInt32, in file: ConversationFile, isWritten: Bool = true) {
+            self.init(place: .conversation(ConversationRef(recording: recording, uid: c.uid)), at: c.wallStart,
+                      conversations: Set(file.segments.map(\.uid)))
+            if !c.isPrivate { unseen = Set(file.segments.filter { $0.isPrivate && $0.uid != c.uid }.map(\.uid)) }
+            words = [c.span]
+            owed = file.privateTimesWithoutSummary(now: c.uid, isWritten)
+        }
+
+        /// The summary of a recording.
+        ///
+        /// - `leftOut`: the times it is known to lack. They count also when the user has made them public since.
+        /// - `mayLack`: the times whose words its writer, an agent, may not have got.
+        /// - `knowsRest`: its writer got the words of all other times. An agent may not have read everything.
+        public init(recording: UInt32, at: Date, in file: ConversationFile?, leftOut: [ClosedRange<Double>]?,
+                    mayLack: [ClosedRange<Double>]? = nil, knowsRest: Bool) {
+            let live = file?.segments ?? []
+            self.init(place: .recording(recording), at: at, conversations: Set(live.map(\.uid)))
+            guard let file, leftOut != nil || !knowsRest else { return }
+            func isMissing(_ c: Conversation) -> Bool { c.sharesTime(with: leftOut) || c.sharesTime(with: mayLack) || c.isPrivate && !knowsRest }
+            unseen = Set(live.filter { $0.isPrivate && isMissing($0) }.map(\.uid))
+            if let leftOut, !live.isEmpty { words = live.flatMap { ConversationMatching.uncovered($0.span, by: leftOut) } }
+            owed = live.filter { $0.summary == nil && isMissing($0) }.map(\.span) + file.unheardWithoutSummary.map(\.span)
+        }
+
+        /// The summary may lack the to-do only because it doesn't know the words it came from
+        fileprivate func mayLack(_ t: Todo) -> Bool { t.mentions.contains { owns($0) && $0.mayComeFrom(owed) } }
+
+        /// The summary doesn't know all the words of the to-do, so it can add to it but not change it
+        fileprivate func knowsOnlyPart(of t: Todo) -> Bool { mayLack(t) || isFromUnseen(t) }
+
+        fileprivate func isFromUnseen(_ t: Todo) -> Bool {
+            t.mentions.contains { m in m.place.recording == place.recording && m.place.conversation.map { unseen.contains($0.uid) } ?? false }
+        }
 
         public init(place: TodoPlace, at: Date, conversations: Set<Int>) {
             self.place = place
@@ -59,14 +101,24 @@ public enum TodoMatching {
 
         /// The to-do comes from an earlier summary of the same words
         func owns(_ todo: Todo) -> Bool {
-            todo.mentions.contains { m in
-                if m.place == place { return true }
-                guard m.place.recording == place.recording else { return false }
-                switch (place, m.place) {
-                case (.recording, _), (_, .recording): return true
-                case let (_, .conversation(ref)): return !conversations.contains(ref.uid)
-                }
+            todo.mentions.contains(where: owns)
+        }
+
+        private func owns(_ m: TodoMention) -> Bool {
+            if m.place == place { return true }
+            guard m.place.recording == place.recording else { return false }
+            switch (place, m.place) {
+            case (.recording, _), (_, .recording): return true
+            case let (_, .conversation(ref)): return !conversations.contains(ref.uid)
             }
+        }
+
+        /// Its entry for a to-do it reports. One it reports again may still come from the words of the earlier summary.
+        fileprivate func mention(at position: Int, before: TodoMention? = nil) -> TodoMention {
+            var m = TodoMention(place: place, at: at, position: position)
+            m.words = words
+            if let before { m.words = before.words.flatMap { old in words.map { old + $0.flatMap { ConversationMatching.uncovered($0, by: old) } } } }
+            return m
         }
     }
 
@@ -97,10 +149,14 @@ public enum TodoMatching {
     /// - A report belongs to the record whose id it returns. Otherwise it belongs to a record from an earlier summary of the
     ///   same place with the same or similar text, or to one mentioned elsewhere with the same text. Otherwise it is new.
     /// - Recordings arrive in any order, so a mention elsewhere may also be later than this one.
+    /// - A to-do that a private conversation lists or may have said is no match for a similar text in a summary that doesn't
+    ///   know those words. One the user touched still is unless that conversation lists it, because its text stays.
     /// - Two people's to-dos stay two. Only an id from the same place outweighs that, because then the summary corrected it.
-    /// - A new summary rewords only a to-do that began in this place and that nobody has touched.
+    /// - A new summary rewords only a to-do that began in this place and that nobody has touched. When it may lack some of
+    ///   the to-do's words, it only adds an owner or a day where there is none.
     /// - An earlier to-do of this place that the summary no longer reports loses its mention here, and goes away when no
-    ///   other place mentions it. One that is ticked, edited or in a task app stays, after the reported ones.
+    ///   other place mentions it. One that is ticked, edited or in a task app stays, after the reported ones. So does one
+    ///   that the summary may lack.
     static func reconcile(_ reports: [TodoReport], from source: Source, todos: [TodoID: Todo], now: Date,
                           newID: () -> TodoID) -> TodoChange {
         let candidates = candidates(for: source, in: todos.values, later: window)
@@ -113,35 +169,37 @@ public enum TodoMatching {
             }
         }
         func free(_ list: [Todo], _ same: (Todo) -> Bool) -> Todo? { list.first { !used.contains($0.id) && same($0) } }
-        func isSame(_ t: Todo, _ r: TodoReport) -> Bool { TextSimilarity.normalized(t.text.value) == TextSimilarity.normalized(r.text) }
+        func isSame(_ t: Todo, _ r: TodoReport) -> Bool { TextSimilarity.isSame(t.text.value, r.text) }
         func fits(_ t: Todo, _ r: TodoReport) -> Bool { !areDifferentPeople((t.mine, t.owner), (r.mine, r.owner)) }
         match { r in r.id.flatMap { todos[$0] }.flatMap { source.owns($0) || fits($0, r) ? $0 : nil } }
         match { r in free(own) { isSame($0, r) && fits($0, r) } }
-        match { r in free(own) { TextSimilarity.similar($0.text.value, r.text) && fits($0, r) } }
+        let rewordable = own.filter { !source.isFromUnseen($0) && ($0.isTouched || !source.mayLack($0)) }
+        match { r in free(rewordable) { TextSimilarity.similar($0.text.value, r.text) && fits($0, r) } }
         match { r in free(elsewhere) { isSame($0, r) && fits($0, r) && ($0.mine == nil || r.mine == nil || $0.mine == r.mine) } }
 
         var change = TodoChange()
         for (i, r) in reports.enumerated() {
-            let mention = TodoMention(place: source.place, at: source.at, position: i)
             if var t = found[i] {
-                let isElsewhere = !source.owns(t), isRepeated = t.mention(in: source.place) != nil
+                let isElsewhere = !source.owns(t), before = t.mention(in: source.place)
                 update(&t, from: r, source: source, now: now)
-                t.add(mention)
+                t.add(source.mention(at: i, before: before))
                 // What the new summary doesn't say comes from this place's earlier one
-                if isRepeated, (t.text.value, t.owner, t.due.value) != (r.text, r.owner, r.due) { t.remember(source.place.recording) }
+                if before != nil, (t.text.value, t.owner, t.due.value) != (r.text, r.owner, r.due) { t.remember(source.place.recording) }
                 if isElsewhere, case let .said(place) = t.origin, let began = t.mention(in: place), source.at < began.at {
                     t.origin = .said(source.place)
                 }
                 if t != todos[t.id] { change.saved.append(t) }
             } else {
-                change.saved.append(Todo(id: newID(), r, at: mention))
+                change.saved.append(Todo(id: newID(), r, at: source.mention(at: i)))
             }
         }
         var kept = reports.count
-        for old in own where !used.contains(old.id) && old.mention(in: source.place) != nil {
+        for old in own where !used.contains(old.id) {
+            guard var mention = old.mention(in: source.place) else { continue }
             var t = old
-            if t.isTouched {
-                t.add(TodoMention(place: source.place, at: source.at, position: kept))
+            if t.isTouched || mention.mayComeFrom(source.owed) {
+                (mention.at, mention.position) = (source.at, kept)
+                t.add(mention)
                 t.remember(source.place.recording)
                 kept += 1
                 if t != old { change.saved.append(t) }
@@ -154,6 +212,11 @@ public enum TodoMatching {
     }
 
     private static func update(_ t: inout Todo, from r: TodoReport, source: Source, now: Date) {
+        if source.knowsOnlyPart(of: t) {
+            if t.mine != true, t.owner == nil { (t.mine, t.owner) = (r.mine ?? t.mine, r.owner) }
+            if t.due.by == Todo.summary, t.due.value == nil, r.due != nil { t.due = Stamped(r.due, at: now, by: Todo.summary) }
+            return
+        }
         let began = t.origin == .said(source.place)
         if began, !t.isTouched {
             if t.text.value != r.text { t.text = Stamped(r.text, at: now, by: Todo.summary) }
@@ -170,18 +233,20 @@ public enum TodoMatching {
         }
     }
 
-    /// After a new cut some conversations of a recording are gone, and their words are in other ones. Once those have their
-    /// summaries, a to-do that only the lost conversations list has no words behind it any more. It goes away unless the
-    /// user touched it.
-    static func dropLostConversations(of recording: UInt32, conversations: Set<Int>, todos: some Sequence<Todo>) -> TodoChange {
+    /// After a new cut some conversations of a recording are gone, and their words are in other ones. Once the public ones have
+    /// their summaries, a to-do that only the lost conversations list has no words behind it any more. It goes away unless the
+    /// user touched it, or it may come from private words without a summary. Those may never get one.
+    static func dropLostConversations(of recording: UInt32, in file: ConversationFile, todos: some Sequence<Todo>) -> TodoChange {
         var change = TodoChange()
+        guard !file.segments.isEmpty, file.segments.allSatisfy({ $0.isPrivate || $0.kind != nil }) else { return change }
+        let live = Set(file.segments.map(\.uid)), owed = file.privateTimesWithoutSummary()
         for old in todos {
-            func isLost(_ p: TodoPlace) -> Bool {
-                p.recording == recording && p.conversation.map { !conversations.contains($0.uid) } ?? false
-            }
-            guard old.mentions.contains(where: { isLost($0.place) }) else { continue }
+            let lost = Set(old.mentions.filter { m in
+                m.place.recording == recording && m.place.conversation.map { !live.contains($0.uid) } ?? false && !m.mayComeFrom(owed)
+            }.map(\.place))
+            if lost.isEmpty { continue }
             var t = old
-            t.removeMentions(where: isLost)
+            t.removeMentions(where: lost.contains)
             if !t.mentions.isEmpty { change.saved.append(t) } else if !old.isTouched { change.removed.append(old.id) }
         }
         return change

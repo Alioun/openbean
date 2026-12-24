@@ -213,7 +213,8 @@ public enum TodoMigration {
             case .unreadable: unread.append(name); return nil
             case let .ok(ticks):
                 let file = library.day(day)
-                if file == nil, FileManager.default.fileExists(atPath: DayFile.url(library: url, date: day).path) {
+                // A tick whose sources aren't all known could lose a private one
+                if file?.isDamaged ?? FileManager.default.fileExists(atPath: DayFile.url(library: url, date: day).path) {
                     unread.append(name)
                     return nil
                 }

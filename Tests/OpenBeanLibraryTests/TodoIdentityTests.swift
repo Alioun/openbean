@@ -27,16 +27,15 @@ final class TodoIdentityTests: XCTestCase {
     private func place(_ uid: Int) -> TodoPlace { .conversation(ConversationRef(recording: 1, uid: uid)) }
 
     /// Summarizes the conversations of `file` that need it, each with the to-dos given for its `uid`.
-    private func summarize(_ file: inout ConversationFile, _ todos: [Int: [String]]) throws {
-        let uids = Set(file.segments.map(\.uid))
-        for i in file.segments.indices where file.segments[i].kind == nil {
+    private func summarize(_ file: inout ConversationFile, _ todos: [Int: [String]], only uids: Set<Int>? = nil) throws {
+        for i in file.segments.indices where uids?.contains(file.segments[i].uid) ?? (file.segments[i].kind == nil) {
             let c = file.segments[i]
             try store.reconcile((todos[c.uid] ?? []).map { TodoReport(text: $0) },
-                                from: .init(place: place(c.uid), at: c.wallStart, conversations: uids))
+                                from: .init(c, of: 1, in: file))
             file.segments[i].kind = "conversation"
             file.segments[i].summary = ConversationSummary(title: "Talk")
         }
-        try store.dropLostConversations(of: 1, conversations: uids)
+        try store.dropLostConversations(of: 1, in: file)
     }
 
     /// Two talks. The user ticked the to-do of the second one and gave it another wording.
@@ -87,5 +86,97 @@ final class TodoIdentityTests: XCTestCase {
         XCTAssertEqual(store.todos(ofRecording: 1).map(\.id), [room.id, id])
         XCTAssertEqual(store.todos(ofRecording: 1).map(\.status), [.done, .done])
         XCTAssertEqual(store.todos.count, 2)
+    }
+
+    /// A private conversation that was always apart changes nothing for the others.
+    func testAWordListFixBesideAPrivateConversationMakesNoSecondTodo() throws {
+        var lines = talk(0, 6) + talk(1000, 6)
+        var (old, id) = try ticked(lines)
+        XCTAssertTrue(old.setLabel(0, .private, by: "mac"))
+        old.segments[0].summary = nil
+        lines[8].text = "Priya"
+        var new = build(lines, previous: old)
+        try summarize(&new, [1: ["Send Priya the quote"]], only: [1])
+        check(id, in: place(1))
+        XCTAssertEqual(store.todos.count, 2)
+    }
+
+    /// The model outside the device writes the public half again. The private half has no summary yet.
+    func testASplitKeepsTheTodoOfThePrivateHalf() throws {
+        let lines = talk(0, 8) + talk(400, 4)
+        let alice = "Send the signed consent form to Alice", bob = "Send the signed consent form to Bob"
+        var whole = build(lines, hardGap: 600)
+        try summarize(&whole, [0: ["Book the room", alice, "Call the clinic"]])
+        var file = build(lines, previous: whole)
+        XCTAssertTrue(file.setLabel(1, .private, by: "mac"))
+        // It stays known after another cut, and in the files
+        file = try JSONDecoder().decode(ConversationFile.self, from: build(lines, previous: file, hardGap: 299).encoded())
+        store = TodoStore(library: fake.folder)
+        try summarize(&file, [0: ["Book the room", bob]], only: [0])
+        XCTAssertEqual(store.todos(ofRecording: 1).map(\.text.value), ["Book the room", bob, alice, "Call the clinic"])
+        // Its own summary takes them over, and then they leave the public half
+        try summarize(&file, [1: [alice]], only: [1])
+        try summarize(&file, [0: ["Book the room", bob]], only: [0])
+        XCTAssertEqual(store.todos(in: [place(0)]).map(\.text.value), ["Book the room", bob])
+        XCTAssertEqual(store.todos(in: [place(1)]).map(\.text.value), [alice])
+        // From now on the public half's to-dos are its own
+        try summarize(&file, [0: ["Book the room"]], only: [0])
+        XCTAssertEqual(store.todos(ofRecording: 1).map(\.text.value), ["Book the room", alice])
+    }
+
+    /// The private half never gets a summary. The public half's own to-dos still come and go with its summaries.
+    func testNewWordingsBesideAPrivateHalfDontPileUp() throws {
+        let lines = talk(0, 8) + talk(400, 4, "Call the clinic")
+        var whole = build(lines, hardGap: 600)
+        try summarize(&whole, [0: ["Call the clinic"]])
+        var file = build(lines, previous: whole)
+        XCTAssertTrue(file.setLabel(1, .private, by: "mac"))
+        for text in ["Write to the committee", "Mail the committee", "Order the tickets"] {
+            try summarize(&file, [0: [text]], only: [0])
+            XCTAssertEqual(store.todos(ofRecording: 1).map(\.text.value), [text, "Call the clinic"])
+        }
+    }
+
+    /// A new transcript hears only a few of a private conversation's words, so its to-do has no new summary to come from.
+    func testAPrivateConversationThatGotTooShortKeepsItsTodo() throws {
+        var file = build(talk(0, 10) + talk(1000, 8))
+        try summarize(&file, [0: ["Call the clinic"]])
+        for isPrivate in [true, false] {
+            XCTAssertTrue(file.setLabel(0, isPrivate ? .private : .personal, by: "mac"))
+            let short = build(talk(0, 1) + talk(1000, 8), previous: file)
+            XCTAssertEqual(short.segments[0].uid, 0)
+            try store.reconcile([], from: .init(short.segments[0], of: 1, in: short, isWritten: false))
+            XCTAssertEqual(store.todos(ofRecording: 1).map(\.text.value), isPrivate ? ["Call the clinic"] : [])
+        }
+    }
+
+    /// Its own conversation is gone, and the private one never gets a summary from a cloud model.
+    func testAPublicTodoOfALostConversationGoesBesideAPrivateOne() throws {
+        let a = talk(0, 7)
+        var file = build(a + talk(400, 6) + talk(1000, 7), hardGap: 120)
+        try summarize(&file, [1: ["Order the tiles"]])
+        XCTAssertTrue(file.setLabel(2, .private, by: "mac"))
+        var now = build(a + talk(1002, 7), previous: file, hardGap: 120)
+        XCTAssertEqual(now.segments.map(\.uid), [0, 2])
+        XCTAssertNil(now.segments[1].kind)
+        now.segments[0].kind = nil
+        try store.dropLostConversations(of: 1, in: now)
+        XCTAssertEqual(store.todos(ofRecording: 1).map(\.text.value), ["Order the tiles"], "its words may be in the other one")
+        try summarize(&now, [:], only: [0])
+        XCTAssertEqual(store.todos(ofRecording: 1), [])
+    }
+
+    /// The first new transcript joins it with a few words, and the second one hears only those.
+    func testAPrivateConversationKeepsItsTodoThroughTwoTranscripts() throws {
+        var file = build(talk(0, 7))
+        try summarize(&file, [0: ["Call the clinic"]])
+        XCTAssertTrue(file.setLabel(0, .private, by: "mac"))
+        file = build(talk(0, 7) + talk(140, 1), previous: file)
+        file = build(talk(140, 1), previous: file)
+        XCTAssertEqual(file.segments.map(\.uid), [0])
+        try store.reconcile([], from: .init(file.segments[0], of: 1, in: file, isWritten: false))
+        XCTAssertEqual(store.todos(ofRecording: 1).map(\.text.value), ["Call the clinic"])
+        try store.reconcile([], from: .init(file.segments[0], of: 1, in: file))
+        XCTAssertEqual(store.todos(ofRecording: 1), [], "a summary of its own counts for all its words")
     }
 }

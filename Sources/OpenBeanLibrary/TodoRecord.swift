@@ -63,11 +63,22 @@ public struct TodoMention: Codable, Sendable, Hashable {
     public var at: Date
     /// The to-do's position in that place's list
     public var position: Int
+    /// The times, in seconds from the start of the recording, whose words the summaries that listed it here knew. Nil means
+    /// that it may come from any time.
+    var words: [ClosedRange<Double>]?
 
     public init(place: TodoPlace, at: Date, position: Int) {
         self.place = place
         self.at = at
         self.position = position
+    }
+
+    /// Whether it may come from words at one of these times
+    func mayComeFrom(_ times: [ClosedRange<Double>]) -> Bool {
+        guard let words else { return !times.isEmpty }
+        return words.contains { w in
+            times.contains { ConversationMatching.shareTime(w.lowerBound, w.upperBound, $0.lowerBound, $0.upperBound) }
+        }
     }
 }
 

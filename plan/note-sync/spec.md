@@ -44,7 +44,7 @@ The library stays JSON on disk. New fields are optional, so an existing library 
 
 **When a transcript changes,** OpenBean cuts the conversations again and matches new to old by shared time. A new conversation takes over the `uid`, label, edits, to-do links and note of the old one that covers more than half of the shorter of the two. Each old conversation passes on its data once, to the best match. An unmatched new conversation gets the next number that was never used. An old conversation without a match keeps its note, and the app lists it under "Conversations that changed".
 
-**Privacy doesn't follow the best match.** Every new conversation that shares any time with a private one is private, until the user changes it. A split or merged conversation therefore never loses its private label by itself. Private time never shrinks by itself. The part of a private conversation's time that no new private conversation covers stays in `ConversationFile.unheard` with a `uid` and the label, and a later conversation that shares time with it is private. Only the user ends it: a label that isn't private also releases the parts kept under that conversation's `uid`. When the user deletes the local copy of a recording that is still on the recorder, `segments.json` stays with the private times and no text.
+**Privacy doesn't follow the best match.** Every new conversation that shares any time with a private one is private, until the user changes it. A new transcript moves sentences by a few seconds, so after one a conversation within 30 seconds of private time counts too, unless its own sentences and their times stayed the same or only the wording of the transcript changed and every sentence kept its time. Voice typing within 30 seconds of private time always counts as private. A split or merged conversation therefore never loses its private label by itself. Private time never shrinks by itself. The part of a private conversation's time that no new private conversation covers stays in `ConversationFile.unheard` with a `uid` and the label, and a later conversation that shares time with it is private. Only the user ends it: a label that isn't private also releases the parts kept under that conversation's `uid`. When the user deletes the local copy of a recording that is still on the recorder, `segments.json` stays with the private times and no text.
 
 Code that stores a conversation reference, such as `Days.swift`, stores the `uid`. `ConversationFile.build` still decides by content hash whether a summary has to be written again.
 
@@ -57,7 +57,7 @@ A to-do has one record for its whole life:
 - `history`: every `status` (`open`, `done` or `cancelled`) with `{ value, at, by }`, oldest first. The last entry is the current status, so nothing stores it twice, and a rollup can tell what was open at the end of a past period.
 - `mine` and `owner` (a person id or a plain name).
 - `origin`: the conversation where it was said, or the app where the user added it.
-- `mentions`: each conversation that lists it, with the time of that conversation and the position in its list. A recording summarized as a whole takes the place of a conversation here and in `origin`.
+- `mentions`: each conversation that lists it, with the time of that conversation and the position in its list. A recording summarized as a whole takes the place of a conversation here and in `origin`. Each also keeps `words`, the times whose words the summaries that listed it knew. Nothing there means that it may come from any time.
 - `formerly`: the recordings that no longer list it, or no longer in its words. While one of them holds a private conversation, the to-do counts as private.
 - `mayReturn`: the recordings that said it and whose local copy the user deleted while they were still on the recorder. Once one is back and holds a private conversation, the to-do counts as private.
 - `fromPrivate`: the user deleted a recording that said it in private. The to-do then stays private, also when the recording comes back from the recorder.
@@ -244,9 +244,10 @@ Content already sent to a cloud service stays there. The app says so when the us
 
 ### Private content and models
 
-- A private conversation is summarized only by a local model. Without one, its note says that no summary was written, and the app offers "Summarize anyway".
+- A private conversation is summarized only by a local model. Without one, its note says that no summary was written, and the app offers "Summarize anyway". That permission covers one summary of the unchanged conversation by the model chosen at that moment.
 - A diary or rollup written by a cloud model gets no private content. OpenBean adds the private lines itself from the finished local summaries, without a model.
 - To-do matching leaves private to-dos out of a cloud request, and out of the summary of a conversation that isn't private on any model.
+- A summary written without a private conversation's words neither removes nor rewords a to-do that this conversation may have said. This holds until the private conversation has a summary of its own. OpenBean compares the to-do's `words` with the private times to tell.
 - A name corrected in a private note is marked private in the word list. It still corrects text on the device, but no prompt sent off the device contains it. This covers `termsLine` in `Summarizer.swift` and the polisher in `App/OpenBean/Dictation.swift:229`. Only the same correction in a note that isn't private lifts the mark.
 - The MCP server never returns, quotes or searches a line of a private transcript, whatever `heartAgentTranscripts` says.
 
@@ -331,7 +332,7 @@ The [prototype](https://github.com/Alioun/openbean/tree/prototype/vault-layout) 
 ### 6. Old notes
 
 - **Build:** a preview that lists what is replaced, moved and kept, then the move, then one button that restores the old state for 30 days.
-- **Rules:** an old note is edited when its file changed more than 2 seconds after `writtenAt`. Untouched notes are rebuilt from existing summaries without an LLM request. A recording without conversation summaries becomes one note from its recording summary. Edited ones move unchanged to `OpenBean/Old notes/`, and the new note links to them. Pairs are found by `recording_id`, and diary pairs by `date`. An untouched twin is replaced. Today's writer remembers only the newest file of a pair, so any file without a `writtenAt` counts as edited and is kept.
+- **Rules:** a note with a `fingerprint` in its record is edited when its content no longer matches it. An older record has none, and its note is edited when the file changed more than 2 seconds after `writtenAt`. Untouched notes are rebuilt from existing summaries without an LLM request. A recording without conversation summaries becomes one note from its recording summary. Edited ones move unchanged to `OpenBean/Old notes/`, and the new note links to them. Pairs are found by `recording_id`, and diary pairs by `date`. An untouched twin is replaced. Today's writer remembers only the newest file of a pair, so any file without a `writtenAt` counts as edited and is kept.
 - **Ticks:** ticks in edited old notes move to to-do records by text, once.
 - **Labels:** old conversations start as personal. A button lets the model label them after showing how many requests that takes. Rules apply once slice 9 exists.
 - **Dictation:** the preview flags edited old notes whose recording has logged dictation.

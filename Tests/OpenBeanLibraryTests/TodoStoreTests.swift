@@ -354,6 +354,29 @@ final class TodoStoreTests: XCTestCase {
         XCTAssertEqual(offered(reader), [], "the record is gone too")
     }
 
+    /// An agent's request reads the to-dos once. Meanwhile the app writes the summary of the public part of a conversation that
+    /// a new cut split. The to-do is from the private part.
+    func testAReaderThatStartedBeforeANewSummaryHidesThePrivateTodo() throws {
+        try writeSegments { $0.segments[0].kind = nil }
+        try fake.write("transcript.json", "[]", id: 1)
+        let store = TodoStore(library: fake.folder)
+        try store.apply(TodoChange(saved: [todo(a, "Private", place(0)), todo(b, "Work", place(0), position: 1)]))
+        let reader = TodoStore(library: fake.folder)
+        var source = TodoMatching.Source(place: place(0), at: t0, conversations: [0, 1])
+        source.owed = [0...1]
+        try store.reconcile([TodoReport(text: "Work")], from: source)
+        try writeSegments()
+        XCTAssertEqual(reader.todos(in: [place(0)], gate: .mcpClient).map(\.text.value), ["Work"])
+        XCTAssertEqual(store.todos(in: [place(0)]).map(\.text.value), ["Work", "Private"])
+        try store.apply(TodoChange(removed: [a]))
+        XCTAssertEqual(reader.todos(in: [place(0)], gate: .mcpClient).map(\.text.value), ["Work"])
+        // The record has public words now, but the reader still holds the old ones
+        var work = try XCTUnwrap(store.todos[b])
+        work.text = Stamped("Another public to-do", at: t0 + 60, by: Todo.summary)
+        try store.apply(TodoChange(saved: [work]))
+        XCTAssertEqual(reader.todos(in: [place(0)], gate: .mcpClient), [])
+    }
+
     /// The app stops after the files are gone. Conversation 1 is private and has nothing to do with the to-do.
     func testADeletionThatStoppedIsFinishedWithoutHidingAPublicTodo() throws {
         try fake.write("transcript.json", "[]", id: 2)
