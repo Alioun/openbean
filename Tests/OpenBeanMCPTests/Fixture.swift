@@ -31,6 +31,7 @@ struct Fixture {
         try writeJSON("summary.json", ["summary": ["title": "周会", "summary": "讨论 0.4 发布时间。", "keyPoints": ["下周五发布"],
                                                    "actionItems": ["小王写文档"]],
                                        "model": "qwen3", "createdAt": 816_161_000.0, "appliedTitle": "周会"], id: 1001)
+        try record([TodoReport(text: "小王写文档")], in: .recording(1001))
         try writeJSON("note.json", ["path": "/Users/me/Notes/2026-11-12-周会.md", "writtenAt": 816_161_000.0], id: 1001)
         try writeJSON("transcript.json", [["start": 1.0, "end": 4.0, "text": "Remember to buy milk."]], id: 1002)
         try writeJSON("transcript.json", [["start": 0.0, "end": 2.0, "text": "语音输入的秘密内容"]], id: 1004)
@@ -43,6 +44,11 @@ struct Fixture {
         if let id { dir = dir.appendingPathComponent(String(id)) }
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try Data(text.utf8).write(to: dir.appendingPathComponent(name))
+    }
+
+    /// 待办的记录，App 存摘要时也这样记。MCP 只给记录里的话，不给摘要里存着的
+    func record(_ reports: [TodoReport], in place: TodoPlace) throws {
+        try TodoStore(library: folder).reconcile(reports, from: .init(place: place, at: Self.t0, conversations: [0, 1, 2]))
     }
 
     func writeJSON(_ name: String, _ object: Any, id: UInt32? = nil) throws {

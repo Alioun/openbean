@@ -2,7 +2,8 @@
 
 import Foundation
 
-/// 访问 OpenBean App 的录音库（`<数据目录>/Library`）。除了 agent 写摘要（saveSummary，见 SummaryWriter.swift）都只读。
+/// 访问 OpenBean App 的录音库（`<数据目录>/Library`）。私密的内容也在里面：给 MCP 客户端看的经过 `AgentLibrary`。
+///除了 agent 写摘要（saveSummary，见 SummaryWriter.swift）都只读。
 ///
 /// App 可能正在写这些文件：它都是整份原子替换，但这里仍不假设文件完整——读不了、解析不了的
 /// 当作「暂时不可用」，跳过并继续，从不抛到调用方之外。
@@ -104,14 +105,6 @@ public struct RecordingLibrary: Sendable {
         }.value
     }
 
-    /// 这条录音按停顿切成的对话段（segments.json）。文件和现在的转写对不上（转写刚变、App 还没重算）就当作没有
-    public func conversations(_ id: UInt32) -> [Conversation] {
-        guard let f = ConversationFile.read(file(id, "segments.json")), let segs = transcript(id).value else { return [] }
-        let lines = segs.map { ConversationFile.Line(start: $0.start, end: $0.end, text: $0.text) }
-        guard f.transcriptHash == ConversationFile.fingerprint(lines) else { return [] }
-        return f.segments.filter { $0.to <= segs.count }
-    }
-
     /// 某天（yyyy-MM-dd）的日文件 days/<日期>/day.json；没有或读不了返回 nil
     public func day(_ key: String) -> DayFile? {
         DayFile.read(DayFile.url(library: folder, date: key))
@@ -124,94 +117,6 @@ public struct RecordingLibrary: Sendable {
 
     public func hasSummary(_ id: UInt32) -> Bool {
         summary(id).value != nil
-    }
-
-    // MARK: 搜索
-
-    /// 一处命中
-    public struct Match: Sendable, Hashable {
-        public enum Field: String, Sendable {
-            case title, summary, keyPoint = "key_point", actionItem = "action_item", transcript
-            /// 对话段的段摘要（标题或摘要）；转写原文不给看的录音用它代替转写
-            case conversation = "conversation_summary"
-        }
-        public var field: Field
-        /// 转写命中时：这句的开始时间（秒，相对录音开头）
-        public var time: Double?
-        /// 命中处前后的文字
-        public var snippet: String
-        /// 对话段摘要命中时：第几段
-        public var conversation: Int?
-    }
-
-    public struct Hit: Sendable {
-        public var recording: LibraryRecording
-        /// 最多 perRecording 处，标题和摘要在前、转写按时间
-        public var matches: [Match]
-        /// 这条录音里的命中总数
-        public var total: Int
-    }
-
-    /// 在标题、摘要（含要点、待办）和转写里找子串：不分大小写和全半角，不分词（中文没有空格）。
-    /// 返回命中的录音（新的在前，最多 limit 条）和命中的录音总数。
-    /// - Parameter transcriptVisible: 哪些录音的转写原文可以搜（心力模式录音默认不行，见 HeartPrivacy）；不行的搜段摘要
-    public func search(_ query: String, in range: DateInterval? = nil, limit: Int = 10, perRecording: Int = 5,
-                       transcriptVisible: (LibraryRecording) -> Bool = { _ in true }) throws -> (hits: [Hit], totalRecordings: Int) {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return ([], 0) }
-        var hits: [Hit] = []
-        var total = 0
-        for r in try recordings(in: range) {
-            let found = matches(in: r, query: q, transcript: transcriptVisible(r))
-            guard !found.isEmpty else { continue }
-            total += 1
-            if hits.count < limit {
-                hits.append(Hit(recording: r, matches: Array(found.prefix(perRecording)), total: found.count))
-            }
-        }
-        return (hits, total)
-    }
-
-    /// 这条录音里所有命中
-    public func matches(in r: LibraryRecording, query q: String, transcript: Bool = true) -> [Match] {
-        var out: [Match] = []
-        let summary = summary(r.id).value
-        let titles = [r.title, summary?.title].compactMap { $0 }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        for t in titles where TextMatch.contains(t, q) { out.append(Match(field: .title, snippet: TextMatch.snippet(t, q))) }
-        if let s = summary {
-            if TextMatch.contains(s.summary, q) { out.append(Match(field: .summary, snippet: TextMatch.snippet(s.summary, q))) }
-            for k in s.keyPoints where TextMatch.contains(k, q) { out.append(Match(field: .keyPoint, snippet: TextMatch.snippet(k, q))) }
-            for a in s.actionItems where TextMatch.contains(a, q) { out.append(Match(field: .actionItem, snippet: TextMatch.snippet(a, q))) }
-        }
-        if !transcript {
-            for c in conversations(r.id) {
-                guard let cs = c.summary else { continue }
-                for t in [cs.title, cs.summary] where !t.isEmpty && TextMatch.contains(t, q) {
-                    out.append(Match(field: .conversation, snippet: TextMatch.snippet(t, q), conversation: c.uid))
-                }
-            }
-        } else if let segs = self.transcript(r.id).value {
-            for (i, seg) in segs.enumerated() where TextMatch.contains(seg.text, q) {
-                let before = i > 0 ? segs[i - 1].text : ""
-                let after = i + 1 < segs.count ? segs[i + 1].text : ""
-                out.append(Match(field: .transcript, time: seg.start,
-                                 snippet: TextMatch.snippet(seg.text, q, before: before, after: after)))
-            }
-        }
-        return out
-    }
-
-    /// list 的关键词过滤：标题、摘要或转写里有这个子串
-    public func contains(_ r: LibraryRecording, query: String, transcript: Bool = true) -> Bool {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return true }
-        if let t = r.title, TextMatch.contains(t, q) { return true }
-        if let s = summary(r.id).value,
-           ([s.title, s.summary] + s.keyPoints + s.actionItems).contains(where: { TextMatch.contains($0, q) }) { return true }
-        guard transcript else {
-            return conversations(r.id).contains { c in c.summary.map { TextMatch.contains($0.title, q) || TextMatch.contains($0.summary, q) } ?? false }
-        }
-        return self.transcript(r.id).value?.contains { TextMatch.contains($0.text, q) } ?? false
     }
 }
 

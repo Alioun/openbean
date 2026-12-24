@@ -38,13 +38,17 @@ extension RecordingLibrary {
         var createdAt: Date
         var model: String
         var appliedTitle: String?
+        var leftOut: [ClosedRange<Double>]?
+        var mayLack: [ClosedRange<Double>]?
     }
 
     /// 写一条录音的摘要（原子替换）。录音不存在、没有转写、已有摘要且没说 replace 时拒绝。
+    /// leftOut：写的人没看到的私密段的时间。mayLack：它可能没看到的时间（`LibrarySummary.mayLack`）。
     /// 新写的 appliedTitle 为空；替换时沿用旧文件的 appliedTitle，App 才认得出现在的标题是上次摘要给的、可以换掉
     @discardableResult
     public func saveSummary(_ id: UInt32, title: String, summary: String, keyPoints: [String], actionItems: [String],
-                            model: String, replace: Bool, now: Date = Date()) throws -> LibrarySummary {
+                            model: String, replace: Bool, leftOut: [ClosedRange<Double>]? = nil,
+                            mayLack: [ClosedRange<Double>]? = nil, now: Date = Date()) throws -> LibrarySummary {
         func clean(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
         func cleanList(_ xs: [String]) -> [String] { xs.map(clean).filter { !$0.isEmpty } }
         let title = clean(title), text = clean(summary)
@@ -61,13 +65,13 @@ extension RecordingLibrary {
         }
         let body = SummaryFile.Body(title: title, summary: text, keyPoints: cleanList(keyPoints), actionItems: cleanList(actionItems))
         let model = clean(model).isEmpty ? "agent" : clean(model)
-        let f = SummaryFile(summary: body, createdAt: now, model: model, appliedTitle: appliedTitle)
+        let f = SummaryFile(summary: body, createdAt: now, model: model, appliedTitle: appliedTitle, leftOut: leftOut, mayLack: mayLack)
         do {
             try JSONEncoder().encode(f).write(to: url, options: .atomic)
         } catch {
             throw SummaryWriteError.writeFailed(error.localizedDescription)
         }
         return LibrarySummary(title: title, summary: text, keyPoints: body.keyPoints, actionItems: body.actionItems,
-                              model: model, createdAt: now)
+                              model: model, createdAt: now, appliedTitle: appliedTitle, leftOut: leftOut, mayLack: mayLack)
     }
 }

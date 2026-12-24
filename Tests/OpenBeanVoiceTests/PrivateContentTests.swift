@@ -310,8 +310,12 @@ final class PrivateContentTests: XCTestCase {
         for isPrivate in [false, true] {
             _ = try await gated(local).summarize(long, transcript: timed,
                                                  known: store.candidates(for: later, isPrivate: isPrivate, gate: gated(local).gate))
-            XCTAssertEqual(local.sent.contains("Call the zebra clinic"), isPrivate, "only a private conversation may repeat it")
+            XCTAssertFalse(local.sent.contains("Call the zebra clinic"), "its summary could repeat it, and the user can make it public later")
         }
+        let again = TodoMatching.Source(place: .conversation(ConversationRef(recording: 1, uid: 1)), at: t0 + 1000, conversations: [0, 1, 2])
+        _ = try await gated(local).summarize(long, transcript: timed,
+                                             known: store.candidates(for: again, isPrivate: true, gate: gated(local).gate))
+        XCTAssertTrue(local.sent.contains("Call the zebra clinic"), "its own")
     }
 
     // MARK: Taking a request back

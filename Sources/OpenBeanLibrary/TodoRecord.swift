@@ -66,6 +66,11 @@ public struct TodoMention: Codable, Sendable, Hashable {
     /// The times, in seconds from the start of the recording, whose words the summaries that listed it here knew. Nil means
     /// that it may come from any time.
     var words: [ClosedRange<Double>]?
+    /// The latest of these summaries, one of the whole recording, didn't know everything. `words` can't tell, because it keeps what the
+    /// earlier ones knew.
+    var isPartial: Bool?
+    /// The transcript that `words` are times of (`ConversationFile.timesID`). Nil when it isn't known or they come from several.
+    var transcript: String?
 
     public init(place: TodoPlace, at: Date, position: Int) {
         self.place = place
@@ -73,12 +78,19 @@ public struct TodoMention: Codable, Sendable, Hashable {
         self.position = position
     }
 
-    /// Whether it may come from words at one of these times
-    func mayComeFrom(_ times: [ClosedRange<Double>]) -> Bool {
+    /// Whether it may come from words at one of these times. Another transcript than the one now can have moved them.
+    func mayComeFrom(_ times: [ClosedRange<Double>], in now: String?) -> Bool {
         guard let words else { return !times.isEmpty }
+        let times = transcript != nil && transcript == now ? times : times.map(ConversationMatching.withDrift)
         return words.contains { w in
             times.contains { ConversationMatching.shareTime(w.lowerBound, w.upperBound, $0.lowerBound, $0.upperBound) }
         }
+    }
+
+    /// The to-do may come from the words of another mention too
+    mutating func takeWords(of other: TodoMention) {
+        if other.transcript != transcript { transcript = nil }
+        words = other.words.flatMap { old in words.map { old + $0.flatMap { ConversationMatching.uncovered($0, by: old) } } }
     }
 }
 

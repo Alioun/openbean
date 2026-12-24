@@ -35,18 +35,21 @@ final class TodoHistoryTests: XCTestCase {
             (self.fake, self.t0) = (fake, t0)
             store = TodoStore(library: fake.folder)
             random = Random(state: seed)
+            var ids = Random(state: ~seed)
+            store.randomID = { .random(using: &ids) }
             file = ConversationFile(transcriptHash: "", params: .standard, segments: [])
             try cut(hearing: Set(names), hardGap: 700)
         }
 
         /// The talks lie 340 to 640 seconds apart, so `hardGap` decides which of them are one conversation.
         mutating func cut(hearing heard: Set<String>, hardGap: Double) throws {
-            let shift = Double.random(in: 0...4, using: &random)
+            // Up to 25 seconds, so a short sentence can leave the time it had before
+            let shift = Double.random(in: 0...25, using: &random)
             lines = []
             for (name, start) in zip(names, starts) where heard.contains(name) {
-                for i in 0..<Int.random(in: 1...6, using: &random) {
+                for i in 0..<[1, 1, 1, 2, 5].randomElement(using: &random)! {
                     let at = start + shift + Double(i) * 15
-                    lines.append((name, .init(start: at, end: at + 12, text: "\(name) says \(Int.random(in: 0...3, using: &random))")))
+                    lines.append((name, .init(start: at, end: at + 2, text: "\(name) says \(Int.random(in: 0...3, using: &random))")))
                 }
             }
             file = .build(lines.map(\.line), recordingStart: t0, wallApprox: false, params: Segmenter.Params(hardGap: hardGap), previous: file)
@@ -63,7 +66,7 @@ final class TodoHistoryTests: XCTestCase {
         /// Who said something in private that the last transcript didn't hear
         func silent(_ parts: [Conversation]) -> [String] {
             zip(names, starts).filter { name, start in
-                !lines.contains { $0.name == name } && parts.contains { $0.start < start + 10 && $0.end > start + 6 }
+                !lines.contains { $0.name == name } && parts.contains { $0.start < start + 40 && $0.end > start }
             }.map(\.0)
         }
         /// Whose words are private now

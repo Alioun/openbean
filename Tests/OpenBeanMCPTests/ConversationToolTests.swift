@@ -32,6 +32,7 @@ final class ConversationToolTests: XCTestCase {
         var withSummary = f
         withSummary.segments[0].summary = ConversationSummary(title: "报价", summary: "讨论了报价。", todos: ["发报价"])
         try fx.write("segments.json", String(decoding: try withSummary.encoded(), as: UTF8.self), id: longID)
+        try fx.record([TodoReport(text: "发报价")], in: .conversation(ConversationRef(recording: longID, uid: 0)))
         tools = LibraryTools(location: LibraryLocation(folder: fx.folder, flavor: .release), timeZone: Fixture.tz, now: { Fixture.now })
     }
 
@@ -107,7 +108,7 @@ final class ConversationToolTests: XCTestCase {
         var changed = lines
         changed[0]["text"] = "我们开始。"
         try fx.writeJSON("transcript.json", changed, id: longID)
-        XCTAssertTrue(RecordingLibrary(folder: fx.folder).conversations(longID).isEmpty)
+        XCTAssertTrue(AgentLibrary(RecordingLibrary(folder: fx.folder)).conversations(longID).isEmpty)
         let d12 = try call("day_overview", ["date": "2026-11-12"])
         XCTAssertNil(d12.structured?["recordings"]?.array?.last?["conversations"])
         XCTAssertTrue(try call("get_transcript", ["id": .int(Int(longID)), "conversation": 0]).isError)
@@ -120,6 +121,7 @@ final class ConversationToolTests: XCTestCase {
                                                     todos: ["发报价", "小王订会议室"], mine: [0], said: [.other])
         try fx.write("segments.json", String(decoding: try f.encoded(), as: UTF8.self), id: longID)
         let a = ConversationRef(recording: longID, uid: 0)
+        try fx.record([TodoReport(text: "发报价", mine: true), TodoReport(text: "订会议室", mine: false, owner: "小王")], in: .conversation(a))
         let day = DayFile(date: "2026-11-12", timeZone: "Asia/Shanghai", dayStartHour: 4, signature: "s", status: .diary,
                           conversations: [DayConversation(ref: a, wallStart: longStart.addingTimeInterval(60), wallEnd: longStart.addingTimeInterval(70))],
                           diary: Diary(overview: "你和小王定了报价。",
@@ -157,6 +159,7 @@ final class ConversationToolTests: XCTestCase {
 
     func testDiaryComesFirst() throws {
         let a = ConversationRef(recording: longID, uid: 0)
+        try fx.record([TodoReport(text: "发报价", owner: "小王")], in: .conversation(a))
         let day = DayFile(date: "2026-11-12", timeZone: "Asia/Shanghai", dayStartHour: 4, signature: "s", status: .diary,
                           conversations: [DayConversation(ref: a, wallStart: longStart.addingTimeInterval(60), wallEnd: longStart.addingTimeInterval(70))],
                           diary: Diary(overview: "晚上开了个会。", highlights: [DiaryItem(text: "三万个起 0.72 元", refs: [a])],

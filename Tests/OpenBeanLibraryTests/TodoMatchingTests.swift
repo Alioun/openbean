@@ -307,24 +307,26 @@ final class TodoMatchingTests: XCTestCase {
         let untouched = todo(1, "Water the plants", place(1, 1))
         var ticked = todo(2, "Pay the rent", place(1, 1))
         ticked.setStatus(.done, at: t0, by: "mac")
-        var moved = todo(3, "Order filters", place(1, 1))
-        moved.add(TodoMention(place: place(1, 0), at: t0, position: 0))
+        var shared = todo(3, "Order filters", place(1, 1))
+        shared.add(TodoMention(place: place(1, 0), at: t0, position: 0))
         let live = todo(4, "Buy stamps", place(1, 0))
         var now = ConversationFile.build([.init(start: 0, end: 8, text: "Line")], recordingStart: t0, wallApprox: false)
         now.segments[0].kind = "fragment"
-        let change = TodoMatching.dropLostConversations(of: 1, in: now, todos: [untouched, ticked, moved, live])
+        let change = TodoMatching.dropLostConversations(of: 1, in: now, todos: [untouched, ticked, shared, live])
         XCTAssertEqual(change.removed, [id(1)])
         XCTAssertEqual(change.saved.map(\.id), [id(3)])
         XCTAssertEqual(change.saved.first?.mentions.map(\.place), [place(1, 0)])
 
         // A few private words of the lost conversation, which never get a summary
-        var there = untouched, elsewhere = untouched
+        var there = untouched, moved = untouched, elsewhere = untouched
         there.mentions[0].words = [4...50]
-        elsewhere.mentions[0].words = [20...50]
+        moved.mentions[0].words = [20...50]
+        elsewhere.mentions[0].words = [40...50]
         XCTAssertEqual(TodoMatching.dropLostConversations(of: 1, in: now, todos: [there]).removed, [id(1)])
         XCTAssertTrue(now.setLabel(0, .private, by: "mac"))
         XCTAssertEqual(TodoMatching.dropLostConversations(of: 1, in: now, todos: [untouched]), TodoChange())
         XCTAssertEqual(TodoMatching.dropLostConversations(of: 1, in: now, todos: [there]), TodoChange())
+        XCTAssertEqual(TodoMatching.dropLostConversations(of: 1, in: now, todos: [moved]), TodoChange(), "a new transcript can move words by seconds")
         XCTAssertEqual(TodoMatching.dropLostConversations(of: 1, in: now, todos: [elsewhere]).removed, [id(1)])
     }
 

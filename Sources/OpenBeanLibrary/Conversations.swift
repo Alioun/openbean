@@ -22,6 +22,8 @@ public struct ConversationFile: Codable, Sendable, Hashable {
     public var transcriptHash: String
     /// 只有每句起止的指纹：和新的转写一样，就是只改了字（比如词表回填），话没挪过。旧文件里没有
     private var timesHash: String?
+    /// 段的时间是按哪份转写算的。只改了字时不变
+    var timesID: String { timesHash ?? transcriptHash }
     public var params: Segmenter.Params
     public var segments: [Conversation]
     /// 切段时当作语音输入跳过的句子下标（升序；见 VoiceTypingLog）。没有时文件里不写
@@ -236,7 +238,7 @@ public struct ConversationFile: Codable, Sendable, Hashable {
     }
 
     /// 发出去过的时间，不管现在有没有段盖着
-    private var allSentTimes: [ClosedRange<Double>] {
+    var allSentTimes: [ClosedRange<Double>] {
         sentTimes + (segments + unheard).filter { $0.sentOffDevice == true }.map(\.span).filter { !sentTimes.contains($0) }
     }
 
@@ -277,18 +279,23 @@ public struct ConversationFile: Codable, Sendable, Hashable {
         damage == nil ? privateParts.map(\.span) : nil
     }
 
+    /// 除了这一段，这条录音里没有别的私密的话。转写里没有了的也算别的，同一个号的也一样：下次转写可能把它们切成另一段
+    func isOnlyPrivate(uid: Int) -> Bool {
+        damage == nil && unheard.isEmpty && segments.allSatisfy { !$0.isPrivate || $0.uid == uid }
+    }
+
     private var privateParts: [Conversation] { segments.filter(\.isPrivate) + unheard }
 
     /// 转写里没有了、又没有摘要讲到的私密时间
-    var unheardWithoutSummary: [Conversation] { privateWithoutSummary(unheard) }
+    var unheardWithoutSummary: [Conversation] { withoutSummary(unheard) }
 
-    /// 私密的、又没有自己摘要的时间：别的摘要没提到的待办可能是那时说的。
+    /// 私密的、又没有自己摘要的段：别的摘要没提到的待办可能是那时说的。
     /// now、isWritten：正在写的那一段，这次有没有写出摘要（太短的没有）
-    func privateTimesWithoutSummary(now uid: Int? = nil, _ isWritten: Bool = true) -> [ClosedRange<Double>] {
-        privateWithoutSummary(privateParts, now: uid, isWritten).map(\.span)
+    func privateWithoutSummary(now uid: Int? = nil, _ isWritten: Bool = true) -> [Conversation] {
+        withoutSummary(privateParts, now: uid, isWritten)
     }
 
-    private func privateWithoutSummary(_ parts: [Conversation], now uid: Int? = nil, _ isWritten: Bool = true) -> [Conversation] {
+    private func withoutSummary(_ parts: [Conversation], now uid: Int? = nil, _ isWritten: Bool = true) -> [Conversation] {
         let done = Set(segments.filter { $0.summary != nil }.map(\.uid))
         return parts.filter { $0.uid == uid ? !isWritten : !done.contains($0.uid) }
     }
@@ -400,6 +407,8 @@ public struct ConversationFile: Codable, Sendable, Hashable {
 public enum ConversationMatching {
     /// 重新转写后，同一句话的时间最多当它挪了这么多秒
     public static let drift = 30.0
+
+    static func withDrift(_ span: ClosedRange<Double>) -> ClosedRange<Double> { (span.lowerBound - drift)...(span.upperBound + drift) }
 
     /// 新段的下标 → 旧段的下标。共同的时间超过两段中较短那段的一半才算同一段；
     /// 每段旧的只交给共同时间最长的那段新的，每段新的也只接一段旧的

@@ -50,14 +50,8 @@ final class ConversationStore {
     /// 里面有没有私密的段。读坏了的当有
     func holdsPrivate(_ id: UInt32) -> Bool { file(id)?.holdsPrivate ?? false }
 
-    /// 待办记在哪：有段摘要的录音记在各段上（only：只要这一段），别的记在整条录音上。还有段没摘要时两处都算：
-    /// 不写日记时，只有「仍要摘要」的私密段有段摘要，别的段的待办在整条录音上
-    func todoPlaces(_ id: UInt32, only: Conversation? = nil) -> [TodoPlace] {
-        let all = conversations(id)
-        guard all.contains(where: { $0.summary != nil }) else { return [.recording(id)] }
-        let shown = only.map { [$0] } ?? all
-        return shown.map { .conversation(ConversationRef(recording: id, uid: $0.uid)) } + (shown.contains { $0.kind == nil } ? [.recording(id)] : [])
-    }
+    /// 待办记在哪（only：只要这一段）
+    func todoPlaces(_ id: UInt32, only: Conversation? = nil) -> [TodoPlace] { conversations(id).todoPlaces(of: id, only: only?.uid) }
 
     /// 按当前转写重算这一条并写盘（转写完成、词表回填之后调用）。很快：几千句也只是一遍线性扫描加一次哈希
     func refresh(_ id: UInt32) {

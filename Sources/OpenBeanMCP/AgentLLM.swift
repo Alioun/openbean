@@ -73,7 +73,10 @@ extension LibraryTools {
             do { next = try q.claimNext(by: claimant, now: now()) } catch {
                 throw ToolError("Couldn't claim OpenBean's request: \(error.localizedDescription)")
             }
-            if let n = next { return describe(n.request, more: n.more) }
+            if let n = next {
+                servesRequests = true
+                return describe(n.request, more: n.more)
+            }
             guard Date() < deadline else { break }
             Thread.sleep(forTimeInterval: min(pollInterval, max(deadline.timeIntervalSinceNow, 0)))
         }

@@ -28,6 +28,8 @@ public final class TodoStore {
     var gaps = TodoGaps.folders([])
 
     @ObservationIgnored private let folder: URL
+    /// A test sets it, so that the same steps give the same ids
+    @ObservationIgnored var randomID: () -> TodoID = { .random() }
     /// Which to-dos each recording mentions
     @ObservationIgnored private var byRecording: [UInt32: Set<TodoID>] = [:]
     /// What `withoutRecord` found for a recording, until its records or its summaries change
@@ -118,11 +120,12 @@ public final class TodoStore {
     /// The to-dos to offer a summary of `source`, as `TodoMatching.candidates` picks them.
     ///
     /// Every to-do that reaches a model passes through here. A to-do that any private conversation lists stays away from a
-    /// model outside the device. It also stays out of the summary of a conversation that isn't private (`isPrivate`), on any
-    /// model, because what the model repeats of it would become a to-do of that conversation.
+    /// model outside the device. It also stays out of the summary of every other conversation, on any model, because the
+    /// summary can repeat it and the user can make that conversation public later. Only a private conversation (`isPrivate`)
+    /// that is the only private part of its recording gets its own.
     public func candidates(for source: TodoMatching.Source, isPrivate: Bool, gate: ModelGate) -> [Todo] {
         let found = TodoMatching.candidates(for: source, in: todos.values)
-        return isPrivate ? admitted(found, gate) : withoutPrivate(found)
+        return withoutPrivate(found, of: isPrivate && !gate.sendsTextOffDevice ? source.place : nil)
     }
 
     /// `todos(in:)` without those that a reader behind `gate` may not see
@@ -132,9 +135,11 @@ public final class TodoStore {
         gate.sendsTextOffDevice ? withoutPrivate(records) : records
     }
 
-    private func withoutPrivate(_ records: [Todo]) -> [Todo] {
-        var labels = Labels(library: folder.deletingLastPathComponent())
-        return records.filter { !labels.isPrivate($0) }
+    /// `seen`: labels that the reader already goes by. A to-do that is private by those is left out too.
+    /// `own`: a private conversation that may read its own to-dos while its recording has no other private part.
+    func withoutPrivate(_ records: [Todo], of own: TodoPlace? = nil, seen: @escaping (UInt32) -> ConversationFile? = { _ in nil }) -> [Todo] {
+        var labels = Labels(library: folder.deletingLastPathComponent(), seen: seen)
+        return records.filter { !labels.isPrivate($0, apartFrom: own) }
     }
 
     /// `todos(ofRecording:)` without those that a reader behind `gate` may not see
@@ -142,17 +147,16 @@ public final class TodoStore {
 
     /// A conversation's summary as a model may read it.
     ///
-    /// A private conversation's summary stays as it is on the device. Any other summary gets the lines of the records that no
-    /// private conversation lists, also for a local model, because what the model writes from it counts as public. The lines
-    /// that the summary saved don't count. Nobody can tell where their words came from, so a to-do without a record is left out.
+    /// It gets the lines of the records that no private conversation lists, also for a local model, because what the model
+    /// writes from it counts as public. On the device, a private conversation's summary also gets its own if no other
+    /// part of its recording is private, because the user can make it public while others stay private. The lines that the
+    /// summary saved don't count. Nobody can tell where their words came from, so a to-do without a record is left out.
     public func summary(_ s: ConversationSummary, of ref: ConversationRef, gate: ModelGate) -> ConversationSummary {
         let place = TodoPlace.conversation(ref)
-        if !gate.sendsTextOffDevice {
-            var labels = Labels(library: folder.deletingLastPathComponent())
-            if labels.isPrivate(place) { return s }
-        }
+        var labels = Labels(library: folder.deletingLastPathComponent())
+        let readsOwn = !gate.sendsTextOffDevice && labels.isPrivate(place)
         var s = s
-        s.list(withoutPrivate(todos(in: [place])))
+        s.list(withoutPrivate(todos(in: [place]), of: readsOwn ? place : nil))
         return s
     }
 
@@ -160,20 +164,34 @@ public final class TodoStore {
     /// of a recording were once its transcript is gone, so they count as private.
     struct Labels {
         let library: URL
-        var files: [UInt32: ConversationFile?] = [:]
+        /// Labels to go by as well as the ones on disk
+        let seen: (UInt32) -> ConversationFile?
+        private var files: [UInt32: [ConversationFile]] = [:]
 
-        mutating func isPrivate(_ t: Todo) -> Bool {
-            if comesFromPrivate(t) { return true }
+        init(library: URL, seen: @escaping (UInt32) -> ConversationFile? = { _ in nil }) {
+            self.library = library
+            self.seen = seen
+        }
+
+        mutating func isPrivate(_ t: Todo, apartFrom own: TodoPlace? = nil) -> Bool {
+            if comesFromPrivate(t, apartFrom: own) { return true }
             // The app may have changed the record and then the labels since `t` was read: it wrote a new summary, or it deleted a
             // returned recording. It saves the record first, so the one on disk knows. One that is gone counts as private, and so do words it no longer has.
             let url = library.appendingPathComponent("\(TodoStore.folderName)/\(TodoStore.fileName(t.id))")
             guard let d = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode(Todo.self, from: d),
                   (saved.text, saved.mine, saved.owner, saved.due) == (t.text, t.mine, t.owner, t.due) else { return true }
-            return comesFromPrivate(saved)
+            return comesFromPrivate(saved, apartFrom: own)
         }
 
-        private mutating func comesFromPrivate(_ t: Todo) -> Bool {
-            t.fromPrivate == true || t.wordPlaces.contains { isPrivateSource($0, of: t) }
+        private mutating func comesFromPrivate(_ t: Todo, apartFrom own: TodoPlace?) -> Bool {
+            t.fromPrivate == true || t.wordPlaces.contains { isPrivateSource($0, of: t) && !isOnly(own, at: $0) }
+        }
+
+        /// Whether `t` can have its words from this place only if `own` said them or they are public. The times of the words can't
+        /// tell that when the recording has another private part: a new transcript moves words and cuts them differently.
+        private mutating func isOnly(_ own: TodoPlace?, at place: TodoPlace) -> Bool {
+            guard let own, let uid = own.conversation?.uid, place == own || place == .recording(own.recording) else { return false }
+            return known(own.recording).allSatisfy { $0.isOnlyPrivate(uid: uid) }
         }
 
         /// Whether the words that `t` has from this place were private there. A recording that may return counts only once it
@@ -193,19 +211,23 @@ public final class TodoStore {
         }
 
         mutating func isPrivate(_ place: TodoPlace) -> Bool {
-            let id = place.recording
-            let file: ConversationFile?
-            if let known = files[id] { file = known } else {
+            known(place.recording).contains { Self.isPrivate(place, in: $0) }
+        }
+
+        private mutating func known(_ id: UInt32) -> [ConversationFile] {
+            if files[id] == nil {
                 let folder = library.appendingPathComponent("\(id)")
                 let labels = ConversationFile.load(folder.appendingPathComponent("segments.json"))
                 // Looked at after the labels: the app may delete the recording meanwhile, and it deletes the labels last
                 let hasTranscript = FileManager.default.fileExists(atPath: folder.appendingPathComponent("transcript.json").path)
                 // What a deletion or an upload before the first transcript leaves behind names no conversation
                 let known = labels.flatMap { $0.hasCut || $0.holdsPrivate ? $0 : nil }
-                file = known ?? (hasTranscript ? nil : .damaged(.broken))
-                files[id] = .some(file)
+                files[id] = [known ?? (hasTranscript ? nil : .damaged(.broken)), seen(id)].compactMap { $0 }
             }
-            guard let file else { return false }
+            return files[id] ?? []
+        }
+
+        private static func isPrivate(_ place: TodoPlace, in file: ConversationFile) -> Bool {
             guard file.holdsPrivate else { return false }
             guard let c = place.conversation.flatMap({ ref in file.segments.first { $0.uid == ref.uid } }) else { return true }
             // Without a summary since the last cut, its to-dos come from an earlier one that may have covered a private part
@@ -217,6 +239,10 @@ public final class TodoStore {
 
     /// A new summary listed these to-dos.
     public func reconcile(_ reports: [TodoReport], from source: TodoMatching.Source, now: Date = Date()) throws {
+        var source = source, labels = Labels(library: folder.deletingLastPathComponent())
+        source.sharedWithPrivate = Set(TodoMatching.inReach(of: reports, from: source, todos: todos).filter { t in
+            t.wordPlaces.contains { $0.recording != source.place.recording && labels.isPrivateSource($0, of: t) }
+        }.map(\.id))
         try apply(TodoMatching.reconcile(reports, from: source, todos: todos, now: now, newID: idGenerator()))
     }
 
@@ -298,9 +324,10 @@ public final class TodoStore {
     /// Ids that neither a record, an unreadable file nor an earlier call has taken
     func idGenerator() -> () -> TodoID {
         var taken = Set(todos.keys.map(Self.fileName)).union(unreadable)
+        let randomID = randomID
         return {
             while true {
-                let id = TodoID.random()
+                let id = randomID()
                 if taken.insert(Self.fileName(id)).inserted { return id }
             }
         }

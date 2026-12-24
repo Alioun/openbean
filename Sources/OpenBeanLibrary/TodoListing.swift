@@ -58,6 +58,23 @@ public extension [ListedTodo] {
     var doneCount: Int? { allSatisfy { $0.record != nil } ? filter(\.isDone).count : nil }
 }
 
+public extension [Conversation] {
+    /// Where the to-dos of these conversations of a recording are, or those of the one with this `uid`. With conversation
+    /// summaries each conversation has its own, else the whole recording has them. While a conversation has no summary yet,
+    /// both count: without a diary only a private conversation that was summarised anyway has one, and the to-dos of the
+    /// others belong to the recording. A short private one never gets a summary, and its to-dos stay with the recording too.
+    /// A private one keeps its own list also when no conversation has a summary, because a new one may never come.
+    func todoPlaces(of recording: UInt32, only uid: Int? = nil) -> [TodoPlace] {
+        func places(_ uids: [Int]) -> [TodoPlace] { uids.map { .conversation(ConversationRef(recording: recording, uid: $0)) } }
+        guard contains(where: { $0.summary != nil }) else {
+            return places(filter { $0.isPrivate && (uid == nil || $0.uid == uid) }.map(\.uid)) + [.recording(recording)]
+        }
+        // A day may still name a conversation that a new cut removed
+        return places(uid.map { [$0] } ?? map(\.uid))
+            + (contains { (uid == nil || $0.uid == uid) && ($0.kind == nil || $0.isPrivate && $0.summary == nil) } ? [.recording(recording)] : [])
+    }
+}
+
 /// Every list of to-dos on a screen comes from here.
 ///
 /// `kept` returns what the summaries of a recording hold. It is only asked for a recording whose records may be missing.

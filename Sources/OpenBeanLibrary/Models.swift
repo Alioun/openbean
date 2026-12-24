@@ -61,9 +61,20 @@ public struct LibrarySummary: Sendable, Hashable {
     /// 写摘要的模型名
     public var model: String?
     public var createdAt: Date?
+    /// 这份摘要给录音起的标题
+    public var appliedTitle: String?
+    /// 写的模型没看到的私密段的时间（`Conversation.span`）。nil：都看到了，或没人知道
+    public var leftOut: [ClosedRange<Double>]?
+    /// agent 写的：它读的时候可能没看到的话的时间，公开的也算。那时说的待办它没提到，不等于没有了。
+    /// 和 `leftOut` 分开记：agent 可能从别处知道这些话，所以不能凭它说摘要里没有
+    public var mayLack: [ClosedRange<Double>]?
 
     public init(title: String, summary: String, keyPoints: [String] = [], actionItems: [String] = [],
-                model: String? = nil, createdAt: Date? = nil) {
+                model: String? = nil, createdAt: Date? = nil, appliedTitle: String? = nil, leftOut: [ClosedRange<Double>]? = nil,
+                mayLack: [ClosedRange<Double>]? = nil) {
+        self.appliedTitle = appliedTitle
+        self.leftOut = leftOut
+        self.mayLack = mayLack
         self.title = title
         self.summary = summary
         self.keyPoints = keyPoints
@@ -129,6 +140,12 @@ enum Parse {
         let keyPoints = strings(s["keyPoints"]), actionItems = strings(s["actionItems"])
         guard !(title.isEmpty && text.isEmpty && keyPoints.isEmpty && actionItems.isEmpty) else { return nil }
         return LibrarySummary(title: title, summary: text, keyPoints: keyPoints, actionItems: actionItems,
-                              model: o["model"] as? String, createdAt: date(o["createdAt"]))
+                              model: o["model"] as? String, createdAt: date(o["createdAt"]),
+                              appliedTitle: o["appliedTitle"] as? String, leftOut: spans(o["leftOut"]), mayLack: spans(o["mayLack"]))
+    }
+
+    /// `ClosedRange` 编码成 `[起, 止]`
+    static func spans(_ v: Any?) -> [ClosedRange<Double>]? {
+        (v as? [[Double]])?.compactMap { $0.count == 2 && $0[0] <= $0[1] ? $0[0]...$0[1] : nil }
     }
 }

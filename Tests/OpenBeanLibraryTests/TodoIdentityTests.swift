@@ -179,4 +179,18 @@ final class TodoIdentityTests: XCTestCase {
         try store.reconcile([], from: .init(file.segments[0], of: 1, in: file))
         XCTAssertEqual(store.todos(ofRecording: 1), [], "a summary of its own counts for all its words")
     }
+
+    /// The new transcript changed the private words, and no model on the device writes a new summary.
+    func testADayStillListsATickedTodoOfAPrivateConversation() throws {
+        var lines = talk(0, 6)
+        var file = build(lines)
+        try summarize(&file, [0: ["Call the clinic"]])
+        try store.setStatus(XCTUnwrap(store.todos.keys.first), .done, at: t0 + 300, by: "mac")
+        XCTAssertTrue(file.setLabel(0, .private, by: "mac"))
+        lines[2].text += " again"
+        let new = build(lines, previous: file)
+        XCTAssertNil(new.segments[0].summary)
+        XCTAssertEqual(store.listed(in: new.segments.todoPlaces(of: 1, only: 0)) { _ in ([], []) }.map(\.isDone), [true])
+        XCTAssertEqual(new.segments.todoPlaces(of: 1, only: 7), [.recording(1)])
+    }
 }

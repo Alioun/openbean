@@ -28,7 +28,8 @@ extension LibraryTools {
                  + "uses the title for an untitled recording, and writes the Markdown note when the user has notes turned on. "
                  + "Read the recording with get_transcript first, and write in the language of the transcript. "
                  + "Find recordings to summarize with list_recordings and needs_summary: true. "
-                 + "Refuses a recording that already has a summary unless replace is true. "
+                 + "Refuses a recording that already has a summary unless replace is true, and one with words "
+                 + "that were kept from you when you read it and can be read now: then read it again from the start. "
                  + "Only works when the user allows it in OpenBean's settings.",
                  ["id": ["type": "integer", "description": "Recording id, from list_recordings."],
                   "title": ["type": "string", "minLength": 1, "description": "A short title for the recording (a few words)."],
@@ -49,7 +50,7 @@ extension LibraryTools {
 
     /// list_recordings 的 needs_summary：转写读得出来且不是空的、还没有摘要（语音输入片段本来就不在列表里）。
     /// 和 save_summary 的条件一致：列出来的都能写
-    func needsSummaryFilter(_ r: LibraryRecording) -> Bool {
+    func needsSummaryFilter(_ r: AgentLibrary.Recording) -> Bool {
         transcriptVisible(r) && !library.hasSummary(r.id) && !(library.transcript(r.id).value ?? []).isEmpty
     }
 
@@ -61,9 +62,25 @@ extension LibraryTools {
         guard let title = try optionalString(a, "title") else { throw ToolError("title is required.") }
         guard let summary = try optionalString(a, "summary") else { throw ToolError("summary is required.") }
         let model = try optionalString(a, "model") ?? clientName.map { "agent: \($0)" } ?? "agent"
-        let s = try library.saveSummary(id, title: title, summary: summary, keyPoints: try strings(a, "key_points"),
-                                        actionItems: try strings(a, "action_items"), model: model, replace: try bool(a, "replace"),
+        if let r = try library.recording(id), library.holdsPrivate(id), (library.transcript(id).value ?? []).isEmpty {
+            throw ToolError("Recording \(r.id) holds only private conversations, so OpenBean takes no summary from an agent.")
+        }
+        // Its to-dos from words that the agent couldn't read would be lost
+        let hidden = unheard(id)
+        if let hidden, !(unread[id] ?? []).isSubset(of: hidden) {
+            throw ToolError("Recording \(id) changed since you read it: some words that OpenBean kept from you can be read now. Read it again from the start with get_transcript, then save the summary.")
+        }
+        // Nil when no call of this session read the recording: then nobody knows which conversations the agent saw
+        let leftOut = library.holdsPrivate(id) ? leftOut[id]?.sorted { $0.lowerBound < $1.lowerBound }
+            .filter { !servesRequests || !library.wasSent(id, $0) } : nil
+        // What was kept back at the reading is still among it, and a first call before the transcript couldn't know of any
+        let mayLack = (hidden ?? unread[id])?.sorted { $0.lowerBound < $1.lowerBound }
+        let s = try RecordingLibrary(folder: location.folder).saveSummary(id, title: title, summary: summary, keyPoints: try strings(a, "key_points"),
+                                        actionItems: try strings(a, "action_items"), model: model, replace: try bool(a, "replace"), leftOut: leftOut,
+                                        mayLack: mayLack?.isEmpty == true ? nil : mayLack,
                                         now: now())
+        // Saving shows the agent nothing
+        library.forget(except: [])
         // 先记进收件箱再通知：App 没在运行时，下次启动从收件箱接手（填标题、写笔记）
         try AgentInbox(library: location.folder).markSummary(id)
         let delivery = deliver(appURL("agent/inbox"))

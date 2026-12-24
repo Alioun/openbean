@@ -46,6 +46,7 @@ struct FakeLibrary {
 final class RecordingLibraryTests: XCTestCase {
     private var fake: FakeLibrary!
     private var lib: RecordingLibrary { RecordingLibrary(folder: fake.folder) }
+    private var agent: AgentLibrary { AgentLibrary(lib) }
     // 2026-11-12 15:11:33 +08:00
     private let t0 = Date(timeIntervalSince1970: 1_794_467_493)
 
@@ -134,8 +135,8 @@ final class RecordingLibraryTests: XCTestCase {
         try fake.writeJSON("transcript.json", [["start": 0.0, "end": 2.0, "text": "我们用大模型写摘要", "raw": "我们用大冒险写摘要"],
                                                ["start": 2.0, "end": 3.0, "text": "没改过的一句"]], id: 1)
         XCTAssertEqual(lib.transcript(1).value?.map(\.text), ["我们用大模型写摘要", "没改过的一句"])
-        XCTAssertEqual(try lib.search("大模型").hits.map(\.recording.id), [1])
-        XCTAssertTrue(try lib.search("大冒险").hits.isEmpty)
+        XCTAssertEqual(try agent.search("大模型").hits.map(\.recording.id), [1])
+        XCTAssertTrue(try agent.search("大冒险").hits.isEmpty)
     }
 
     func testDateRangeIsHalfOpen() throws {
@@ -161,9 +162,11 @@ final class RecordingLibraryTests: XCTestCase {
                                                ["start": 9.0, "end": 12.0, "text": "预算不变。"]], id: 1)
         try fake.writeJSON("summary.json", FakeLibrary.summary(title: "发布会议", summary: "讨论 OPENBEAN 的发布。",
                                                                actionItems: ["小王写 OpenBean 文档"]), id: 1)
+        try TodoStore(library: fake.folder).reconcile([TodoReport(text: "小王写 OpenBean 文档")],
+                                                      from: .init(place: .recording(1), at: t0, conversations: []))
         try fake.writeJSON("transcript.json", [["start": 1.0, "end": 2.0, "text": "和 OpenBean 无关的一句"]], id: 2)
 
-        let (hits, total) = try lib.search("openbean")
+        let (hits, total) = try agent.search("openbean")
         XCTAssertEqual(total, 2)
         XCTAssertEqual(hits.map(\.recording.id), [1, 2])
         let fields = hits[0].matches.map(\.field)
@@ -175,28 +178,27 @@ final class RecordingLibraryTests: XCTestCase {
         XCTAssertTrue(t.snippet.contains("预算不变"), t.snippet)
 
         // 中文子串，不分词
-        XCTAssertEqual(try lib.search("周五发").hits.map(\.recording.id), [1])
+        XCTAssertEqual(try agent.search("周五发").hits.map(\.recording.id), [1])
         // 全角也能找到
-        XCTAssertEqual(try lib.search("ＯＰＥＮＢＥＡＮ").totalRecordings, 2)
+        XCTAssertEqual(try agent.search("ＯＰＥＮＢＥＡＮ").totalRecordings, 2)
         // 日期范围和条数上限
-        XCTAssertEqual(try lib.search("openbean", in: DateInterval(start: t0, duration: 60)).hits.map(\.recording.id), [1])
-        let limited = try lib.search("openbean", limit: 1, perRecording: 2)
+        XCTAssertEqual(try agent.search("openbean", in: DateInterval(start: t0, duration: 60)).hits.map(\.recording.id), [1])
+        let limited = try agent.search("openbean", limit: 1, perRecording: 2)
         XCTAssertEqual(limited.hits.count, 1)
         XCTAssertEqual(limited.totalRecordings, 2)
         XCTAssertEqual(limited.hits[0].matches.count, 2)
         XCTAssertEqual(limited.hits[0].total, 4)
-        XCTAssertTrue(try lib.search("  ").hits.isEmpty)
-        XCTAssertTrue(try lib.search("不存在的词").hits.isEmpty)
+        XCTAssertTrue(try agent.search("  ").hits.isEmpty)
+        XCTAssertTrue(try agent.search("不存在的词").hits.isEmpty)
     }
 
     func testContainsForListFilter() throws {
         try fake.writeJSON("index.json", [FakeLibrary.entry(1, start: t0, title: "周会")])
         try fake.writeJSON("transcript.json", [["start": 0.0, "end": 1.0, "text": "Budget is fine"]], id: 1)
-        let r = try XCTUnwrap(try lib.recording(1))
-        XCTAssertTrue(lib.contains(r, query: "周会"))
-        XCTAssertTrue(lib.contains(r, query: "BUDGET"))
-        XCTAssertTrue(lib.contains(r, query: ""))
-        XCTAssertFalse(lib.contains(r, query: "预算"))
+        let r = try XCTUnwrap(try agent.recording(1))
+        XCTAssertFalse(agent.matches(in: r, query: "周会").isEmpty)
+        XCTAssertFalse(agent.matches(in: r, query: "BUDGET").isEmpty)
+        XCTAssertTrue(agent.matches(in: r, query: "预算").isEmpty)
     }
 
     func testSnippetTrimsLongText() {

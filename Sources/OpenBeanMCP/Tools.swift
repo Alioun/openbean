@@ -22,7 +22,14 @@ struct ToolError: Error {
 /// 加上要用户在 App 里打开才能用的：写摘要、让 App 同步（AgentActions.swift），当 App 的大模型、请 App 写日记（AgentLLM.swift）
 public final class LibraryTools: @unchecked Sendable {
     public let location: LibraryLocation
-    let library: RecordingLibrary
+    /// What this client may see. Every call gets a fresh one, and the server answers one call at a time.
+    private(set) var library: AgentLibrary
+    /// The private times that every call so far kept from the agent, by recording. A summary the agent saves is free of those.
+    private(set) var leftOut: [UInt32: Set<ClosedRange<Double>>] = [:]
+    /// The times whose words any call kept from the agent since it last read the recording's transcript from the start
+    private(set) var unread: [UInt32: Set<ClosedRange<Double>>] = [:]
+    /// The agent got one of OpenBean's own model requests. What it carried is in the recordings' sent times.
+    var servesRequests = false
     let timeZone: TimeZone
     let now: () -> Date
     let calendar: Calendar
@@ -50,7 +57,7 @@ public final class LibraryTools: @unchecked Sendable {
         self.heartTranscriptsAllowed = heartTranscriptsAllowed
         self.agentActionsAllowed = agentActionsAllowed
         self.deliver = deliver
-        library = RecordingLibrary(folder: location.folder)
+        library = AgentLibrary(RecordingLibrary(folder: location.folder))
         self.timeZone = timeZone
         self.now = now
         var c = Calendar(identifier: .gregorian)
@@ -80,8 +87,13 @@ public final class LibraryTools: @unchecked Sendable {
         case "write_diary": run = writeDiary
         default: return nil
         }
+        library = AgentLibrary(RecordingLibrary(folder: location.folder))
         do {
-            return try run(arguments)
+            let result = try run(arguments)
+            // A call that failed showed nothing
+            leftOut.merge(library.leftOut) { $0.intersection($1) }
+            for id in library.leftOut.keys { unheard(id).map { unread[id, default: []].formUnion($0) } }
+            return result
         } catch let e as ToolError {
             return .failure(e.message)
         } catch let e as RecordingLibrary.LibraryError {
@@ -135,7 +147,8 @@ public final class LibraryTools: @unchecked Sendable {
                  + "or conversation to read one conversation of a long recording (day_overview lists them). "
                  + "The text is automatic speech recognition and can contain mis-heard words, especially names. "
                  + "Recordings made in OpenBean's Heart mode (all-day recording) only share their transcript if the user allows it in OpenBean's settings; "
-                 + "otherwise this returns their conversation summaries instead, and day_overview has the day's diary.",
+                 + "otherwise this returns their conversation summaries instead, and day_overview has the day's diary. "
+                 + "The words of a conversation the user marked private are never returned.",
                  ["id": id,
                   "start_seconds": ["type": "number", "minimum": 0, "description": "Read from this many seconds into the recording (default 0)."],
                   "end_seconds": ["type": "number", "minimum": 0, "description": "Stop at this many seconds into the recording (default: the end)."],
@@ -173,10 +186,18 @@ public final class LibraryTools: @unchecked Sendable {
         let query = try optionalString(a, "query")
         let limit = try int(a, "limit", default: 20, in: 1...100)
         var all = try library.recordings(in: range?.interval)
-        if let query { all = all.filter { library.contains($0, query: query, transcript: transcriptVisible($0)) } }
+        var matches: [UInt32: [AgentLibrary.Match]] = [:]
+        if let query {
+            all = all.filter { r in
+                matches[r.id] = library.matches(in: r, query: query, transcript: transcriptVisible(r))
+                return matches[r.id]?.isEmpty == false
+            }
+        }
         let needsSummary = try bool(a, "needs_summary")
         if needsSummary { all = all.filter(needsSummaryFilter) }
         let shown = Array(all.prefix(limit))
+        library.forget(except: shown)
+        for r in shown { library.shows(matches[r.id] ?? []) }
 
         var lines: [String] = []
         let scope = [range?.label, query.map { "matching \"\($0)\"" }, needsSummary ? "without a summary" : nil]
@@ -188,16 +209,16 @@ public final class LibraryTools: @unchecked Sendable {
             lines.append("\(shown.count == all.count ? "\(all.count)" : "\(shown.count) of \(all.count)") recording\(all.count == 1 ? "" : "s")"
                          + "\(scope.isEmpty ? "" : " " + scope), newest first. \(contextLine)")
             for r in shown {
-                let s = library.summary(r.id).value
+                let s = library.summary(r.id)
                 lines.append("")
-                lines.append("• id \(r.id) — \(localDateTime(r.start)), \(clock(r.duration)) — \(title(r, s) ?? "(untitled)") [\(flags(r, s))]")
+                lines.append("• id \(r.id) — \(localDateTime(r.start)), \(clock(r.duration)) — \(library.title(r) ?? "(untitled)") [\(flags(r))]")
                 if let g = gist(r, s) { lines.append("  " + g) }
             }
             if shown.count < all.count { lines.append("\n\(all.count - shown.count) more not shown: raise limit or narrow the dates.") }
         }
         let items: [JSON] = shown.map { r in
-            let s = library.summary(r.id).value
-            var o = brief(r, s).object!
+            let s = library.summary(r.id)
+            var o = brief(r).object!
             o["gist"] = .from(gist(r, s))
             return .object(o)
         }
@@ -214,13 +235,14 @@ public final class LibraryTools: @unchecked Sendable {
 
     func getRecording(_ a: [String: JSON]) throws -> ToolResult {
         let r = try recording(a)
-        let s = library.summary(r.id).value
+        let s = library.summary(r.id)
         let transcript = library.transcript(r.id)
-        var lines = ["Recording \(r.id): \(title(r, s) ?? "(untitled)")",
+        var lines = ["Recording \(r.id): \(library.title(r) ?? "(untitled)")",
                      "Start: \(localDateTime(r.start)) (\(iso(r.start))) · Duration \(clock(r.duration))"]
-        var o = brief(r, s).object!
+        var o = brief(r).object!
         let visible = transcriptVisible(r)
         o["transcript_private"] = .bool(!visible)
+        if library.holdsPrivate(r.id) { lines.append(Self.privateConversations) }
         switch transcript {
         case .ok where !visible:
             lines.append("Transcript: private. \(Self.privateNote)")
@@ -237,6 +259,7 @@ public final class LibraryTools: @unchecked Sendable {
             o["transcript"] = .null
         }
         if let s {
+            library.showsTodos(of: r.id)
             lines.append("")
             lines.append("Summary\(s.model.map { " (written by \($0))" } ?? ""):")
             if !s.summary.isEmpty { lines.append(s.summary) }
@@ -248,29 +271,23 @@ public final class LibraryTools: @unchecked Sendable {
             so["created_at"] = s.createdAt.map { .string(iso($0)) } ?? .null
             o["summary"] = .object(so)
         } else {
-            lines.append("No summary.")
+            lines.append(library.hasSummary(r.id) ? Self.summaryKeptBack : "No summary.")
             o["summary"] = .null
         }
         // 重点标记：用户在录音豆上双击标出的时刻（先敲后说：要说的话一般在标记后一两秒）
         if let marks = library.marks(r.id) {
-            let convs = library.conversations(r.id)
-            let spans = transcript.value?.map { (start: $0.start, end: $0.end) } ?? []
-            func conversation(_ m: Double) -> Conversation? {
-                guard let i = MarkPlacement.line(for: m, spans: spans) else { return nil }
-                return convs.first { $0.lines.contains(i) }
-            }
             lines.append("")
             if marks.isEmpty {
                 lines.append("Marks: none.")
             } else {
                 lines.append("Marks (moments the user marked as important on the recorder; what they said usually follows within a second or two):")
                 lines += marks.map { m in
-                    "- \(clock(m)) (\(localDateTime(r.start.addingTimeInterval(m))))" + (conversation(m).map { ", conversation \($0.uid)" } ?? "")
+                    "- \(clock(m.at)) (\(localDateTime(r.start.addingTimeInterval(m.at))))" + (m.conversation.map { ", conversation \($0)" } ?? "")
                 }
             }
             o["marks"] = .array(marks.map { m in
-                var mo: [String: JSON] = ["seconds": .double(m), "time": .string(iso(r.start.addingTimeInterval(m)))]
-                mo["conversation"] = conversation(m).map { .int($0.uid) } ?? .null
+                var mo: [String: JSON] = ["seconds": .double(m.at), "time": .string(iso(r.start.addingTimeInterval(m.at)))]
+                mo["conversation"] = m.conversation.map { .int($0) } ?? .null
                 return .object(mo)
             })
         } else {
@@ -279,7 +296,7 @@ public final class LibraryTools: @unchecked Sendable {
         }
         // 对话段和段摘要（心力模式录音的原文不给看时，这是能读到的内容）
         let convs = library.conversations(r.id)
-        if convs.count > 1 || convs.contains(where: { $0.summary != nil }) {
+        if convs.count > 1 || convs.contains(where: { $0.summary != nil || $0.isPrivate }) {
             lines.append("")
             lines.append(visible ? "Conversations (read one with get_transcript and its conversation number):" : "Conversations:")
             lines += convs.map(conversationLine)
@@ -308,6 +325,7 @@ public final class LibraryTools: @unchecked Sendable {
                 throw ToolError(all.isEmpty ? "Recording \(r.id) isn't split into conversations; read it with start_seconds / end_seconds."
                                 : "Recording \(r.id) has conversations \(all.map { "\($0.uid)" }.joined(separator: ", ")); there is no conversation \(seconds(n)).")
             }
+            guard !c.isPrivate else { throw ToolError("Conversation \(c.uid) of recording \(r.id) is private, so OpenBean keeps it from agents.") }
             conv = c
             from = c.start
             to = c.end + 0.01
@@ -320,6 +338,9 @@ public final class LibraryTools: @unchecked Sendable {
         case .unreadable: throw ToolError("The transcript of recording \(r.id) can't be read right now (OpenBean may be writing it). Try again shortly.")
         case .missing: throw ToolError("Recording \(r.id) has no transcript: \(statusSentence(r))")
         }
+        let isPartial = library.holdsPrivate(r.id)
+        // 从头读的算重新读
+        unread[r.id] = (unheard(r.id) ?? []).union(conv == nil && from <= 0 ? [] : unread[r.id] ?? [])
         // 和范围有重叠的句子（时长为 0 的句子按开始时间算）
         let wanted = segs.filter { seg in
             (seg.end > from || seg.start >= from) && (to.map { seg.start < $0 } ?? true)
@@ -333,16 +354,18 @@ public final class LibraryTools: @unchecked Sendable {
             picked.append(seg)
             used += line.count + 1
         }
-        let s = library.summary(r.id).value
+        let s = library.summary(r.id)
         var span = (from > 0 || to != nil) ? " from \(timestamp(from)) to \(to.map(timestamp) ?? "the end")" : ""
         if let conv { span = ", conversation \(conv.uid)" + span }
-        var lines = ["Transcript of recording \(r.id) (\(title(r, s) ?? "untitled"), started \(localDateTime(r.start)))\(span):"]
+        if isPartial, conv == nil { span += ", without its private conversations" }
+        var lines = ["Transcript of recording \(r.id) (\(library.title(r) ?? "untitled"), started \(localDateTime(r.start)))\(span):"]
+        if isPartial, conv == nil { lines.insert(Self.privateConversations, at: 0) }
         if picked.isEmpty { lines.append("(nothing in this range; the recording is \(clock(r.duration)) long)") }
         lines += picked.map { "\(timestamp($0.start)) \($0.text)" }
         if let next {
             lines.append("[Cut at about \(maxChars) characters. Call get_transcript with id \(r.id) and start_seconds=\(seconds(next)) to read on.]")
         }
-        var o: [String: JSON] = ["id": .int(Int(r.id)), "title": .from(title(r, s)), "start": .string(iso(r.start)),
+        var o: [String: JSON] = ["id": .int(Int(r.id)), "title": .from(library.title(r)), "start": .string(iso(r.start)),
                                  "start_seconds": .double(from), "end_seconds": .from(to),
                                  "segments": .array(picked.map { ["start": .double($0.start), "end": .double($0.end), "text": .string($0.text)] }),
                                  "total_segments": .int(segs.count), "truncated": .bool(next != nil),
@@ -359,6 +382,7 @@ public final class LibraryTools: @unchecked Sendable {
         let range = try dateRange(a)
         let limit = try int(a, "limit", default: 10, in: 1...50)
         let (hits, total) = try library.search(query, in: range?.interval, limit: limit, transcriptVisible: transcriptVisible)
+        library.forget(except: hits.map(\.recording))
         let scope = range.map { " " + $0.label } ?? ""
         var lines: [String] = []
         if hits.isEmpty {
@@ -371,9 +395,10 @@ public final class LibraryTools: @unchecked Sendable {
         var results: [JSON] = []
         for h in hits {
             let r = h.recording
-            let s = library.summary(r.id).value
+            library.shows(h.matches)
+            let s = library.summary(r.id)
             lines.append("")
-            lines.append("• id \(r.id) — \(localDateTime(r.start)) — \(title(r, s) ?? "(untitled)") (\(h.total) match\(h.total == 1 ? "" : "es"))")
+            lines.append("• id \(r.id) — \(localDateTime(r.start)) — \(library.title(r) ?? "(untitled)") (\(h.total) match\(h.total == 1 ? "" : "es"))")
             var ms: [JSON] = []
             for m in h.matches {
                 if let c = m.conversation {
@@ -389,7 +414,7 @@ public final class LibraryTools: @unchecked Sendable {
                 }
             }
             if h.total > h.matches.count { lines.append("  … \(h.total - h.matches.count) more in this recording") }
-            var o = brief(r, s).object!
+            var o = brief(r).object!
             o["match_count"] = .int(h.total)
             o["matches"] = .array(ms)
             results.append(.object(o))
@@ -409,7 +434,7 @@ public final class LibraryTools: @unchecked Sendable {
         let day = try parseDay(dayText, key: "date")
         let interval = boundary.interval(of: day)
         // 只有一段的录音按开始时刻归天；切成多段的按段的开始时刻（前一天开始的长录音，后面的段可能落在这天）
-        var list: [LibraryRecording] = []
+        var list: [AgentLibrary.Recording] = []
         var dayConvs: [UInt32: [Conversation]] = [:]
         for r in try library.recordings(in: DateInterval(start: interval.start.addingTimeInterval(-86_400), end: interval.end)).reversed() {
             let convs = library.conversations(r.id)
@@ -420,15 +445,21 @@ public final class LibraryTools: @unchecked Sendable {
                 list.append(r)
             }
         }
+        library.forget(except: list)
         let label = dayLabel(day)
         let total = list.reduce(0.0) { $0 + $1.duration }
         var lines = [list.isEmpty ? "\(label): no recordings. \(contextLine)"
                                   : "\(label): \(list.count) recording\(list.count == 1 ? "" : "s"), \(clock(total)) in total. \(contextLine)"]
         var out = contextJSON
-        if let file = library.day(dayString(day)), file.dayStartHour == boundary.startHour {
+        if let (file, isKeptBack) = library.day(dayString(day), startHour: boundary.startHour) {
             if let d = file.diary {
                 lines += diaryLines(file, d)
                 out["diary"] = diaryJSON(file, d)
+                if isKeptBack {
+                    lines.append("OpenBean keeps the overview, highlights and decisions of this day back, "
+                                 + "because they were written with a private conversation in view.")
+                    out["diary_kept_back"] = .bool(true)
+                }
             } else if file.status == .brief {
                 // 内容太少：OpenBean 只列对话、不写日记。说出来，免得 agent 以为日记没写成
                 lines += ["", "Diary: too little was said this day for a diary, so OpenBean lists the conversations only (checked \(iso(file.createdAt)))."]
@@ -438,10 +469,10 @@ public final class LibraryTools: @unchecked Sendable {
         var items: [JSON] = []
         var todos: [JSON] = []
         for r in list {
-            let s = library.summary(r.id).value
+            let s = library.summary(r.id)
             lines.append("")
-            lines.append("\(time(r.start)) · \(clock(r.duration)) · \(title(r, s) ?? "(untitled)") (id \(r.id))")
-            var o = brief(r, s).object!
+            lines.append("\(time(r.start)) · \(clock(r.duration)) · \(library.title(r) ?? "(untitled)") (id \(r.id))")
+            var o = brief(r).object!
             if let convs = dayConvs[r.id] {
                 lines.append(transcriptVisible(r) ? "Conversations (read one with get_transcript id \(r.id) and its conversation number):"
                                                   : "Conversations (Heart mode recording; the words are private):")
@@ -449,6 +480,8 @@ public final class LibraryTools: @unchecked Sendable {
                 o["conversations"] = .array(convs.map { conversationJSON(r, $0) })
             }
             if let s {
+                library.showsTodos(of: r.id)
+                if library.holdsPrivate(r.id) { lines.append(Self.privateConversations) }
                 if !s.summary.isEmpty { lines.append(s.summary) }
                 if !s.keyPoints.isEmpty { lines.append("Key points:"); lines += s.keyPoints.map { "- " + $0 } }
                 if !s.actionItems.isEmpty { lines.append("Action items:"); lines += s.actionItems.map { "- " + $0 } }
@@ -457,6 +490,7 @@ public final class LibraryTools: @unchecked Sendable {
                 o["action_items"] = .array(s.actionItems.map { .string($0) })
                 todos += s.actionItems.map { ["recording_id": .int(Int(r.id)), "text": .string($0)] }
             } else {
+                if library.holdsPrivate(r.id) { lines.append(Self.privateConversations) }
                 lines.append(gist(r, nil).map { "No summary. Starts: " + $0 } ?? "No summary. " + statusSentence(r))
                 o["summary"] = .null
                 o["gist"] = .from(gist(r, nil))
@@ -481,11 +515,13 @@ public final class LibraryTools: @unchecked Sendable {
     func wall(_ c: Conversation) -> String { (c.wallApprox ? "~" : "") + "\(time(c.wallStart))–\(time(c.wallEnd))" }
 
     /// `index` 这个键名留给已有的 agent 用，值是 `Conversation.uid`（日记的出处、get_transcript 的 conversation 都是它）
-    func conversationJSON(_ r: LibraryRecording, _ c: Conversation) -> JSON {
+    func conversationJSON(_ r: AgentLibrary.Recording, _ c: Conversation) -> JSON {
         var o: [String: JSON] = ["recording_id": .int(Int(r.id)), "index": .int(c.uid), "start": .string(iso(c.wallStart)),
                                  "end": .string(iso(c.wallEnd)), "approximate_time": .bool(c.wallApprox),
                                  "start_seconds": .double(c.start), "end_seconds": .double(c.end), "kind": .from(c.kind)]
+        if c.isPrivate { o["private"] = .bool(true) }
         if let s = c.summary {
+            library.showsTodos(of: r.id, conversation: c.uid)
             o["title"] = .string(s.title)
             o["summary"] = .string(s.summary)
             o["decisions"] = .array(s.decisions.map { .string($0) })
@@ -545,28 +581,24 @@ public final class LibraryTools: @unchecked Sendable {
     // MARK: - 共用
 
     /// 每条录音的基本字段
-    func brief(_ r: LibraryRecording, _ s: LibrarySummary?) -> JSON {
-        [
-            "id": .int(Int(r.id)), "title": .from(title(r, s)), "start": .string(iso(r.start)),
+    func brief(_ r: AgentLibrary.Recording) -> JSON {
+        var o: [String: JSON] = [
+            "id": .int(Int(r.id)), "title": .from(library.title(r)), "start": .string(iso(r.start)),
             "end": r.end.map { .string(iso($0)) } ?? .null,
             "duration_seconds": .double((r.duration * 10).rounded() / 10),
-            "status": .string(status(r)), "has_transcript": .bool(library.hasTranscript(r.id)), "has_summary": .bool(s != nil),
+            "status": .string(status(r)), "has_transcript": .bool(library.hasTranscript(r.id)), "has_summary": .bool(library.hasSummary(r.id)),
             "open_url": .string(openURL(r.id)),
         ]
+        if library.holdsPrivate(r.id) { o["has_private_conversation"] = .bool(true) }
+        return .object(o)
     }
 
-    func title(_ r: LibraryRecording, _ s: LibrarySummary?) -> String? {
-        if let t = r.title { return t }
-        if let t = s?.title, !t.isEmpty { return t }
-        return nil
-    }
-
-    func status(_ r: LibraryRecording) -> String {
+    func status(_ r: AgentLibrary.Recording) -> String {
         if library.hasTranscript(r.id) { return "transcribed" }
         return r.downloaded ? "not_transcribed" : "not_on_mac"
     }
 
-    func statusSentence(_ r: LibraryRecording) -> String {
+    func statusSentence(_ r: AgentLibrary.Recording) -> String {
         switch status(r) {
         case "not_on_mac": return "this recording is still only on the recorder; OpenBean hasn't synced it to the Mac yet."
         case "not_transcribed": return "this recording hasn't been transcribed yet."
@@ -574,16 +606,16 @@ public final class LibraryTools: @unchecked Sendable {
         }
     }
 
-    func flags(_ r: LibraryRecording, _ s: LibrarySummary?) -> String {
+    func flags(_ r: AgentLibrary.Recording) -> String {
         switch status(r) {
-        case "transcribed": return s != nil ? "transcript, summary" : "transcript"
+        case "transcribed": return (library.hasSummary(r.id) ? "transcript, summary" : "transcript") + (library.holdsPrivate(r.id) ? ", partly private" : "")
         case "not_on_mac": return "only on the recorder, not synced yet"
         default: return "not transcribed yet"
         }
     }
 
     /// 一行要点：摘要的开头，没有就用转写的开头
-    func gist(_ r: LibraryRecording, _ s: LibrarySummary?) -> String? {
+    func gist(_ r: AgentLibrary.Recording, _ s: LibrarySummary?) -> String? {
         if let t = s?.summary, !t.isEmpty { return oneLine(t, 160) }
         guard transcriptVisible(r) else {
             // 原文不给看：用第一段的段摘要
@@ -595,13 +627,22 @@ public final class LibraryTools: @unchecked Sendable {
         return oneLine(text, 120)
     }
 
+    // MARK: Private conversations
+
+    static let privateConversations = "This recording holds a private conversation. OpenBean keeps its words and its summary from agents."
+    static let summaryKeptBack = "Summary: kept back, because it was written with a private conversation in view."
+
     // MARK: 心力模式录音的原文
 
     static let privateNote = "This recording was made in OpenBean's Heart mode, and the user keeps the words of Heart mode recordings private from agents "
         + "(they can allow it in OpenBean → Settings → Heart mode). Its conversation summaries and the day's diary (day_overview) are available."
 
+    func unheard(_ id: UInt32) -> Set<ClosedRange<Double>>? {
+        library.unheard(id, showsWords: (try? library.recording(id)).flatMap { $0 }.map(transcriptVisible) ?? true)
+    }
+
     /// 这条录音的转写原文能不能给（HeartPrivacy）
-    func transcriptVisible(_ r: LibraryRecording) -> Bool {
+    func transcriptVisible(_ r: AgentLibrary.Recording) -> Bool {
         HeartPrivacy.transcriptVisible(source: r.source, agentMayReadHeartTranscripts: heartTranscriptsAllowed())
     }
 
@@ -610,16 +651,17 @@ public final class LibraryTools: @unchecked Sendable {
         if let cs = c.summary {
             if !cs.title.isEmpty { line += " · \(cs.title)" }
             if !cs.summary.isEmpty { line += " — \(cs.summary)" }
-        } else if c.kind == "fragment" { line += " · a few words" }
+        } else if c.isPrivate { line += " · private" } else if c.kind == "fragment" { line += " · a few words" }
         return line
     }
 
     /// get_transcript 遇到不给原文的录音：不算出错，说明原因，给出段摘要和那天的 day_overview
-    func privateTranscript(_ r: LibraryRecording) -> ToolResult {
-        let s = library.summary(r.id).value
+    func privateTranscript(_ r: AgentLibrary.Recording) -> ToolResult {
+        let s = library.summary(r.id)
         let convs = library.conversations(r.id)
+        unread[r.id] = unheard(r.id)
         let day = dayString(boundary.day(of: r.start))
-        var lines = ["Transcript of recording \(r.id) (\(title(r, s) ?? "untitled"), started \(localDateTime(r.start))) is private.",
+        var lines = ["Transcript of recording \(r.id) (\(library.title(r) ?? "untitled"), started \(localDateTime(r.start))) is private.",
                      Self.privateNote]
         let summarized = convs.filter { $0.summary != nil }
         if summarized.isEmpty {
@@ -631,7 +673,7 @@ public final class LibraryTools: @unchecked Sendable {
         }
         lines.append("")
         lines.append("The day's diary: day_overview with date \(day).")
-        var o: [String: JSON] = ["id": .int(Int(r.id)), "title": .from(title(r, s)), "start": .string(iso(r.start)),
+        var o: [String: JSON] = ["id": .int(Int(r.id)), "title": .from(library.title(r)), "start": .string(iso(r.start)),
                                  "transcript_private": .bool(true), "segments": .array([]),
                                  "conversations": .array(convs.map { conversationJSON(r, $0) }),
                                  "day": .string(day)]
@@ -646,7 +688,7 @@ public final class LibraryTools: @unchecked Sendable {
 
     func openURL(_ id: UInt32) -> String { "\(location.linkScheme)://open/\(id)" }
 
-    func recording(_ a: [String: JSON]) throws -> LibraryRecording {
+    func recording(_ a: [String: JSON]) throws -> AgentLibrary.Recording {
         guard let v = a["id"] else { throw ToolError("id is required: a recording id from list_recordings or search_recordings.") }
         guard let d = v.number ?? v.string.flatMap({ Double($0.trimmingCharacters(in: .whitespaces)) }),
               d >= 0, d <= Double(UInt32.max), d == d.rounded() else {
