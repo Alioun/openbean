@@ -116,6 +116,9 @@ public struct ModeDefaults: Sendable, Equatable {
     /// 给对话段写段摘要、合成每天的日记（切段本身两种模式都做）
     public var writesDiary: Bool { heartMode }
 
+    /// 转写后给每段对话写段摘要：写日记要用，新的笔记（`VaultCoverage`）也要用，后者不写日记
+    public func summarizesConversations(inNewNotes: Bool) -> Bool { writesDiary || inNewNotes }
+
     /// 转写后自动给每条录音写一篇 Markdown 笔记。心力模式默认只写日记
     public var writesRecordingNotes: Bool { heartMode ? heartRecordingNotes : notesSetting }
 

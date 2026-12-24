@@ -22,12 +22,12 @@ public struct VaultSnapshot: Sendable {
     /// One line of a transcript, with its speaker and tone cues in the text
     public struct Line: Sendable, Equatable {
         /// Seconds from the start of the recording
-        public var start: Double
+        public var time: ClosedRange<Double>
         public var text: String
         public var marks: [Double]
 
-        public init(start: Double, text: String, marks: [Double] = []) {
-            self.start = start
+        public init(_ time: ClosedRange<Double>, text: String, marks: [Double] = []) {
+            self.time = time
             self.text = text
             self.marks = marks
         }
@@ -36,17 +36,22 @@ public struct VaultSnapshot: Sendable {
     public struct Day: Sendable {
         public var file: DayFile
         public var todos: [ListedTodo]
+        /// What was said around the marked moments, for those where something may be shown
+        public var quotes: [DiaryMark: [Line]]
 
-        public init(_ file: DayFile, todos: [ListedTodo]) {
+        public init(_ file: DayFile, todos: [ListedTodo], quotes: [DiaryMark: [Line]] = [:]) {
             self.file = file
             self.todos = todos
+            self.quotes = quotes
         }
     }
 
     public var entries: [ConversationRef: Entry] = [:]
     /// The conversations whose notes are written
     public var conversations: Set<ConversationRef> = []
-    /// What was said in some of them, without the lines at a private time. The transcript notes of the others stay as they are.
+    /// Those whose notes may get another name or folder. Notes that this run doesn't write can still link to the others.
+    public var movable: Set<ConversationRef> = []
+    /// What was said in some of them and may be shown. The transcript notes of the others stay as they are.
     public var transcripts: [ConversationRef: [Line]] = [:]
     /// By the conversation whose note lists them
     public var todos: [ConversationRef: [ListedTodo]] = [:]
@@ -55,11 +60,23 @@ public struct VaultSnapshot: Sendable {
     public var openTodos: [ListedTodo]?
     /// The `segments.json` of every recording with entries. It also knows the private time that has no conversation now.
     public var files: [UInt32: ConversationFile] = [:]
+    /// Recordings that a day still names and that are gone. The app can't open them.
+    public var deleted: Set<UInt32> = []
     /// The user's own arrangement of a conversation note
     public var template: String?
     public var timeZone: TimeZone
+    /// Tells for the notes of this and of earlier runs what they may repeat
+    public var privacy: VaultPrivacy
 
-    public init(timeZone: TimeZone = .current) { self.timeZone = timeZone }
+    public init(timeZone: TimeZone = .current, privacy: VaultPrivacy) {
+        self.timeZone = timeZone
+        self.privacy = privacy
+    }
+
+    func quotes(_ recording: UInt32, _ lines: [Line]) -> [VaultQuote] {
+        let times = lines.filter { !$0.text.isEmpty }.map(\.time)
+        return times.isEmpty ? [] : [privacy.quote(recording, times)]
+    }
 
     /// The conversation whose note lists the to-dos of a recording as a whole: the first one the wearer took part in
     func home(ofRecording id: UInt32) -> ConversationRef? {

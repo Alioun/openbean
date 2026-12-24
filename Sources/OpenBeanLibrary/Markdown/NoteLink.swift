@@ -116,26 +116,77 @@ public struct NoteLink: Equatable, Sendable, CustomStringConvertible {
     }
 
     /// The file and heading a Markdown link names. Nil for a web address and for a place in the same note.
-    private static func path(_ destination: String) -> (target: String, fragment: String?)? {
-        let destination = unescaped(destination, ##"!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~"##)
+    private static func path(_ destination: String, resolvingReferences: Bool = false,
+                             includingLocalFiles: Bool = false) -> (target: String, fragment: String?)? {
+        var destination = resolvingReferences ? resolvingCharacterReferences(destination)
+            : unescaped(destination, ##"!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~"##)
+        if includingLocalFiles, let local = localFile.groups(in: destination).first?[0] {
+            destination = String(destination[local.upperBound...])
+        }
         guard scheme.groups(in: destination).isEmpty else { return nil }
-        let parts = destination.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).map { $0.removingPercentEncoding ?? String($0) }
+        let parts = destination.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).map(decodePercentEscapes)
         guard let target = parts.first, !target.isEmpty else { return nil }
         return (target, parts.count > 1 ? parts[1] : nil)
     }
 
-    private static let destination = NotePattern(#"\[\[([^\[\]|#\n]+)|\][(:][ \t]*(?:\r?\n)?[ \t>]*(?:<((?:\\.|[^<>\\\n])*)>|(?=(\S+)))"#)
+    private static let localFile = NotePattern(#"(?i)^file://(?:localhost)?(?=/)"#)
+
+    // Each match has the escaped bytes of one UTF-8 scalar. The decoder leaves invalid scalars and stray escapes as written.
+    private static let escapedScalar = NotePattern(
+        #"(?i)%[0-7][0-9a-f]|%[cd][0-9a-f]%[89ab][0-9a-f]|%e[0-9a-f](?:%[89ab][0-9a-f]){2}|%f[0-4](?:%[89ab][0-9a-f]){3}"#)
+
+    private static func decodePercentEscapes(_ text: Substring) -> String {
+        if let decoded = text.removingPercentEncoding { return decoded }
+        let source = String(text)
+        var result = "", start = source.startIndex
+        for match in escapedScalar.groups(in: source) {
+            guard let whole = match[0], let scalar = source[whole].removingPercentEncoding else { continue }
+            result += source[start..<whole.lowerBound] + scalar
+            start = whole.upperBound
+        }
+        return result + source[start...]
+    }
+
+    private static let destination = NotePattern(
+        #"\[\[([^\[\]|#\n]+)|\][(:][ \t]*(?:\r?\n)?[ \t>]*(?:<((?:\\.|[^<>\\\n])*)>|(?=(\S+)))"#
+        + #"|(?<!\\)(?:\\\\)*<((?i:file://(?:localhost)?/)[^\s<>]*)>"#)
+    private static let characterReference = NotePattern(#"\\[!-/:-@\[-\x60{-~]|&(amp|apos|gt|lt|quot|#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6});"#)
+    private static let namedCharacters = ["amp": "&", "apos": "'", "gt": ">", "lt": "<", "quot": "\""]
+
+    private static func resolvingCharacterReferences(_ destination: String) -> String {
+        var result = "", start = destination.startIndex
+        for match in characterReference.groups(in: destination) {
+            guard let whole = match[0] else { continue }
+            result += destination[start..<whole.lowerBound]
+            start = whole.upperBound
+            guard let value = match[1] else {
+                result += destination[whole].dropFirst()
+                continue
+            }
+            let name = destination[value]
+            if let character = namedCharacters[String(name)] {
+                result += character
+            } else {
+                let hex = name.dropFirst().first?.lowercased() == "x"
+                let number = UInt32(name.dropFirst(hex ? 2 : 1), radix: hex ? 16 : 10)
+                result += number.flatMap { $0 == 0 ? nil : Unicode.Scalar($0) }.map(String.init) ?? "\u{FFFD}"
+            }
+        }
+        return result + destination[start...]
+    }
 
     /// Everything that links in the text may lead to, also from `[1]: <OpenBean/Work/Offer.md>` for `[the call][1]`. It goes by what stands
     /// before a destination and not by the label, which can hold brackets, images and line breaks. So it finds more than `all`.
     static func destinations(in s: String) -> [NoteLink] {
-        guard s.contains("[[") || s.contains("](") || s.contains("]:") else { return [] }
-        return destination.groups(in: s).compactMap { g in
+        guard s.contains("[[") || s.contains("](") || s.contains("]:") || s.contains("<") else { return [] }
+        return destination.groups(in: s).flatMap { g -> [NoteLink] in
             if let name = g[1].map({ s[$0] }) {
                 // In a table the bar before the label is escaped.
-                return NoteLink(style: .wikilink, target: String(name.hasSuffix("\\") ? name.dropLast() : name))
+                return [NoteLink(style: .wikilink, target: String(name.hasSuffix("\\") ? name.dropLast() : name))]
             }
-            return (g[2].map { s[$0] } ?? g[3].map { untilClosed(s[$0]) }).flatMap { path(String($0)) }
+            guard let raw = (g[2].map { s[$0] } ?? g[3].map { untilClosed(s[$0]) } ?? g[4].map { s[$0] }).map(String.init) else { return [] }
+            let interpretations = raw.contains("&") ? [false, true] : [false]
+            return interpretations.compactMap { path(raw, resolvingReferences: $0, includingLocalFiles: true) }
                 .map { NoteLink(style: .markdown, target: $0.target, fragment: $0.fragment) }
         }
     }

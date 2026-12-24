@@ -77,13 +77,16 @@ public enum MarkPlacement {
         return conversations.map { c in c.lines.flatMap { lines[$0] ?? [] }.sorted() }
     }
 
+    /// `quote` 摘的那几句的下标
+    public static func lines(around i: Int, within bounds: Range<Int>, _ around: Int = 1, excluding: (Int) -> Bool) -> [Int] {
+        guard bounds.contains(i), !excluding(i) else { return [] }
+        return (max(bounds.lowerBound, i - around)..<min(bounds.upperBound, i + around + 1)).filter { !excluding($0) }
+    }
+
     /// 标记那句和前后各 `around` 句（不跨出 `within`，一般是所在的那段对话）
     public static func quote(_ texts: [String], line i: Int, within: Range<Int>? = nil, around: Int = 1,
                              excluding: Set<Int> = []) -> [String] {
-        let bounds = (within ?? 0..<texts.count).clamped(to: 0..<texts.count)
-        guard bounds.contains(i), !excluding.contains(i) else { return [] }
-        let lo = max(bounds.lowerBound, i - around), hi = min(bounds.upperBound, i + around + 1)
-        return (lo..<hi).filter { !excluding.contains($0) }
+        lines(around: i, within: (within ?? 0..<texts.count).clamped(to: 0..<texts.count), around, excluding: excluding.contains)
             .map { texts[$0].trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
 }

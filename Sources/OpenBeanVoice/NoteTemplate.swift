@@ -168,10 +168,10 @@ public enum NoteTemplate {
         render(template, values.dictionary)
     }
 
-    /// 去掉开头的说明注释；从已有笔记复制来的分区标记不是说明，不管怎么写
-    static func withoutHelp(_ template: String) -> String {
+    /// 去掉开头的说明注释。keepingMarkers：从已有笔记复制来的分区标记不是说明，要留下
+    static func withoutHelp(_ template: String, keepingMarkers: Bool = false) -> String {
         guard template.hasPrefix("<!--"), let r = template.range(of: "-->"),
-              !template[..<r.upperBound].split(whereSeparator: \.isNewline).contains(where: { NoteDocument.isMarker(String($0)) }) else { return template }
+              !(keepingMarkers && NoteDocument.hasMarker(String(template[..<r.upperBound]))) else { return template }
         return String(template[r.upperBound...].drop(while: \.isNewline))
     }
 

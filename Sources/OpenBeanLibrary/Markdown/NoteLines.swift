@@ -50,4 +50,7 @@ struct NotePattern: Sendable {
             (0..<m.numberOfRanges).map { Range(m.range(at: $0), in: s) }
         }
     }
+
+    /// The text without the matches
+    func replacing(in s: String) -> String { regex.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "") }
 }

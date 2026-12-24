@@ -21,7 +21,7 @@ public struct SectionFingerprint: Codable, Equatable, Sendable {
         var isBroken: Bool
     }
 
-    let digest: String
+    var digest: String
     let todos: [Todo]
 
     init(_ lines: [String], holdsTodos: Bool, resolve: NoteLink.Resolver) {

@@ -18,6 +18,9 @@ public struct NoteArrangement: Sendable {
     private(set) var bare: Set<String> = []
     /// The sections that the template doesn't mention. The note never gets them, also when the template changes.
     public var unlisted: Set<String> = []
+    /// The sections that stand only within `{{#name}}…{{/name}}` for other placeholders. The note gets one as soon as all placeholders of one
+    /// of its sets have a value.
+    public var conditions: [String: [Set<String>]] = [:]
     /// For each section that OpenBean filled in, how many with its key are above it. The template can have the markers of one too, and those
     /// are the user's text.
     private(set) var above: [String: Int] = [:]
@@ -162,10 +165,12 @@ public enum NotePlaceholder {
 
 extension NoteDocument {
     /// Text from the template without the links to a recording. Nil when nothing else but punctuation was there. A symbol such as ✅ can
-    /// say something. A label can have brackets of its own.
-    static func withoutLinks(_ s: String, to recording: UInt32) -> String? {
+    /// say something. A label can have brackets of its own. `isGone` tells about a link to another note.
+    static func withoutLinks(_ s: String, to recording: UInt32, where isGone: (NoteLink) -> Bool = { _ in false }) -> String? {
         let link = "openbean://open/\(recording)", label = #"\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]"#
-        let new = s.replacingOccurrences(of: #"\#(label)\(\#(link)\)|<\#(link)>|\#(link)(?![\p{L}\p{N}])"#, with: "", options: .regularExpression)
+        var new = s
+        for (range, link) in NoteLink.all(in: s).reversed() where isGone(link) { new.removeSubrange(range) }
+        new = new.replacingOccurrences(of: #"\#(label)\(\#(link)\)|<\#(link)>|\#(link)(?![\p{L}\p{N}])"#, with: "", options: .regularExpression)
         guard new != s else { return s }
         return new.contains { $0.isLetter || $0.isNumber || $0.isSymbol && !$0.isASCII && !$0.isMathSymbol } ? NoteLines.trimmedEnd(new) : nil
     }

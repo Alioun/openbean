@@ -69,6 +69,13 @@ final class NoteTemplateTests: XCTestCase {
         XCTAssertEqual(md, "# 周会 \"Q4\" (2026-11-12 15:11)\n01:34 {{unknown}} S=Hi {{title}}")
     }
 
+    /// 旧笔记的写法不变：开头的注释一律去掉，不管里面写了什么
+    func testFirstCommentIsHelp() {
+        for start in ["<!-- openbean note template. Optional: {{transcript}} -->", "<!-- openbean:summary -->"] {
+            XCTAssertEqual(NoteTemplate.render(start + "\n# {{title}}", values(nil)), "# 周会 \"Q4\"")
+        }
+    }
+
     func testSanitize() {
         XCTAssertEqual(NoteTemplate.sanitize("a/b:c*d?\"e\"<f>|g"), "a-b-c-d-e-f-g")
         XCTAssertEqual(NoteTemplate.sanitize("  [[链接]] #标签 ^块  "), "链接- -标签 -块")

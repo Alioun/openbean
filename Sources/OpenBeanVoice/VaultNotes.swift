@@ -26,22 +26,12 @@ public struct VaultNotes: Sendable {
         } + library.days.map(diary) + (library.openTodos.map { [openTodos($0)] } ?? [])
     }
 
-    /// The transcript notes that may not stay: those of private conversations. When a recording holds private time, those of
-    /// conversations that a new cut took away go too, because their text may be private now, and so do those with no line left.
-    public func removing(_ ids: Set<String>) -> [String] {
-        ids.filter { id in
-            guard let ref = VaultID.conversation(ofTranscript: id), let file = library.files[ref.recording] else { return false }
-            guard let c = library.entries[ref]?.conversation else { return file.holdsPrivate }
-            return !writes(.transcript, c) || (file.holdsPrivate && library.transcripts[ref]?.isEmpty == true)
-        }.sorted()
-    }
-
     // MARK: A conversation
 
     private func conversation(_ ref: ConversationRef, _ entry: VaultSnapshot.Entry) -> VaultNote {
         let c = entry.conversation, label = c.label?.value ?? .personal
         let folder = names.folder(label == .work ? names.work : names.personal)
-        return VaultNote(id: VaultID.conversation(ref), folder: folder, name: name(entry)) { [self] links in
+        return VaultNote(id: VaultID.conversation(ref), folder: folder, name: name(entry), canMove: library.movable.contains(ref)) { [self] links in
             let properties = [
                 NoteProperty("title", .text(entry.title)), NoteProperty("type", .text("conversation")),
                 NoteProperty("date", .text(format(c.wallStart, "yyyy-MM-dd"))),
@@ -100,21 +90,36 @@ public struct VaultNotes: Sendable {
     /// The user's `note-template.md`. It has headings of its own. A placeholder on a line of its own becomes a section, and any other one its
     /// plain text.
     private func arranged(_ template: String, _ values: [String: String], _ sections: [NoteContent.Section]) -> VaultNote.Text {
-        let template = NoteTemplate.withoutHelp(template.replacingOccurrences(of: "\r\n", with: "\n"))
+        let template = NoteTemplate.withoutHelp(template.replacingOccurrences(of: "\r\n", with: "\n"), keepingMarkers: true)
         func names(_ text: String) -> [String] { NotePlaceholder.all(in: text).map(\.name) }
         func keys(_ names: [String]) -> Set<String> { Set(names.flatMap { Self.templateSections[$0] ?? [] }) }
         func chunks(_ text: String) -> [String] { NoteTemplate.chunks(of: text) { Self.templateSections[$0] != nil } }
         // All that the template has below the properties, also what this note doesn't show
         var whole = template.replacingOccurrences(of: #"\{\{[#/][a-z_]+\}\}"#, with: "", options: .regularExpression)
         _ = NoteArrangement(takingPropertiesFrom: &whole, values)
-        let mentioned = keys(names(whole)), placing = keys(chunks(whole).compactMap(NoteTemplate.placeholder(aloneIn:)))
-        var blocks = values, placed: Set<String> = []
-        // Both are the same link.
-        let hasTranscript = names(whole).contains("transcript")
-        if hasTranscript { blocks["segments"] = "" }
+        // What stands only in code or a comment that OpenBean fills in once has its place there.
+        func mentionedNames(in body: String) -> [String] { chunks(body).filter { !NoteTemplate.hasMarkerLine($0) }.flatMap(names) }
+        func mentions(in body: String) -> Set<String> { keys(mentionedNames(in: body)) }
+        var mentioned = mentions(in: whole)
+        var placed: Set<String> = []
+        // Both are the same link, so a block that shows only the second one goes where the note's text shows the first one. Any other block
+        // with that condition stays.
+        let withoutRepeated = template.replacing(#/(?s)\{\{#segments\}\}(.*?)\{\{/segments\}\}/#) { block in
+            Set(names(String(block.1))) == ["segments"] ? "{{#repeated}}\(block.1){{/repeated}}" : String(block.0)
+        }
+        func filled(_ template: String, _ values: [String: String]) -> (properties: NoteArrangement, body: String) {
+            var body = NoteTemplate.keepingBlocks(template, values)
+            return (NoteArrangement(takingPropertiesFrom: &body, values), body)
+        }
 
-        var body = NoteTemplate.keepingBlocks(template, blocks)
-        var out = NoteArrangement(takingPropertiesFrom: &body, values)
+        var (out, body) = filled(template, values)
+        let hasTranscript = mentionedNames(in: body).contains("transcript")
+        if hasTranscript { body = filled(withoutRepeated, values).body }
+        // A repeated link has no place, because the note's text shows it already.
+        func standing(in body: String, isRepeated: Bool) -> Set<String> {
+            keys(chunks(body).compactMap(NoteTemplate.placeholder(aloneIn:)).filter { $0 != "segments" || !isRepeated })
+        }
+        let placing = standing(in: whole, isRepeated: hasTranscript)
         for text in chunks(body) {
             if let name = NoteTemplate.placeholder(aloneIn: text), let wanted = Self.templateSections[name] {
                 if hasTranscript, name == "segments" {
@@ -127,9 +132,35 @@ public struct VaultNotes: Sendable {
                     continue
                 }
             }
-            if text.components(separatedBy: "\n").contains(where: NoteDocument.isMarker) { out.add(text, filledWith: values) }
+            if NoteTemplate.hasMarkerLine(text) { out.add(text, filledWith: values) }
             else if names(text).contains(where: { values[$0] != nil }) { out.fill(text, showing: keys(names(text)).subtracting(placing), values) }
             else { out.add(text) }
+        }
+        // The conditions around each section. The values can change, so it doesn't matter which ones are met now. The section's own
+        // placeholder is no condition, because the section comes with its text. A text that comes under some of them can show the link too, and
+        // the segments repeat it there.
+        let changing = Self.templateSections.keys.filter { template.contains("{{#\($0)}}") }.sorted()
+        var shown: [Set<String>: Set<String>] = [:]
+        func shows(_ key: String, with names: Set<String>) -> Bool {
+            let met = names.intersection(changing)
+            if let keys = shown[met] { return keys.contains(key) }
+            let values = values.merging(changing.map { ($0, met.contains($0) ? "x" : "") }) { $1 }
+            var body = filled(template, values).body
+            let isRepeated = hasTranscript || mentionedNames(in: body).contains("transcript")
+            if isRepeated { body = filled(withoutRepeated, values).body }
+            // A text that shows a section with a place of its own doesn't bring it there. The note's text stays, so a link that it
+            // repeats now has no place later either.
+            shown[met] = standing(in: body, isRepeated: isRepeated).union(mentions(in: body).subtracting(standing(in: whole, isRepeated: isRepeated)))
+            return shown[met]!.contains(key)
+        }
+        for key in mentioned {
+            let own = Set(Self.templateSections.filter { $0.value.contains(key) }.keys)
+            let sets = changing.filter { !own.contains($0) }.reduce([Set<String>()]) { sets, name in sets + sets.map { $0.union([name]) } }
+            var conditions: [Set<String>] = []
+            for others in sets.sorted(by: { $0.count < $1.count }) where !conditions.contains(where: others.isSuperset) && shows(key, with: own.union(others)) {
+                conditions.append(others)
+            }
+            if conditions.isEmpty { mentioned.remove(key) } else if conditions != [[]] { out.conditions[key] = conditions }
         }
         out.unlisted = Set(sections.map(\.key)).subtracting(mentioned)
         return .init(NoteContent(sections: sections), arranged: out)
@@ -137,12 +168,16 @@ public struct VaultNotes: Sendable {
 
     private func transcript(_ ref: ConversationRef, _ entry: VaultSnapshot.Entry, _ lines: [VaultSnapshot.Line]) -> VaultNote? {
         let c = entry.conversation, label = c.label?.value ?? .personal
-        guard writes(.transcript, c), !lines.isEmpty else { return nil }
-        let title = "\(entry.title) (\(names.transcript))"
-        return VaultNote(id: VaultID.transcript(ref), folder: names.folder(names.transcripts), name: "\(name(entry)) (\(names.transcript))") { [self] links in
-            let body = lines.map { line in
+        guard writes(.transcript, c) else { return nil }
+        let title = "\(entry.title) (\(names.transcript))", hasWords = lines.contains { !$0.text.isEmpty }
+        // A conversation without words needs no transcript note. One that is there loses the old words.
+        return VaultNote(id: VaultID.transcript(ref), folder: names.folder(names.transcripts), name: "\(name(entry)) (\(names.transcript))",
+                         updatesOnly: !hasWords,
+                         // Without words it keeps their times, and still goes when they are private.
+                         quotes: hasWords ? library.quotes(ref.recording, lines) : [library.privacy.quote(ref.recording, lines.map(\.time))]) { [self] links in
+            let body = !hasWords ? "" : lines.map { line in
                 let flag = line.marks.isEmpty ? "" : "⚑ " + line.marks.map { "[\(Summarizer.clock($0))] " }.joined()
-                return "[\(Summarizer.clock(line.start))] \(flag)\(line.text)"
+                return "[\(Summarizer.clock(line.time.lowerBound))] \(flag)\(line.text)"
             }.joined(separator: "\n\n")
             return .init(NoteContent(properties: [
                 NoteProperty("title", .text(title)), NoteProperty("type", .text("transcript")),
@@ -160,8 +195,8 @@ public struct VaultNotes: Sendable {
     // MARK: A day
 
     private func diary(_ day: VaultSnapshot.Day) -> VaultNote {
-        let key = day.file.date
-        return VaultNote(id: VaultID.day(key), folder: names.folder(names.diary), name: key) { [self] links in
+        let key = day.file.date, quotes = day.file.marks.flatMap { library.quotes($0.ref.recording, day.quotes[$0] ?? []) }
+        return VaultNote(id: VaultID.day(key), folder: names.folder(names.diary), name: key, quotes: quotes) { [self] links in
             .init(NoteContent(properties: [
                 NoteProperty("title", .text(key)), NoteProperty("type", .text("diary")), NoteProperty("date", .text(key)),
                 NoteProperty("source", .text("openbean")), NoteProperty("openbean_id", .text(VaultID.day(key))), NoteProperty("tags", .list(["diary"])),
@@ -180,15 +215,16 @@ public struct VaultNotes: Sendable {
             return Routing.standard(part, to: kind.routing, label: isPrivate ? .private : c?.label?.value, overheard: c?.overheard ?? (byRef[ref]?.wearerShare == 0))
         }
         func sources(_ refs: [ConversationRef]) -> String {
-            let all = refs.compactMap { ref in clock(ref).map { link(to: ref, $0, links) } }
+            let all = refs.compactMap { ref in clock(ref).map { link(to: ref, $0, links) ?? $0 } }
             return all.isEmpty ? "" : " (\(all.joined(separator: ", ")))"
         }
         let highlights = (diary?.highlights ?? []).map { item in
             "- \(item.text)" + (item.mine.map { " *(\($0 ? words.saidByMe : words.saidByOthers))*" } ?? "") + sources(item.refs)
         }
         let marks = file.marks.map { m in
-            var line = "- **\((m.wallApprox ? "~" : "") + time(m.wall))** · " + link(to: m.ref, title(m.ref, byRef[m.ref]), links)
-            if !m.quote.isEmpty, writes(.transcript, m.ref) { line += "\n  > " + m.quote.joined(separator: " ") }
+            let label = title(m.ref, byRef[m.ref])
+            var line = "- **\((m.wallApprox ? "~" : "") + time(m.wall))** · " + (link(to: m.ref, label, links) ?? label)
+            if let quote = day.quotes[m], !quote.isEmpty { line += "\n  > " + quote.map(\.text).joined(separator: " ") }
             return line
         }
         let decisions = (diary?.decisions ?? []).map { item in
@@ -202,10 +238,11 @@ public struct VaultNotes: Sendable {
         let shown = file.status == .brief ? file.conversations : file.conversations.filter { $0.kind != "fragment" }
         let conversations = shown.map { c in
             let until = "\(clock(c.ref) ?? "")–\(time(c.wallEnd))"
-            var text = "### \(until) \(title(c.ref, c))\(c.kind == "media" ? " (\(words.media))" : "")\(tags(c.ref))\n\n"
-            if let s = c.summary, !s.isEmpty { text += s + " " }
-            else if c.kind == nil, library.entries[c.ref]?.conversation.isPrivate == true { text += words.noSummary + " " }
-            return text + link(to: c.ref, words.openNote, links)
+            let heading = "### \(until) \(title(c.ref, c))\(c.kind == "media" ? " (\(words.media))" : "")\(tags(c.ref))"
+            var text = c.summary ?? ""
+            if text.isEmpty, c.kind == nil, library.entries[c.ref]?.conversation.isPrivate == true { text = words.noSummary }
+            let below = [text, link(to: c.ref, words.openNote, links) ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
+            return below.isEmpty ? heading : heading + "\n\n" + below
         }
         return [
             .init(key: "overview", heading: words.overview, body: diary?.overview ?? ""),
@@ -226,10 +263,10 @@ public struct VaultNotes: Sendable {
 
     private func title(_ ref: ConversationRef, _ c: DayConversation?) -> String { library.entries[ref]?.title ?? c?.title ?? words.untitled }
 
-    /// To the conversation's note, or to the app when it has none
-    private func link(to ref: ConversationRef, _ label: String, _ links: NoteLinks) -> String {
+    /// To the conversation's note, or to the app when it has none. Nil when the recording is gone too.
+    private func link(to ref: ConversationRef, _ label: String, _ links: NoteLinks) -> String? {
         links.link(to: VaultID.conversation(ref), label: label)?.description
-            ?? appLink(label, ref.recording)
+            ?? (library.deleted.contains(ref.recording) ? nil : appLink(label, ref.recording))
     }
 
     private func appLink(_ label: String, _ recording: UInt32) -> String {
@@ -313,36 +350,49 @@ extension NoteTemplate {
         return found.first?.range == line.startIndex..<line.endIndex ? found[0].name : nil
     }
 
+    static func hasMarkerLine(_ text: String) -> Bool { text.components(separatedBy: "\n").contains(where: NoteDocument.isMarker) }
+
     /// The template's text in parts that can have markers around them: a blank line, a heading, a placeholder for a section on a line of
-    /// its own, or a paragraph, list, quote, table, piece of code or comment as a whole. A marker from another note stands alone, unless
-    /// it is in code or in a comment.
+    /// its own, or a paragraph, list, quote, table, piece of code or comment as a whole. A marker from another note stands alone. Code or a
+    /// comment around one is a part of its own.
     static func chunks(of text: String, isSection: (String) -> Bool) -> [String] {
         let lines = text.components(separatedBy: "\n")
         var out: [[String]] = []
         /// Whether the next line can go on with the last part
         var isOpen = false
-        /// What ends the code or the comment that the lines are in
-        var end: String?
-        for (i, line) in lines.enumerated() {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if let mark = end {
-                out[out.count - 1].append(line)
-                if mark == "-->" ? line.contains(mark) : trimmed.hasPrefix(mark) && trimmed.allSatisfy({ $0 == mark.first }) { end = nil }
+        var next = 0
+        while next < lines.count {
+            let i = next, line = lines[i], trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let end = endOfCode(in: lines, from: i) {
+                let part = Array(lines[i...end]), isAlone = part.contains(where: NoteDocument.isMarker)
+                if isOpen, !isAlone { out[out.count - 1] += part } else { out.append(part) }
+                isOpen = !isAlone
+                next = end + 1
                 continue
             }
-            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
-                end = String(trimmed.prefix { $0 == trimmed.first })
-            } else if let start = line.range(of: "<!--", options: .backwards), !line[start.upperBound...].contains("-->") {
-                end = "-->"
-            }
+            next = i + 1
             // An indented line after a blank one goes on with a list.
-            let next = lines[(i + 1)...].first { !$0.allSatisfy(\.isWhitespace) }
-            let isGap = trimmed.isEmpty && !(isOpen && next?.first?.isWhitespace == true)
-            let isAlone = isGap || NoteDocument.isMarker(line) || end == nil && (placeholder(aloneIn: line).map(isSection) == true || isHeading(trimmed))
+            let below = lines[next...].first { !$0.allSatisfy(\.isWhitespace) }
+            let isGap = trimmed.isEmpty && !(isOpen && below?.first?.isWhitespace == true)
+            let isAlone = isGap || NoteDocument.isMarker(line) || placeholder(aloneIn: line).map(isSection) == true || isHeading(trimmed)
             if isOpen, !isAlone { out[out.count - 1].append(line) } else { out.append([line]) }
             isOpen = !isAlone
         }
         return out.map { $0.joined(separator: "\n") }
+    }
+
+    /// The last line of the code or the comment that starts on a line and goes on below it
+    private static func endOfCode(in lines: [String], from i: Int) -> Int? {
+        let line = lines[i], trimmed = line.trimmingCharacters(in: .whitespaces), rest = lines[(i + 1)...]
+        if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
+            let fence = trimmed.prefix { $0 == trimmed.first }
+            return rest.firstIndex {
+                let s = $0.trimmingCharacters(in: .whitespaces)
+                return s.hasPrefix(fence) && s.allSatisfy { $0 == fence.first }
+            } ?? lines.count - 1
+        }
+        guard let start = line.range(of: "<!--", options: .backwards), !line[start.upperBound...].contains("-->") else { return nil }
+        return rest.firstIndex { $0.contains("-->") } ?? lines.count - 1
     }
 
     private static func isHeading(_ line: String) -> Bool { line.range(of: #"^#{1,6}(\s|$)"#, options: .regularExpression) != nil }

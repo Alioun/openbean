@@ -100,6 +100,14 @@ final class HeartModeTests: XCTestCase {
         XCTAssertTrue(m.callsDeviceHeartBean)
     }
 
+    func testNewNotesNeedConversationSummariesButNoDiary() {
+        let normal = ModeDefaults(heartMode: false)
+        XCTAssertTrue(normal.summarizesConversations(inNewNotes: true))
+        XCTAssertFalse(normal.writesDiary)
+        XCTAssertFalse(normal.summarizesConversations(inNewNotes: false))
+        XCTAssertTrue(ModeDefaults(heartMode: true).summarizesConversations(inNewNotes: false))
+    }
+
     func testHeartModeOptionalRecordingNotes() {
         XCTAssertTrue(ModeDefaults(heartMode: true, notesSetting: false, heartRecordingNotes: true).writesRecordingNotes)
     }

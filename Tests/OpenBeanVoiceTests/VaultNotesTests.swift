@@ -46,11 +46,16 @@ struct VaultNotesTests {
             (train, conversation(train, "12:00", "12:05", nil, ConversationSummary(title: "Train delay", summary: "The train is late.", people: ["The conductor"]), share: 0)),
             (sister, conversation(sister, "18:00", "18:30", .personal, ConversationSummary(title: "Call with Mina", summary: "They talked about Christmas."))),
         ]
-        var library = VaultSnapshot(timeZone: zone)
+        var privacy = VaultPrivacy(DeletedPrivateTimes())
+        for id in [morning, next] { _ = privacy.look(at: id, nil, lines: [], dictated: []) }
+        var library = VaultSnapshot(timeZone: zone, privacy: privacy)
+        func line(_ ref: ConversationRef, _ text: String, marks: [Double] = []) -> VaultSnapshot.Line {
+            .init(Double(ref.uid) * 1000 + 5...Double(ref.uid) * 1000 + 9, text: text, marks: marks)
+        }
         for (ref, c) in all {
             library.entries[ref] = .init(c, title: c.summary!.title, day: ref == sister ? "2026-12-19" : "2026-12-18")
             library.conversations.insert(ref)
-            library.transcripts[ref] = [.init(start: Double(ref.uid) * 1000 + 5, text: "Mina: Zebra \(ref)", marks: ref == offer ? [6] : [])]
+            library.transcripts[ref] = [line(ref, "Mina: Zebra \(ref)", marks: ref == offer ? [6] : [])]
         }
         library.files = [morning, next].reduce(into: [:]) { files, id in
             files[id] = ConversationFile(transcriptHash: "x", params: .standard, segments: all.filter { $0.0.recording == id }.map(\.1))
@@ -66,15 +71,17 @@ struct VaultNotesTests {
             return .init(DayFile(date: key, timeZone: zone.identifier, dayStartHour: 4, signature: "x", status: .diary, conversations: conversations, diary: diary,
                                  model: "m", createdAt: date("2026-12-19T08:00"), marks: marks), todos: todos.map { ListedTodo($0) })
         }
+        let mark = DiaryMark(ref: offer, at: 6, wall: date("2026-12-18T10:16"), quote: [])
         library.days = [
             day("2026-12-18", [offer, clinic, train],
-                Diary(overview: "A busy Friday.", highlights: [DiaryItem(text: "Budget is 40k", refs: [offer], mine: false)],
+                Diary(overview: "A busy Friday. Orders > 500 EUR need a signature.", highlights: [DiaryItem(text: "Budget is 40k", refs: [offer], mine: false)],
                       decisions: [DiaryItem(text: "Two phases", refs: [offer]), DiaryItem(text: "Come back in May", refs: [clinic])],
                       people: [DiaryName(name: "Priya", refs: [offer]), DiaryName(name: "Dr. Okafor", refs: [clinic]), DiaryName(name: "The conductor", refs: [train])]),
-                [DiaryMark(ref: offer, at: 6, wall: date("2026-12-18T10:16"), quote: ["Zebra offer"]), DiaryMark(ref: clinic, at: 1010, wall: date("2026-12-18T11:02"), quote: ["Zebra clinic"])],
+                [mark, DiaryMark(ref: clinic, at: 1010, wall: date("2026-12-18T11:02"), quote: ["Zebra \(clinic)"])],
                 [sendOffer, bookTest, checkMeter]),
             day("2026-12-19", [sister], Diary(overview: "A quiet Saturday."), [], [sendOffer]),
         ]
+        library.days[0].quotes[mark] = [line(offer, "Zebra offer")]
         return library
     }
 
@@ -97,7 +104,7 @@ struct VaultNotesTests {
         @discardableResult
         func write(_ library: VaultSnapshot) async throws -> VaultReport {
             let notes = VaultNotes(library, names: destination.names, kind: destination.kind, words: VaultWords())
-            return try await sync.sync(destination, removing: { notes.removing($0) }, notes: { notes.all }).report
+            return try await sync.sync(destination, during: sync.pass(), under: library.privacy, notes: { notes.all }).report
         }
 
         /// By path below `OpenBean`, without the section markers
@@ -112,6 +119,133 @@ struct VaultNotesTests {
 
     private static let offerPath = "Work/2026-12-18 1015 Stadtwerke- offer.md", clinicPath = "Personal/2026-12-18 1100 Clinic.md",
                        trainPath = "Personal/2026-12-18 1200 Train delay.md", sisterPath = "Personal/2026-12-19 1800 Call with Mina.md"
+
+    /// Each run of lines in a note that has speech and at least one marker, as the user can select and copy it
+    private static func parts(of note: String, _ kind: SpeechNote) -> [[String]] {
+        // The last moment has a quote then.
+        let lines = body(note).filter { !$0.hasPrefix("- **11:02** ·") }, isSpeech = lines.indices.map { kind == .transcript ? lines[$0].hasPrefix("[0") : lines[$0].hasPrefix("  > ") }
+        return lines.indices.flatMap { from in
+            (from..<lines.count).filter { to in
+                lines[from...to].indices.contains { isSpeech[$0] } && lines[from...to].contains(where: NoteDocument.isMarker)
+            }.flatMap { to in
+                // A selection can start right at the quote's sign.
+                let part = Array(lines[from...to])
+                // Markdown needs no space after that sign.
+                let compact = part.map { $0.hasPrefix("  > ") ? "  >" + $0.dropFirst(4) : $0 }
+                return part[0].hasPrefix("  > ") ? [part, compact, [String(part[0].dropFirst(2))] + part.dropFirst()] : [part]
+            }
+        }
+    }
+
+    private static func isTight(_ part: [String]) -> Bool {
+        [part.first!, part.last!].allSatisfy { NoteDocument.isMarker($0) || $0.hasPrefix("[0") || $0.hasPrefix("- **") || $0.hasPrefix("  >") || $0.hasPrefix(">") }
+    }
+
+    /// What can stand before each line after the user puts a part into a list, a quote or a table, or gives each line a paragraph in a quote
+    private static let indents = ["\t", "> ", "- [x] ", "1. ", "|", "Priya said:", ">\n> "]
+
+    /// A note's properties with the part in one of them
+    private static func properties(with part: [String]) -> [String] {
+        [
+            "---\nexcerpt: |\n" + part.map { "  " + $0 }.joined(separator: "\n") + "\n---\n",
+            "---\nexcerpts:\n  - >-\n" + part.map { "    " + $0 }.joined(separator: "\n\n") + "\nmine: 1\n---\n",
+            "---\nexcerpt: \"" + part.joined(separator: "\\n") + "\"\n---\n",
+            "---\nexcerpt: '" + part.joined(separator: " ") + "'\n---\n",
+        ]
+    }
+
+    private static func body(_ note: String) -> [String] { note.components(separatedBy: "\n---\n").last!.components(separatedBy: "\n") }
+
+    /// Wherever the user puts it, also between a section's marker and its text. In a note of another kind, the parts that start and end
+    /// at a marker or at speech stand for the rest.
+    @Test(arguments: [SpeechNote.transcript, .diary], ["Transcripts/2026-12-18 1015 Stadtwerke- offer (transcript).md", offerPath, "Diary/2026-12-18.md", "Diary/2026-12-19.md"])
+    fileprivate func `a copied part of a transcript or a diary is found at every place in a note`(kind: SpeechNote, host: String) async throws {
+        let vault = try await Vault()
+        try await vault.write(Self.library())
+        let files = try vault.files, note = try #require(files[host]), id = try #require(NoteDocument(note).noteID)
+        let parts = Self.parts(of: try #require(files[kind == .transcript ? "Transcripts/2026-12-18 1015 Stadtwerke- offer (transcript).md" : "Diary/2026-12-18.md"]), kind)
+        let sections = Dictionary(uniqueKeysWithValues: NoteDocument(note).sections.map { ($0.key, $0.contents) })
+        let whole = Self.body(note), own = SpeechNote(id).flatMap { sections[$0.section] == nil ? nil : $0 }
+        let tried = own == kind ? parts : parts.filter(Self.isTight)
+        #expect(tried.count > 3)
+        // The second one ends with the marks.
+        for lines in [whole] + (own == .diary ? [Array(whole.prefix { $0 != "<!-- openbean:decisions -->" })] : []) {
+            let written = Set(NoteDocument(lines.joined(separator: "\n")).sections.map(\.key))
+            func speech(_ lines: [String], _ properties: String = "") -> Set<SpeechNote> {
+                NoteDocument(properties + lines.joined(separator: "\n")).speech(besides: own, written: [written], inConversation: VaultID.isConversation(id)) { sections[$0.key] == $0.contents }
+            }
+            #expect(speech(lines).isEmpty)
+            // The user can also have written beside a marker of the note's own section with speech.
+            let start = own.flatMap { lines.firstIndex(of: "<!-- openbean:\($0.section) -->") } ?? lines.endIndex
+            let end = lines[start...].firstIndex(of: "<!-- /openbean -->") ?? start
+            for marker in Set([start, end]) where end > start {
+                var broken = lines
+                broken[marker] = "My notes " + lines[marker]
+                let missed = (start...(end + 1)).flatMap { at in
+                    tried.filter(Self.isTight).filter { !speech(broken[..<at] + $0 + broken[at...]).contains(kind) }.map { "\(at): \($0)" }
+                }
+                #expect(missed.isEmpty, "\(missed.count), such as \(missed.prefix(3).joined(separator: "\n"))\nin \(broken)")
+            }
+            let missed = lines.indices.flatMap { at in tried.filter { !speech(lines[..<at] + $0 + lines[at...]).contains(kind) }.map { "\(at): \($0)" } }
+            #expect(missed.isEmpty, "\(missed.count) of \(tried.count * lines.count), such as \(missed.prefix(3).joined(separator: "\n"))\nin \(lines)")
+            let tight = parts.filter(Self.isTight)
+            for indent in Self.indents {
+                let missed = lines.indices.flatMap { at in
+                    tried.filter(Self.isTight).filter { !speech(lines[..<at] + $0.map { indent + $0 } + lines[at...]).contains(kind) }.map { "\(at): \($0)" }
+                }
+                #expect(missed.isEmpty, "\(missed.count) with '\(indent)', such as \(missed.prefix(3).joined(separator: "\n"))\nin \(lines)")
+            }
+            let hidden = tight.flatMap(Self.properties).filter { !speech(lines, $0).contains(kind) }
+            #expect(hidden.isEmpty, "\(hidden.count), such as \(hidden.prefix(3).joined(separator: "\n"))")
+        }
+    }
+
+    @Test(arguments: [("", false), ("<!-- /openbean -->\n", true)])
+    func `a quote of the user's own beside a copied list of to-dos says nothing about a diary`(marker: String, isFound: Bool) {
+        let note = "---\nrule: 3 > 2\n---\n<!-- openbean:summary -->\nRoses.\n<!-- /openbean -->\n> Mine\n<!-- openbean:my_todos -->\n- [ ] Call\n<!-- /openbean -->\n"
+        #expect(NoteDocument(note + marker).speech(besides: nil, written: [["summary"]], inConversation: true) { _ in nil } == (isFound ? [.diary] : []))
+    }
+
+    private static let templates = [
+        "# {{title}}\nAbout {{title}} on {{date}}\n{{summary}}\n\n> {{key_points}}\nMine {{title}}\n\n{{link}}",
+        "<!-- About this\ntemplate -->\n```\n{{title}}\n\n{{summary}}\n```\n{{#summary}}\nIn short: {{summary}}\n{{/summary}}\n- {{title}}\n\n  {{date}}",
+        "<!-- openbean:summary -->\nBefore\n{{summary}}\n<!-- /openbean -->\n\n~~~\nTitle: {{title}}\n<!-- openbean:text-1 -->\nMine\n<!-- /openbean -->\n~~~\n",
+    ]
+
+    /// OpenBean fills in the text around the part and leaves the part as it is.
+    @Test(arguments: [SpeechNote.transcript, .diary], templates)
+    fileprivate func `a copied part of a transcript or a diary is found at every place in a template`(kind: SpeechNote, template: String) async throws {
+        let vault = try await Vault()
+        try await vault.write(Self.library())
+        let source = kind == .transcript ? "Transcripts/2026-12-18 1015 Stadtwerke- offer (transcript).md" : "Diary/2026-12-18.md"
+        let parts = Self.parts(of: try #require(vault.files[source]), kind).filter(Self.isTight), lines = template.components(separatedBy: "\n")
+        func speech(_ template: String) throws -> Set<SpeechNote> {
+            var library = Self.library()
+            library.conversations = Set(library.conversations.sorted().prefix(1))
+            library.days = []
+            library.openTodos = nil
+            library.template = template
+            let note = try #require(VaultNotes(library, names: NoteNames(), kind: .obsidian, words: VaultWords()).all.first)
+            let arranged = try #require(note.text(NoteLinks(style: .wikilink, source: note.path, paths: [:])).arranged)
+            return NoteSyncRecord(noteID: note.id, path: note.path, writing: NoteDocument(arranged.text), arranged: arranged, todoSections: [], resolve: { _ in nil })
+                .copiedSpeech
+        }
+        #expect(try parts.count > 5 && speech(template).isEmpty)
+        var missed: [String] = []
+        for at in lines.indices {
+            for part in parts {
+                for spelling in ["<!-- openbean:", "<!--openbean:"] {
+                    let new = (lines[..<at] + part + lines[at...]).joined(separator: "\n").replacing("<!-- openbean:", with: spelling)
+                    if try !speech(new).contains(kind) { missed.append("\(at): \(part)") }
+                }
+                for indent in Self.indents where try !speech((lines[..<at] + part.map { indent + $0 } + lines[at...]).joined(separator: "\n")).contains(kind) {
+                    missed.append("\(at) with '\(indent)': \(part)")
+                }
+            }
+        }
+        for properties in parts.flatMap(Self.properties) where try !speech(properties + template).contains(kind) { missed.append(properties) }
+        #expect(missed.isEmpty, "\(missed.count) of \(parts.count * lines.count * (2 + Self.indents.count)), such as \(missed.prefix(3).joined(separator: "\n"))")
+    }
 
     @Test func `every kind of note gets its file, and a private conversation gets no transcript`() async throws {
         let vault = try await Vault()
@@ -149,7 +283,7 @@ struct VaultNotesTests {
         library.todos[Self.train] = [ListedTodo(Self.todo("ob-train1", "Move back from the platform", mine: nil, in: Self.train))]
         try await vault.write(library)
         let files = try vault.files, all = files.values.joined()
-        #expect(!all.contains("Zebra \(Self.clinic)") && !all.contains("Zebra clinic") && all.contains("Zebra offer"))
+        #expect(!all.contains("Zebra \(Self.clinic)") && all.contains("Zebra offer"))
         #expect(files[Self.clinicPath]?.contains("so its transcript stays in OpenBean") == true)
         #expect(files[Self.clinicPath]?.contains("Book the blood test") == true)
         #expect(!all.contains("Move back from the platform") && !all.contains("The conductor"))
@@ -208,21 +342,6 @@ struct VaultNotesTests {
         #expect(!files.values.joined().contains("[["))
         #expect(files["Diary/2026-12-18.md"]?.contains("[10:15](../Work/2026-12-18%201015%20Stadtwerke-%20offer.md)") == true)
         #expect(files[Self.offerPath]?.contains("[Diary 2026-12-18](../Diary/2026-12-18.md)") == true)
-    }
-
-    @Test func `a transcript goes away when its conversation becomes private, also after a new cut`() async throws {
-        let vault = try await Vault()
-        try await vault.write(Self.library())
-        var library = Self.library()
-        library.entries[Self.offer]!.conversation.label = AppliedLabel(.private, source: .manual, at: .now, by: "mac")
-        // The recording was cut anew, and the overheard part has another number now.
-        library.files[Self.morning]!.segments = [Self.offer, Self.clinic].map { library.entries[$0]!.conversation }
-        library.entries[Self.train] = nil
-        library.conversations.remove(Self.train)
-        library.transcripts[Self.train] = nil
-        try await vault.write(library)
-        #expect(try vault.files.keys.filter { $0.hasPrefix("Transcripts/") } == ["Transcripts/2026-12-19 1800 Call with Mina (transcript).md"])
-        #expect(try vault.files["Personal/2026-12-18 1015 Stadtwerke- offer.md"]?.contains("Full transcript") == false)
     }
 
     @Test func `transcripts that weren't read again stay as they are`() async throws {

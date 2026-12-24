@@ -27,6 +27,10 @@ public final class TodoStore {
     /// Set by `TodoMigration.run`
     var gaps = TodoGaps.folders([])
 
+    /// Hears which recordings mention the to-dos that are about to change, before anything is saved. The notes of all of them can change:
+    /// when a to-do loses its first conversation, it begins in the next one.
+    @ObservationIgnored public var willChange: (Set<UInt32>) -> Void = { _ in }
+
     @ObservationIgnored private let folder: URL
     /// A test sets it, so that the same steps give the same ids
     @ObservationIgnored var randomID: () -> TodoID = { .random() }
@@ -306,6 +310,8 @@ public final class TodoStore {
         guard isReadable else { throw Failure.folderUnreadable }
         for t in change.saved where unreadable.contains(Self.fileName(t.id)) { throw Failure.unreadable(Self.fileName(t.id)) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let old = (change.saved.map(\.id) + change.removed).compactMap { todos[$0] }, new = change.saved.filter { todos[$0.id] != nil }
+        if !old.isEmpty { willChange(Set((old + new).flatMap(\.mentions).map(\.place.recording))) }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         for t in change.saved {

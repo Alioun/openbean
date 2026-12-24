@@ -188,6 +188,19 @@ struct NoteArrangementTests {
         #expect(text == "---\ntags:\n  - Rose # subject\n  - personal\n---\n")
     }
 
+    /// Only the items with the link change. A line that the user added stays as it is.
+    @Test func `the comments in a list stay when its recording is deleted`() {
+        var template = "---\nlinks:\n  - \"[Open]({{link}})\" # app\n  - {{title}} # subject\n  - \"{{summary}} {{link}}\" # both\n  - fixed # word\n---\n"
+        let arranged = NoteArrangement(takingPropertiesFrom: &template, ["link": "openbean://open/1", "title": "Garden", "summary": "Rose"])
+        let mine = "  - \"openbean://open/1\" # mine\n", text = String(arranged.text.dropLast(4)) + mine + "---\n"
+        var record = NoteSyncRecord(noteID: "1#0", path: "A.md", writing: NoteDocument(arranged.text), arranged: arranged, todoSections: [], resolve: { _ in nil })
+        record.accept(NoteDocument(text), path: "A.md", resolve: { _ in nil })
+        let left = NoteDocument(text).merged(with: NoteDocument(text).detached(record), since: record, path: "A.md", resolve: { _ in nil })
+        #expect(left.document.text == "---\nlinks:\n  - Garden # subject\n  - Rose # both\n  - fixed # word\n\(mine)---\n")
+        let again = left.document.merged(with: left.document.detached(left.record), since: left.record, path: "A.md", resolve: { _ in nil })
+        #expect(again.document.text == left.document.text)
+    }
+
     /// Two places of a template, a word of its own, OpenBean's tags and two lines of the user's, with values that often meet and comments beside
     /// some. The user's items and comments stay, a place's comment stands only beside its own value, and it stays as long as the place has a
     /// value that no other comment is beside.
@@ -269,6 +282,8 @@ struct NoteArrangementTests {
         // One the user deletes meanwhile stays away.
         let deleted = gone.document.text.replacing("<!-- openbean:text-1 -->\n<!-- /openbean -->\n", with: "")
         #expect(deleted != gone.document.text && merge(deleted, gone.record, values("New")).document.text == deleted)
+        let detached = NoteDocument(gone.document.text).merged(with: NoteDocument(gone.document.text).detached(gone.record), since: gone.record, path: "A.md", resolve: { _ in nil })
+        #expect(detached.document.text == gone.document.text)
     }
 
     /// Both items belong to the template, and the second one's old value is the first one's new value.

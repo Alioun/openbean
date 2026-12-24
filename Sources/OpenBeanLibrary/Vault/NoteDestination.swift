@@ -67,18 +67,20 @@ public struct NoteNames: Codable, Equatable, Sendable {
 public enum VaultProblem: Error, Equatable, Sendable {
     /// The folder is gone or in the Trash, or its disk isn't connected.
     case missing
-    /// macOS doesn't let OpenBean read the folder.
-    case unreadable
+    /// macOS doesn't let OpenBean read this file or folder. The path starts at the user's folder and is empty for the folder itself.
+    case unreadable(String)
     /// The folder has no `.obsidian` in it.
     case notAVault
-    /// OpenBean may not write to this folder. The path starts at the user's folder and is empty for the folder itself.
+    /// OpenBean may not write to this folder.
     case readOnly(String)
     /// iCloud has only a placeholder for this file or folder on the device.
     case notDownloaded(String)
     /// The disk can't replace a file in one step while it keeps the old one.
     case unsafeDisk
-    /// The other destination writes to this folder already.
+    /// The other destination writes to this folder already, or one lies in the other's `OpenBean` folder.
     case alreadyUsed
     /// A file stands where OpenBean needs a folder.
     case blocked(String)
+    /// The library's file with the private times of deleted recordings can't be read.
+    case lostPrivateTimes
 }

@@ -325,11 +325,12 @@ final class ConversationLabelTests: XCTestCase {
         XCTAssertFalse(try String(contentsOf: url, encoding: .utf8).contains("Biopsy"))
         let back = recut([0, 100, 200, 1000], previous: left)
         XCTAssertEqual(back.segments.map(\.isPrivate), [true, true, true, false])
-        XCTAssertFalse(old.segments.map(\.uid).contains(back.segments[3].uid), "an old day may still point at the old number")
+        XCTAssertEqual(back.segments[3].uid, old.segments.first { !$0.isPrivate }?.uid, "its note and an old day point at the old number")
 
         XCTAssertNil(try delete(old.encoded(), onRecorder: false))
         XCTAssertFalse(fm.fileExists(atPath: folder.path))
-        XCTAssertNil(try delete(labelled(speech([0, 1000]), [label(.work), nil]).encoded()))
+        XCTAssertEqual(try delete(labelled(speech([0, 1000]), [label(.work), nil]).encoded())?.holdsPrivate, false)
+        XCTAssertNil(try delete(labelled(speech([0, 1000]), [label(.work), nil]).encoded(), onRecorder: false))
         XCTAssertFalse(fm.fileExists(atPath: folder.path))
         XCTAssertEqual(try delete(Data(#"{"segments":"Biopsy"}"#.utf8))?.holdsPrivate, true)
         XCTAssertFalse(try String(contentsOf: url, encoding: .utf8).contains("Biopsy"))
@@ -360,11 +361,52 @@ final class ConversationLabelTests: XCTestCase {
         for file in [old, labelled(speech([0, 1000]), [nil, nil])] {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
             try Data("note".utf8).write(to: note)
-            XCTAssertEqual(try delete(file.encoded())?.holdsPrivate, file.holdsPrivate ? true : nil)
+            XCTAssertEqual(try delete(file.encoded())?.holdsPrivate, file.holdsPrivate)
             XCTAssertEqual(try String(contentsOf: note, encoding: .utf8), "note")
         }
         _ = try delete(old.encoded(), onRecorder: false)
         XCTAssertFalse(fm.fileExists(atPath: folder.path))
+    }
+
+    /// Its notes in the user's folder are under these numbers.
+    func testAConversationKeepsItsNumberOverADeletedLocalCopy() throws {
+        let fm = FileManager.default, folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let url = folder.appendingPathComponent("segments.json")
+        defer { try? fm.removeItem(at: folder) }
+        func delete(_ file: ConversationFile) throws -> ConversationFile {
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            try file.encoded().write(to: url)
+            try ConversationFile.removeRecording(folder, keepingPrivateTimeFrom: t0)
+            return try XCTUnwrap(ConversationFile.load(url))
+        }
+        let first = labelled(speech([0, 1000, 2000]), [nil, label(.work), nil])
+        XCTAssertEqual(first.segments.map(\.uid), [0, 1, 2])
+        for isUploaded in [false, true] {
+            var file = first
+            file.uploaded = isUploaded
+            let left = try delete(delete(file))
+            XCTAssertTrue(left.segments.isEmpty)
+            let back = build(speech([0, 1000, 2000]), previous: left)
+            XCTAssertEqual(back.segments.map(\.uid), [0, 1, 2])
+            XCTAssertEqual(back.segments.map(\.label), first.segments.map(\.label))
+            // The other transcript lacks the first conversation and has one more later.
+            let other = build(speech([1000, 2000, 3000]), previous: build([], previous: left))
+            XCTAssertEqual(other.segments.map(\.uid), [1, 2, 3])
+            XCTAssertEqual(build(speech([0, 1000, 2000, 3000]), previous: other).segments.map(\.uid), [0, 1, 2, 3])
+        }
+    }
+
+    /// The first conversation still has its note.
+    func testANumberIsNeverReusedAfterATranscriptWithoutSpeech() throws {
+        let fm = FileManager.default, folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let url = folder.appendingPathComponent("segments.json")
+        defer { try? fm.removeItem(at: folder) }
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let silent = build([], previous: build(speech([0]), previous: nil))
+        XCTAssertTrue(silent.segments.isEmpty)
+        try silent.encoded().write(to: url)
+        try ConversationFile.removeRecording(folder, keepingPrivateTimeFrom: t0)
+        XCTAssertEqual(build(speech([1000]), previous: ConversationFile.load(url)).segments.map(\.uid), [1])
     }
 
     /// Older versions kept an upload only in the transcript, which goes before `segments.json`.

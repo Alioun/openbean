@@ -35,7 +35,7 @@ extension NoteDocument {
         let shown = Set(record.sections.values.compactMap(\.block).flatMap(\.shows)).subtracting(record.sections.keys)
         // A part of the template keeps its place while its placeholders have no value.
         var sections = content.sections.filter {
-            (!$0.isEmpty || !content.values.isEmpty && ($0.isBlock || record.bare.contains($0.key))) && !shown.contains($0.key)
+            (!$0.isEmpty || $0.isBlock || record.bare.contains($0.key)) && !shown.contains($0.key)
         }
         for i in sections.indices where !replacing.contains(sections[i].key) {
             let leftOut = record.leftOutOfNote.union(record.leftOut[sections[i].key]?.map(\.rawValue) ?? [])
@@ -150,6 +150,8 @@ extension NoteDocument {
             func set(_ value: PropertyValue) {
                 let filled = setProperty(p.name, value, places: places)
                 if !values.isEmpty, !places.isEmpty { known.filled = filled }
+                // The template's items lose their links while the recording is gone, and keep their places.
+                if values.isEmpty { known.filled = known.filled?.map { item in item.flatMap { i in places.firstIndex { $0.item == i } }.map { filled[$0] } ?? item } }
             }
             if properties?.entry(p.name) == nil {
                 // The user deleted it.
@@ -283,7 +285,11 @@ extension NoteContent {
     /// Adds what the note has from the user's template, filled in with the values of now.
     fileprivate func filled(_ record: NoteSyncRecord) -> Self {
         var out = self
-        out.sections.removeAll { record.unlisted.contains($0.key) }
+        out.sections.removeAll { section in
+            if record.unlisted.contains(section.key) { return true }
+            guard record.sections[section.key] == nil, let conditions = record.conditions[section.key] else { return false }
+            return !conditions.contains { $0.allSatisfy { !NoteLines.isBlank(values[$0] ?? "") } }
+        }
         guard !values.isEmpty else { return out }
         out.sections = record.sections.sorted { $0.key < $1.key }.compactMap { key, s in s.block?.section(key, values) } + out.sections
         for (name, known) in record.properties.sorted(by: { $0.key < $1.key }) {

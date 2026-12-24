@@ -93,6 +93,13 @@ public struct NoteSyncRecord: Codable, Equatable, Sendable {
     var placed: Set<String> = [], bare: Set<String> = []
     /// The sections that the template left out when the note was new
     var unlisted: Set<String> = []
+    /// By section key, the placeholders that a condition of the template waited for when the note was new. See `NoteArrangement`.
+    var conditions: [String: [Set<String>]] = [:]
+    /// The kinds of notes that the file has a part of besides its own text, from the user's template or pasted
+    private(set) var copiedSpeech: Set<SpeechNote> = []
+
+    /// The sections in the text. Nil when it has a part of another note, because one of them can have come with that.
+    var ownSections: Set<String>? { copiedSpeech.isEmpty ? Set(sections.filter { !$0.value.isRemoved }.keys) : nil }
 
     /// For a note that doesn't exist yet
     public init(noteID: String, path: String) {
@@ -105,7 +112,7 @@ public struct NoteSyncRecord: Codable, Equatable, Sendable {
                 resolve: NoteLink.Resolver) {
         self.init(noteID: noteID, path: path)
         if let arranged {
-            (placed, bare, unlisted) = (arranged.placed, arranged.bare, arranged.unlisted)
+            (placed, bare, unlisted, conditions) = (arranged.placed, arranged.bare, arranged.unlisted, arranged.conditions)
             for (name, template) in arranged.properties { properties[name] = Property(written: document.property(name), template: template, filled: arranged.items[name]) }
         }
         for key in Set(document.sections.map(\.key)) {
@@ -127,6 +134,7 @@ public struct NoteSyncRecord: Codable, Equatable, Sendable {
     /// The same for a file that only OpenBean changed since `accept`. A to-do it dropped may come back.
     mutating func describe(_ document: NoteDocument, path: String, resolve: NoteLink.Resolver) {
         self.path = path
+        let had = ownSections
         for key in sections.keys {
             let same = document.indices(of: key)
             guard let i = document.index(of: key, in: self, resolve), case .section(let s) = document.blocks[i] else {
@@ -153,6 +161,20 @@ public struct NoteSyncRecord: Codable, Equatable, Sendable {
             properties[name]!.see(document.property(name), of: name)
         }
         privateTags = document.privateTags(since: self)
+        let own = SpeechNote(noteID).flatMap { sections[$0.section]?.isRemoved == false ? $0 : nil }
+        let text = own.flatMap { sections[$0.section]?.written }
+        copiedSpeech = document.speech(besides: own, written: had.map { [$0] } ?? [], inConversation: VaultID.isConversation(noteID)) {
+            SectionFingerprint($0.contents, holdsTodos: false, resolve: resolve) == text
+        }
+    }
+
+    /// For a file nobody changed since the record was made. A link in OpenBean's own text can lead elsewhere by now, or nowhere,
+    /// and that is no edit.
+    mutating func followLinks(in document: NoteDocument, resolve: NoteLink.Resolver) {
+        for s in document.sections(of: self) {
+            guard let known = sections[s.key], !known.isEdited else { continue }
+            sections[s.key]!.written.digest = SectionFingerprint(s.contents, holdsTodos: known.holdsTodos, resolve: resolve).digest
+        }
     }
 
     /// The lines of a to-do as last taken in. Empty for one the note never had.
@@ -174,8 +196,13 @@ extension NoteDocument {
         var seen: [String: Int] = [:]
         return sections.filter { s in
             defer { seen[s.key, default: 0] += 1 }
-            return record.sections[s.key].map { !$0.isRemoved && $0.above == seen[s.key, default: 0] } ?? false
+            return isOwn(s, seen[s.key, default: 0], record)
         }
+    }
+
+    /// `above`: how many sections with its key are above it
+    private func isOwn(_ s: NoteSection, _ above: Int, _ record: NoteSyncRecord) -> Bool {
+        record.sections[s.key].map { !$0.isRemoved && $0.above == above } ?? false
     }
 
     /// What the section at this block says, to find it again
@@ -250,10 +277,18 @@ extension NoteDocument {
 }
 
 extension NoteDocument {
-    /// What a file that nobody changed since the record was made has from the user's template: everything outside OpenBean's sections, the
-    /// properties and items that it didn't write, and the parts that it fills in, with their placeholders.
+    /// What a file that nobody changed since the record was made has from the user's template: everything outside OpenBean's sections, also
+    /// a section that the template itself has, the properties and items that it didn't write, and the parts that it fills in, with their placeholders.
     func usersText(since record: NoteSyncRecord) -> [String] {
-        let beside = blocks.flatMap { block -> [String] in if case .text(let lines) = block { lines } else { [] } }
+        var seen: [String: Int] = [:]
+        let beside = blocks.flatMap { block -> [String] in
+            switch block {
+            case .text(let lines): return lines
+            case .section(let s):
+                defer { seen[s.key, default: 0] += 1 }
+                return isOwn(s, seen[s.key, default: 0], record) ? [] : s.lines
+            }
+        }
         let properties = (properties?.entries ?? []).flatMap { entry in
             guard let name = entry.name, let known = record.properties[name], let value = entry.value else { return entry.lines }
             return value == known.written ? [] : value.items(of: name).filter { known.written?.items.contains(PropertyValue.plain($0, of: name)) != true }
