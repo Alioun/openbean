@@ -48,10 +48,12 @@ public enum TodoMigration {
         for t in known.values.sorted(by: { said($0) < said($1) }) {
             for r in Set(t.mentions.map(\.place.recording)) { byRecording[r, default: []].append(t.id) }
         }
-        // The text is by this device when only a tick or the diary says it. Then no summary's to-do has these words.
-        func add(_ text: String, mine: Bool? = nil, at mention: TodoMention, by author: String = Todo.summary) -> Todo {
+        // The text is by this device when only a tick or the diary says it. Then no summary's to-do has these words, and
+        // they may come from any of `recordings`.
+        func add(_ text: String, mine: Bool? = nil, at mention: TodoMention, by author: String = Todo.summary, from recordings: [UInt32] = []) -> Todo {
             var t = Todo(id: newID(), TodoReport(text: text, mine: mine), at: mention)
             t.text.by = author
+            for r in recordings { t.remember(r) }
             byRecording[mention.place.recording, default: []].append(t.id)
             all[t.id] = t
             return t
@@ -66,10 +68,10 @@ public enum TodoMigration {
             all[id] = t
         }
         // Ticks whose text no list has any more: of a reworded to-do, or else of one of their own
-        func tick(_ texts: Set<String>, _ ticks: Ticks, among list: [Todo], at place: TodoPlace, _ at: Date, position: Int) {
+        func tick(_ texts: Set<String>, _ ticks: Ticks, among list: [Todo], at place: TodoPlace, _ at: Date, position: Int, from recordings: [UInt32] = []) {
             let texts = texts.sorted()
             for (i, source) in sources(of: texts.map { ($0, nil, list) }, reworded: true, lost: ticked).enumerated() {
-                tick((source ?? add(texts[i], at: TodoMention(place: place, at: at, position: position + i), by: device)).id, ticks)
+                tick((source ?? add(texts[i], at: TodoMention(place: place, at: at, position: position + i), by: device, from: recordings)).id, ticks)
             }
         }
 
@@ -101,6 +103,7 @@ public enum TodoMigration {
         }
         for d in days {
             ticked = []
+            let ofDayRecordings = d.conversations.map(\.ref.recording)
             func listed(in refs: [ConversationRef]) -> [Todo] {
                 var seen = Set<TodoID>()
                 return refs.flatMap { ref in
@@ -112,7 +115,8 @@ public enum TodoMigration {
             for (item, source) in zip(items, sources(of: items.map { ($0.text, nil, listed(in: $0.refs)) }, reworded: true)) {
                 guard let c = d.conversations.first(where: { item.refs.contains($0.ref) }) ?? d.conversations.first else { continue }
                 let mention = TodoMention(place: .conversation(c.ref), at: c.wallStart, position: listed(in: item.refs).count)
-                let t = source ?? add(item.text, mine: item.mine, at: mention, by: device)
+                let t = source ?? add(item.text, mine: item.mine, at: mention, by: device,
+                                      from: item.refs.isEmpty ? ofDayRecordings : item.refs.map(\.recording))
                 tick(t.id, d.ticks)
             }
             // Any other text was ticked in the list of the day's conversations, where the same words of two were one row
@@ -120,7 +124,7 @@ public enum TodoMigration {
             for t in ofDay where others.contains(t.text.value) || others.contains(t.line) { tick(t.id, d.ticks) }
             if let c = d.conversations.first {
                 tick(others.subtracting(ofDay.flatMap { [$0.text.value, $0.line] }), d.ticks, among: ofDay,
-                     at: .conversation(c.ref), c.wallStart, position: ofDay.count)
+                     at: .conversation(c.ref), c.wallStart, position: ofDay.count, from: ofDayRecordings)
             }
         }
         return TodoChange(saved: all.values.filter { $0 != known[$0.id] })

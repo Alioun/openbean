@@ -55,6 +55,7 @@ final class NoteService {
         self.settings = settings
         // 大模型回复不能用时，包里记的元数据（结束原因、字数、推理）写进 App 的日志
         LLMLog.sink = { Log.write($0) }
+        do { try todos.finishDeletions() } catch { Log.write("上次没删完的录音，待办没去掉，下次启动再试：\(error)") }
         do {
             if let r = try TodoMigration.run(library: AppPaths.library, store: todos,
                                                 boundary: DayBoundary(startHour: settings.dayStartHour), by: settings.deviceID) {
@@ -165,11 +166,22 @@ final class NoteService {
         return try? JSONDecoder().decode(NoteRecord.self, from: d)
     }
 
-    /// 删除本机副本时调用（summary.json / note.json 跟着录音文件夹一起删了；知识库里的笔记不动）
-    func forget(_ id: UInt32) {
+    /// 删除本机副本之前调用：标签要跟着文件一起删了，先让待办记下来的那段是不是私密的。
+    /// 没记成返回 false，这次就不能删，不然私密的待办会变成不私密的
+    func willDelete(_ id: UInt32) -> Bool {
+        do { try todos.willDelete(id) } catch {
+            Log.write("录音 \(id) 的待办没记下是不是私密的：\(error)")
+            return false
+        }
+        return true
+    }
+
+    /// 删除本机副本之后调用（summary.json / note.json 跟着录音文件夹一起删了；知识库里的笔记不动）
+    /// canReturn：录音还在录音豆上，会再下载回来
+    func forget(_ id: UInt32, canReturn: Bool) {
         diary.recordingRemoved(id)
         summaries[id] = nil
-        do { try todos.forget(id) } catch { Log.write("录音 \(id) 的待办没去掉：\(error)") }
+        do { try todos.forget(id, canReturn: canReturn) } catch { Log.write("录音 \(id) 的待办没去掉：\(error)") }
         noSummary.remove(id)
         errors[id] = nil
         revision += 1

@@ -26,6 +26,22 @@ public struct ConversationFile: Codable, Sendable, Hashable {
     public var voiceTyping: [Int]
     /// 下一个从没用过的 `Conversation.uid`：去掉的段的号不再给别的段用
     public var nextUID: Int
+    /// 现在没有私密的段盖着的私密时间（那里没有句子了，或者只剩语音输入）：只留时间、`uid`、标签这些，不留文字。
+    /// 那段时间又有了句子，新的段就是私密的。用户把同一个号的段改成不私密才放开（`setLabel`）。没有时文件里不写
+    public internal(set) var unheard: [Conversation] = []
+    /// 整条录音的声音发给过云端转写（发之前就记），所以每一段都发出去过，云端没认出话的那些也是。没有时文件里不写
+    public var uploaded = false
+    /// 发给过设备外的模型、现在没有段盖着的时间（那里没有句子了，或者删了本机副本）：又有了句子，新的段也算发出去过。没有时文件里不写
+    public internal(set) var sentTimes: [ClosedRange<Double>] = []
+    /// 读这份文件时丢了东西，丢掉的可能是私密的段。写回去时记一笔（`isDamaged`），下次读出来是 `.broken`
+    public internal(set) var damage: Damage?
+
+    public enum Damage: Sendable, Hashable {
+        /// 文件在，但读不出来（没权限、磁盘出错、手机锁着）：先别重算，不然会盖掉还好的内容
+        case unreadable
+        /// 不是 JSON，或者有的段坏了：重算时认不出来的段都当私密
+        case broken
+    }
 
     public init(version: Int = ConversationFile.currentVersion, segmenter: Int = Segmenter.version, transcriptHash: String,
                 params: Segmenter.Params, segments: [Conversation], voiceTyping: [Int] = [], nextUID: Int = 0) {
@@ -45,7 +61,7 @@ public struct ConversationFile: Codable, Sendable, Hashable {
 
     /// 和这份转写、这套参数、这组语音输入句子还对得上（对不上就该重算）
     public func isCurrent(transcriptHash h: String, params p: Segmenter.Params = .standard, voiceTyping v: Set<Int> = []) -> Bool {
-        version == Self.currentVersion && segmenter == Segmenter.version && transcriptHash == h && params == p
+        damage == nil && version == Self.currentVersion && segmenter == Segmenter.version && transcriptHash == h && params == p
             && Set(voiceTyping) == v
     }
 
@@ -87,16 +103,21 @@ public struct ConversationFile: Codable, Sendable, Hashable {
     /// `marks` 是这条录音的重点标记（marks.json，秒）：先归句再归段（见 `MarkPlacement`），写进每段的 `marks`。
     /// `voiceTyping` 是要跳过的句子（录音豆在录时用语音输入说的话，见 VoiceTypingLog）：只用其余的句子切段、
     /// 算段的起止和指纹；为了让各段仍然首尾相接、盖住整份转写，跳过的句子归进它前面的那段（在开头的归第一段），
-    /// 记在那段的 `voiceTyping` 里。全是跳过的句子时没有段
+    /// 记在那段的 `voiceTyping` 里。全是跳过的句子时没有段。
+    /// `uploaded`：这份转写来自云端。记进文件，以后换成本机转写也还记着。
+    /// 和私密的旧段有一点共同时间的新段都是私密的，直到用户改它：私密不跟着「最像的那段」走，切开、合并都不会丢。
+    /// 私密的时间不会自己变少：新的私密段没盖住的部分留在 `unheard` 里，不管重算几次
     public static func build(_ lines: [Line], recordingStart: Date, wallApprox: Bool,
                              params: Segmenter.Params = .standard, previous: ConversationFile? = nil,
-                             marks: [Double] = [], voiceTyping: Set<Int> = []) -> ConversationFile {
+                             marks: [Double] = [], voiceTyping: Set<Int> = [], uploaded: Bool = false) -> ConversationFile {
         let markLines = MarkPlacement.byLine(marks, spans: lines.map { ($0.start, $0.end) })
         let kept = lines.indices.filter { !voiceTyping.contains($0) }
         let pieces = Segmenter.split(kept.map { Segmenter.Line(start: lines[$0].start, end: lines[$0].end) }, params: params)
-        let old = Dictionary((previous?.segments ?? []).map { ("\($0.from)-\($0.to)-\($0.hash)", $0) }, uniquingKeysWith: { a, _ in a })
-        let matched = ConversationMatching.match(pieces.map { $0.start...max($0.start, $0.end) },
-                                                 to: (previous?.segments ?? []).map { $0.start...max($0.start, $0.end) })
+        let spans = pieces.map { $0.start...max($0.start, $0.end) }
+        let live = previous?.segments ?? [], known = live + (previous?.unheard ?? [])
+        let old = Dictionary(live.map { ("\($0.from)-\($0.to)-\($0.hash)", $0) }, uniquingKeysWith: { a, _ in a })
+        let sent = previous?.allSentTimes ?? []
+        let uids = ConversationMatching.uids(spans, live: live, unheard: previous?.unheard ?? [])
         var nextUID = previous?.nextUID ?? 0
         let segs = pieces.enumerated().map { k, p -> Conversation in
             let from = k == 0 ? 0 : kept[p.lines.lowerBound]
@@ -108,22 +129,40 @@ public struct ConversationFile: Codable, Sendable, Hashable {
                                  wallStart: recordingStart.addingTimeInterval(p.start), wallEnd: recordingStart.addingTimeInterval(p.end),
                                  wallApprox: wallApprox, cut: p.cut, candidates: p.candidates.map { kept[$0] }, hash: hash,
                                  marks: range.flatMap { markLines[$0] ?? [] }.sorted(), voiceTyping: skipped)
-            if let o = matched[k].flatMap({ previous?.segments[$0] }) {
+            // 同一个号可能有几份：现在的段排在前面，它的改动最新
+            if let uid = uids[k], let o = known.first(where: { $0.uid == uid }) {
                 c.inherit(from: o)
             } else {
                 nextUID += 1
             }
+            let shared = known.filter { ConversationMatching.shareTime(p.start, p.end, $0.start, $0.end) }
+            if let mark = shared.compactMap(\.label).filter({ $0.value == .private }).max(by: { $0.at < $1.at }) { c.label = mark }
+            if c.sharesTime(with: sent) { c.sentOffDevice = true }
             if let o = old["\(c.from)-\(c.to)-\(hash)"] {
                 c.kind = o.kind
                 c.summary = o.summary
                 c.summaryModel = o.summaryModel
                 c.summarizedAt = o.summarizedAt
                 c.wearer = o.wearer
+                c.knowsSent = o.knowsSent
+            } else if previous?.damage != nil {
+                c.label = .unreadable
             }
             return c
         }
-        return ConversationFile(transcriptHash: fingerprint(lines), params: params, segments: segs,
-                                voiceTyping: voiceTyping.filter { lines.indices.contains($0) }.sorted(), nextUID: nextUID)
+        var f = ConversationFile(transcriptHash: fingerprint(lines), params: params, segments: segs,
+                                 voiceTyping: voiceTyping.filter { lines.indices.contains($0) }.sorted(), nextUID: nextUID)
+        f.uploaded = uploaded || previous?.uploaded == true
+        f.sentTimes = sent.flatMap { ConversationMatching.uncovered($0, by: spans) }
+        f.unheard = known.filter(\.isPrivate).flatMap { o in
+            // 自己的段没了、并进了别的段：跟着那段的号，用户改那段的标签时一起放开。看这个号的所有时间，不只看这一份的
+            let parts = known.filter { $0.uid == o.uid }.map(\.span)
+            let uid = segs.contains { $0.uid == o.uid } ? o.uid : segs.first { $0.sharesTime(with: parts) }?.uid ?? o.uid
+            return ConversationMatching.uncovered(o.span, by: spans).map { o.withoutText(uid: uid, in: $0, recordingStart: recordingStart) }
+        }
+        // 旧的读坏了，这次又一段都没有：还是说不准丢了哪些私密的段，接着算读坏了
+        if segs.isEmpty { f.damage = previous?.damage }
+        return f
     }
 
     // MARK: 读写
@@ -133,13 +172,150 @@ public struct ConversationFile: Codable, Sendable, Hashable {
         return try? JSONDecoder().decode(ConversationFile.self, from: d)
     }
 
+    /// 和 `read` 一样，但读坏了时不说「没有」：返回一份空的、带 `damage` 的。只有文件不存在才是 nil。
+    /// 要判断私密的地方用这个
+    public static func load(_ url: URL) -> ConversationFile? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        guard let d = try? Data(contentsOf: url) else { return damaged(.unreadable) }
+        return (try? JSONDecoder().decode(ConversationFile.self, from: d)) ?? damaged(.broken)
+    }
+
+    /// 删掉一条录音的文件夹。它还在录音豆上时给 `recordingStart`：里面有私密的段、或者有话发出去过的话，留下一份只有
+    /// 这些时间的 segments.json，没有文字。这样标题照样算私密的，录音再下载、再转写时那段时间也还是私密的，也还说得清发出去过。
+    /// 标签读坏了时也留一份，里面是还读得出来的私密时间，读它的人照样当读坏了，也就是都算私密。
+    /// note.json 也留着：笔记文件还在，录音回来以后接着写那一份，标成私密时也找得到它。
+    /// segments.json 最后才动，删到一半停下来时标签还在。transcript.json 倒数第二：没有标签的录音，有它在才说得清不是私密的
+    public static func removeRecording(_ folder: URL, keepingPrivateTimeFrom recordingStart: Date?) throws {
+        let url = folder.appendingPathComponent("segments.json")
+        var kept: Data?
+        if let recordingStart, let old = load(url), old.holdsPrivate || old.uploaded || !old.allSentTimes.isEmpty {
+            kept = try old.timesOnly(recordingStart: recordingStart).encoded()
+        }
+        let fm = FileManager.default, names = try fm.contentsOfDirectory(atPath: folder.path)
+        let keepsNote = recordingStart != nil && names.contains("note.json")
+        let others = names.filter { $0 != "segments.json" && !(keepsNote && $0 == "note.json") }
+        for name in others.filter({ $0 != "transcript.json" }) + others.filter({ $0 == "transcript.json" }) {
+            try fm.removeItem(at: folder.appendingPathComponent(name))
+        }
+        if let kept {
+            try kept.write(to: url, options: .atomic)
+        } else if keepsNote {
+            if names.contains("segments.json") { try fm.removeItem(at: url) }
+        } else {
+            try fm.removeItem(at: folder)
+        }
+    }
+
+    private func timesOnly(recordingStart: Date) -> ConversationFile {
+        var f = ConversationFile(version: 0, segmenter: 0, transcriptHash: "", params: params, segments: [], nextUID: nextUID)
+        f.damage = damage
+        f.uploaded = uploaded
+        f.sentTimes = allSentTimes
+        f.unheard = privateParts.map {
+            var c = $0.withoutText(uid: $0.uid, in: $0.span, recordingStart: recordingStart)
+            c.edits = nil
+            return c
+        }
+        return f
+    }
+
+    /// 发出去过的时间，不管现在有没有段盖着
+    private var allSentTimes: [ClosedRange<Double>] {
+        sentTimes + (segments + unheard).filter { $0.sentOffDevice == true }.map(\.span).filter { !sentTimes.contains($0) }
+    }
+
+    /// 还没转写就要上传的录音：只记下声音发出去过
+    public static func uploadedOnly() -> ConversationFile {
+        var f = ConversationFile(version: 0, segmenter: 0, transcriptHash: "", params: .standard, segments: [])
+        f.uploaded = true
+        return f
+    }
+
+    static func damaged(_ damage: Damage) -> ConversationFile {
+        var f = ConversationFile(version: 0, segmenter: 0, transcriptHash: "", params: .standard, segments: [])
+        f.damage = damage
+        return f
+    }
+
+    /// 从一份转写切出来的，哪怕一段都没有。删了本机副本留下的、上传前先记的那份没有指纹
+    public var hasCut: Bool { !transcriptHash.isEmpty }
+
+    // MARK: 私密
+
+    /// 有私密的段（包括 `unheard`），或者读坏了、说不准有没有
+    public var holdsPrivate: Bool { damage != nil || !unheard.isEmpty || segments.contains(where: \.isPrivate) }
+
+    /// 这一段是不是私密的。号认不出来（重新切段后没了）时，这条录音里有私密的段就算是
+    public func isPrivate(uid: Int) -> Bool {
+        segments.first { $0.uid == uid }?.isPrivate ?? holdsPrivate
+    }
+
+    /// 现在私密的段的时间（秒，相对录音开头），包括 `unheard`；读坏了时 nil（说不准）
+    public var privateSpans: [ClosedRange<Double>]? {
+        damage == nil ? privateParts.map(\.span) : nil
+    }
+
+    private var privateParts: [Conversation] { segments.filter(\.isPrivate) + unheard }
+
+    /// 模型写的一份东西没用这几段时间的话（`leftOut`），现在私密的段是不是都在里面。是的话它里面没有私密的内容，
+    /// 设备外也能看；没记、或后来又有别的话成了私密的，就不能。按时间不按 `uid`：重新切段后同一个号可能盖住更多的话。
+    /// 读 JSON 时小数末位可能差一点，差不到 1 毫秒算一样
+    public func isFreeOfPrivate(leavingOut leftOut: [ClosedRange<Double>]?) -> Bool {
+        guard holdsPrivate else { return true }
+        guard let leftOut, let privateSpans else { return false }
+        return privateSpans.allSatisfy { p in
+            leftOut.contains { $0.lowerBound <= p.lowerBound + 0.001 && p.upperBound <= $0.upperBound + 0.001 }
+        }
+    }
+
+    /// 日文件里的这一段现在算不算私密。它是照当时的切法写的，同一个号后来可能让出了一部分话给私密的段：
+    /// 起止变了、又和私密的段有共同时间的就算；和自己这一段都对不上、看不出是哪段话的也算
+    public func isPrivate(_ entry: DayConversation) -> Bool {
+        guard holdsPrivate else { return false }
+        guard damage == nil, let now = segments.first(where: { $0.uid == entry.ref.uid }), !now.isPrivate else { return true }
+        // 文件里只到秒
+        if ISODate.string(now.wallStart) == ISODate.string(entry.wallStart), ISODate.string(now.wallEnd) == ISODate.string(entry.wallEnd) {
+            return false
+        }
+        func shareTime(_ c: Conversation) -> Bool { c.wallStart <= entry.wallEnd + 1 && entry.wallStart <= c.wallEnd + 1 }
+        return !shareTime(now) || privateParts.contains(where: shareTime)
+    }
+
+    /// 用户标的个人 / 工作 / 私密，比模型猜的优先。改成不私密时，这个号留在 `unheard` 里的时间也放开。
+    /// 这段没了、或文件读坏了时返回 false，什么都不改
+    public mutating func setLabel(_ uid: Int, _ value: ConversationLabel, at: Date = Date(), by device: String) -> Bool {
+        guard damage == nil, let i = segments.firstIndex(where: { $0.uid == uid }) else { return false }
+        // 时钟往回拨过也算最新的
+        let at = max(at, segments[i].label?.at ?? .distantPast)
+        segments[i].label = .resolve(segments[i].label, AppliedLabel(value, source: .manual, at: at, by: device))
+        if !segments[i].isPrivate { unheard.removeAll { $0.uid == uid } }
+        return true
+    }
+
+    /// 是不是照这份转写切的，下标也都在里面。不是时句子下标指着别的句子
+    public func isCut(from lines: [Line]) -> Bool {
+        damage == nil && transcriptHash == Self.fingerprint(lines) && voiceTyping.allSatisfy(lines.indices.contains)
+            && segments.allSatisfy { $0.from >= 0 && $0.to <= lines.count }
+    }
+
+    /// 这份转写里哪些句子是私密的（含段里的语音输入）。不是照这份转写切的时，只要有私密的段，就整份都算
+    public func privateLines(in lines: [Line]) -> Set<Int> {
+        guard holdsPrivate else { return [] }
+        guard isCut(from: lines) else { return Set(lines.indices) }
+        // 私密时间里的语音输入可能归在前一段里
+        let dictated = voiceTyping.filter { i in
+            privateParts.contains { ConversationMatching.shareTime(lines[i].start, lines[i].end, $0.start, $0.end) }
+        }
+        return Set(segments.filter(\.isPrivate).flatMap(\.lines) + dictated)
+    }
+
     public func encoded() throws -> Data {
         let e = JSONEncoder()
         e.outputFormatting = [.sortedKeys]
         return try e.encode(self)
     }
 
-    enum Keys: String, CodingKey { case version, segmenter, transcriptHash, params, segments, voiceTyping, nextUID }
+    enum Keys: String, CodingKey { case version, segmenter, transcriptHash, params, segments, voiceTyping, nextUID, unheard, uploaded, sentTimes, isDamaged }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
@@ -147,9 +323,16 @@ public struct ConversationFile: Codable, Sendable, Hashable {
         segmenter = (try? c.decodeIfPresent(Int.self, forKey: .segmenter)) ?? 0
         transcriptHash = (try? c.decodeIfPresent(String.self, forKey: .transcriptHash)) ?? ""
         params = (try? c.decodeIfPresent(Segmenter.Params.self, forKey: .params)) ?? .standard
-        segments = ((try? c.decodeIfPresent([Lenient<Conversation>].self, forKey: .segments)) ?? []).compactMap(\.value)
+        let read = try? c.decodeIfPresent([Lenient<Conversation>].self, forKey: .segments)
+        segments = (read ?? []).compactMap(\.value)
+        let kept = try? c.decodeIfPresent([Lenient<Conversation>].self, forKey: .unheard) ?? []
+        unheard = (kept ?? []).compactMap(\.value)
+        let isWhole = read?.count == segments.count && kept?.count == unheard.count && !c.contains(.isDamaged)
+        damage = isWhole ? nil : .broken
         voiceTyping = (try? c.decodeIfPresent([Int].self, forKey: .voiceTyping)) ?? []
-        nextUID = Self.unused((try? c.decodeIfPresent(Int.self, forKey: .nextUID)) ?? 0, segments)
+        nextUID = Self.unused((try? c.decodeIfPresent(Int.self, forKey: .nextUID)) ?? 0, segments + unheard)
+        uploaded = (try? c.decodeIfPresent(Bool.self, forKey: .uploaded)) ?? false
+        sentTimes = (try? c.decodeIfPresent([ClosedRange<Double>].self, forKey: .sentTimes)) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -161,6 +344,10 @@ public struct ConversationFile: Codable, Sendable, Hashable {
         try c.encode(segments, forKey: .segments)
         if !voiceTyping.isEmpty { try c.encode(voiceTyping, forKey: .voiceTyping) }
         try c.encode(nextUID, forKey: .nextUID)
+        if !unheard.isEmpty { try c.encode(unheard, forKey: .unheard) }
+        if uploaded { try c.encode(true, forKey: .uploaded) }
+        if !sentTimes.isEmpty { try c.encode(sentTimes, forKey: .sentTimes) }
+        if damage != nil { try c.encode(true, forKey: .isDamaged) }
     }
 }
 
@@ -183,6 +370,36 @@ public enum ConversationMatching {
         var taken = Set<Int>()
         for p in pairs where out[p.new] == nil && taken.insert(p.old).inserted { out[p.new] = p.old }
         return out
+    }
+
+    /// 新段的下标 → 它接过的旧 `uid`：先在现在的段里认，认不出的再在 `unheard` 里认。一个号只给一段
+    static func uids(_ new: [ClosedRange<Double>], live: [Conversation], unheard: [Conversation]) -> [Int: Int] {
+        var out = match(new, to: live.map(\.span)).mapValues { live[$0].uid }
+        let free = unheard.filter { !out.values.contains($0.uid) }
+        for (n, o) in match(new, to: free.map(\.span)).sorted(by: { $0.key < $1.key })
+        where out[n] == nil && !out.values.contains(free[o].uid) {
+            out[n] = free[o].uid
+        }
+        return out
+    }
+
+    /// `range` 里 `spans` 都没盖住的部分
+    static func uncovered(_ range: ClosedRange<Double>, by spans: [ClosedRange<Double>]) -> [ClosedRange<Double>] {
+        guard range.lowerBound < range.upperBound else { return spans.contains { $0.contains(range.lowerBound) } ? [] : [range] }
+        var out: [ClosedRange<Double>] = []
+        var start = range.lowerBound
+        for s in spans.filter(range.overlaps).sorted(by: { $0.lowerBound < $1.lowerBound }) {
+            if start < s.lowerBound { out.append(start...s.lowerBound) }
+            start = max(start, s.upperBound)
+        }
+        if start < range.upperBound { out.append(start...range.upperBound) }
+        return out
+    }
+
+    /// 两段有没有共同的时间。首尾相接不算；没有时长的段（只有一句、起止一样）落在另一段里就算
+    static func shareTime(_ aStart: Double, _ aEnd: Double, _ bStart: Double, _ bEnd: Double) -> Bool {
+        let start = max(aStart, bStart), end = min(max(aStart, aEnd), max(bStart, bEnd))
+        return start < end || (start == end && (aStart >= aEnd || bStart >= bEnd))
     }
 }
 
@@ -228,10 +445,22 @@ public struct Conversation: Codable, Sendable, Hashable, Identifiable {
     /// 写段摘要时这段的「认出我的声音」统计（那时这条录音有能用的标签才有）；没有 = 摘要是不带标签写的
     public var wearer: WearerStats?
     public var edits: ConversationEdits?
+    /// 个人、工作还是私密，谁定的。没有 = 还没定过，按个人算
+    public var label: AppliedLabel?
+    /// 这段的文字或段摘要发给过设备外的模型（写之前就记）。没有 = 不知道：加这一项之前写的摘要没记
+    public var sentOffDevice: Bool?
+    /// 写这份段摘要的版本已经会记 `sentOffDevice`：没记就是没发。以前的没有
+    public var knowsSent: Bool?
+
+    public var isPrivate: Bool { label?.value == .private }
+    /// 本人一句没说（只是旁听）。不知道时不算
+    public var overheard: Bool { wearer?.share == 0 }
 
     public var id: Int { uid }
     public var lines: Range<Int> { from..<max(from, to) }
     public var duration: Double { max(end - start, 0) }
+    /// 起止，秒，相对录音开头
+    public var span: ClosedRange<Double> { start...max(start, end) }
     /// 段里不是语音输入的句子下标（段摘要、日记只用这些）
     public var spokenLines: [Int] {
         guard !voiceTyping.isEmpty else { return Array(lines) }
@@ -245,10 +474,27 @@ public struct Conversation: Codable, Sendable, Hashable, Identifiable {
         from >= 0 && to <= transcript.count && hash == ConversationFile.fingerprint(spokenLines.map { transcript[$0] })
     }
 
-    /// 接过 `old` 的身份：不管摘要要不要重写都跟着走的内容（标签以后也放在这里）。待办记录按 `uid` 指过来，不用抄
+    /// 接过 `old` 的身份：不管摘要要不要重写都跟着走的内容。待办记录按 `uid` 指过来，不用抄
     mutating func inherit(from old: Conversation) {
         uid = old.uid
         edits = old.edits
+        label = old.label
+        sentOffDevice = old.sentOffDevice
+    }
+
+    /// 和这些时间（`StoredSummary.leftOut` 那样的）有没有共同的部分
+    public func sharesTime(with spans: [ClosedRange<Double>]?) -> Bool {
+        spans?.contains { ConversationMatching.shareTime(start, end, $0.lowerBound, $0.upperBound) } ?? false
+    }
+
+    /// 这段里 `part` 那部分时间，号换成 `uid`：只有时间和身份，没有句子、标记和摘要
+    func withoutText(uid: Int, in part: ClosedRange<Double>, recordingStart: Date) -> Conversation {
+        var c = Conversation(index: index, from: 0, to: 0, start: part.lowerBound, end: part.upperBound,
+                             wallStart: recordingStart.addingTimeInterval(part.lowerBound),
+                             wallEnd: recordingStart.addingTimeInterval(part.upperBound), wallApprox: wallApprox)
+        c.inherit(from: self)
+        c.uid = uid
+        return c
     }
 
     /// `uid` 不给时等于 `index`
@@ -279,7 +525,7 @@ public struct Conversation: Codable, Sendable, Hashable, Identifiable {
 
     enum Keys: String, CodingKey {
         case index, uid, from, to, start, end, wallStart, wallEnd, wallApprox, cut, candidates, hash, marks, voiceTyping, kind, summary,
-             summaryModel, summarizedAt, wearer, edits
+             summaryModel, summarizedAt, wearer, edits, label, sentOffDevice, knowsSent
     }
 
     public init(from decoder: Decoder) throws {
@@ -290,12 +536,21 @@ public struct Conversation: Codable, Sendable, Hashable, Identifiable {
         guard from >= 0, to >= from else {
             throw DecodingError.dataCorruptedError(forKey: .to, in: c, debugDescription: "bad line range")
         }
+        // 有标签但读不出来：不能当作没有
+        do { label = try c.decodeIfPresent(AppliedLabel.self, forKey: .label) } catch { label = .unreadable }
         index = (try? c.decodeIfPresent(Int.self, forKey: .index)) ?? 0
         uid = (try? c.decodeIfPresent(Int.self, forKey: .uid)) ?? index
         start = (try? c.decodeIfPresent(Double.self, forKey: .start)) ?? 0
         end = (try? c.decodeIfPresent(Double.self, forKey: .end)) ?? start
         wallStart = ISODate.decode(c, .wallStart) ?? .distantPast
         wallEnd = ISODate.decode(c, .wallEnd) ?? wallStart
+        // 私密跟着时间走。私密的段说不清是什么时间时整段不认，这份文件就算读坏了
+        if label?.value == .private {
+            let start = try c.decode(Double.self, forKey: .start), end = try c.decode(Double.self, forKey: .end)
+            guard start <= end, ISODate.decode(c, .wallStart) != nil, ISODate.decode(c, .wallEnd) != nil else {
+                throw DecodingError.dataCorruptedError(forKey: .end, in: c, debugDescription: "bad time of a private conversation")
+            }
+        }
         wallApprox = (try? c.decodeIfPresent(Bool.self, forKey: .wallApprox)) ?? false
         cut = (try? c.decodeIfPresent(Segmenter.Cut.self, forKey: .cut)) ?? .silence
         candidates = (try? c.decodeIfPresent([Int].self, forKey: .candidates)) ?? []
@@ -308,6 +563,8 @@ public struct Conversation: Codable, Sendable, Hashable, Identifiable {
         summarizedAt = ISODate.decode(c, .summarizedAt)
         wearer = try? c.decodeIfPresent(WearerStats.self, forKey: .wearer)
         edits = try? c.decodeIfPresent(ConversationEdits.self, forKey: .edits)
+        sentOffDevice = try? c.decodeIfPresent(Bool.self, forKey: .sentOffDevice)
+        knowsSent = try? c.decodeIfPresent(Bool.self, forKey: .knowsSent)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -333,6 +590,9 @@ public struct Conversation: Codable, Sendable, Hashable, Identifiable {
         try c.encode(summarizedAt.map(ISODate.string), forKey: .summarizedAt)
         try c.encodeIfPresent(wearer, forKey: .wearer)
         try c.encodeIfPresent(edits, forKey: .edits)
+        try c.encodeIfPresent(label, forKey: .label)
+        try c.encodeIfPresent(sentOffDevice, forKey: .sentOffDevice)
+        try c.encodeIfPresent(knowsSent, forKey: .knowsSent)
     }
 }
 

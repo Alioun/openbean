@@ -98,6 +98,16 @@ public struct Todo: Codable, Sendable, Hashable, Identifiable {
     public var mentions: [TodoMention]
     /// Copies in task apps, by the app's name
     public var apps: [String: TodoAppCopy]?
+    /// Recordings that no longer list it, or no longer in these words. Its words may still come from any conversation there.
+    public internal(set) var formerly: [UInt32]?
+    /// Recordings that said it and whose local copy the user deleted while they were still on the recorder. One says nothing
+    /// until it is downloaded again. Then the user may still mark it private.
+    public internal(set) var mayReturn: [UInt32]?
+    /// Recordings that said it and whose deletion began: `fromPrivate` already covers what they said. Empty again once
+    /// the deletion is done.
+    public internal(set) var deleting: [UInt32]?
+    /// The user deleted a recording that said it in private. The recording may come back from the recorder without its labels.
+    public internal(set) var fromPrivate: Bool?
 
     /// An open to-do, said at `mention`
     public init(id: TodoID, _ report: TodoReport, at mention: TodoMention) {
@@ -137,6 +147,37 @@ public struct Todo: Codable, Sendable, Hashable, Identifiable {
         return owner
     }
 
+    /// Everywhere it is or was said
+    var places: Set<TodoPlace> {
+        var all = Set(mentions.map(\.place))
+        if case let .said(place) = origin { all.insert(place) }
+        return all
+    }
+
+    /// Everywhere its words may come from. What a recording said before can't be told apart by conversation, because a new
+    /// cut may have moved it since.
+    var wordPlaces: Set<TodoPlace> { knownPlaces.union((mayReturn ?? []).map { .recording($0) }) }
+
+    /// `wordPlaces` without the recordings that may return
+    var knownPlaces: Set<TodoPlace> { places.union((formerly ?? []).map { .recording($0) }) }
+
+    mutating func remember(_ recording: UInt32) { formerly = Set(formerly ?? []).union([recording]).sorted() }
+
+    /// Every conversation whose words it may carry. One that a whole recording lists, or a conversation without a summary
+    /// since the last cut, may come from any of the recording's `conversations`, or from speech that none of them has now. So the
+    /// recording itself is there too.
+    public func sources(conversations: (UInt32) -> [Conversation]) -> Set<TodoPlace> {
+        wordPlaces.reduce(into: []) { all, place in
+            let known = conversations(place.recording)
+            if let ref = place.conversation, known.contains(where: { $0.uid == ref.uid && $0.kind != nil }) {
+                all.insert(place)
+            } else {
+                all.insert(.recording(place.recording))
+                all.formUnion(known.map { .conversation(ConversationRef(recording: place.recording, uid: $0.uid)) })
+            }
+        }
+    }
+
     public func mention(in place: TodoPlace) -> TodoMention? { mentions.first { $0.place == place } }
 
     public mutating func add(_ mention: TodoMention) {
@@ -147,6 +188,7 @@ public struct Todo: Codable, Sendable, Hashable, Identifiable {
 
     /// Forgets the places that no longer list it. A to-do that began in one of them now began in its earliest remaining place.
     public mutating func removeMentions(where gone: (TodoPlace) -> Bool) {
+        for place in places where gone(place) { remember(place.recording) }
         mentions.removeAll { gone($0.place) }
         if case let .said(place) = origin, gone(place), let first = mentions.first { origin = .said(first.place) }
     }

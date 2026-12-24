@@ -44,7 +44,7 @@ The library stays JSON on disk. New fields are optional, so an existing library 
 
 **When a transcript changes,** OpenBean cuts the conversations again and matches new to old by shared time. A new conversation takes over the `uid`, label, edits, to-do links and note of the old one that covers more than half of the shorter of the two. Each old conversation passes on its data once, to the best match. An unmatched new conversation gets the next number that was never used. An old conversation without a match keeps its note, and the app lists it under "Conversations that changed".
 
-**Privacy doesn't follow the best match.** Every new conversation that shares any time with a private one is private, until the user changes it. A split or merged conversation therefore never loses its private label by itself.
+**Privacy doesn't follow the best match.** Every new conversation that shares any time with a private one is private, until the user changes it. A split or merged conversation therefore never loses its private label by itself. Private time never shrinks by itself. The part of a private conversation's time that no new private conversation covers stays in `ConversationFile.unheard` with a `uid` and the label, and a later conversation that shares time with it is private. Only the user ends it: a label that isn't private also releases the parts kept under that conversation's `uid`. When the user deletes the local copy of a recording that is still on the recorder, `segments.json` stays with the private times and no text.
 
 Code that stores a conversation reference, such as `Days.swift`, stores the `uid`. `ConversationFile.build` still decides by content hash whether a summary has to be written again.
 
@@ -58,7 +58,13 @@ A to-do has one record for its whole life:
 - `mine` and `owner` (a person id or a plain name).
 - `origin`: the conversation where it was said, or the app where the user added it.
 - `mentions`: each conversation that lists it, with the time of that conversation and the position in its list. A recording summarized as a whole takes the place of a conversation here and in `origin`.
+- `formerly`: the recordings that no longer list it, or no longer in its words. While one of them holds a private conversation, the to-do counts as private.
+- `mayReturn`: the recordings that said it and whose local copy the user deleted while they were still on the recorder. Once one is back and holds a private conversation, the to-do counts as private.
+- `fromPrivate`: the user deleted a recording that said it in private. The to-do then stays private, also when the recording comes back from the recorder.
+- `deleting`: the recordings whose deletion began and isn't done. OpenBean saves `fromPrivate` with it before it removes the files, so a deletion that stops halfway can be finished without the labels.
 - `apps`: per task app, the item's own id, its list and the values last written.
+
+A reader outside the user's devices gets to-dos from these records and never from the lines a summary or a day saved. Nobody can tell which conversation a saved line's words came from, so a to-do without a record is left out.
 
 ### Note record
 
@@ -240,7 +246,7 @@ Content already sent to a cloud service stays there. The app says so when the us
 
 - A private conversation is summarized only by a local model. Without one, its note says that no summary was written, and the app offers "Summarize anyway".
 - A diary or rollup written by a cloud model gets no private content. OpenBean adds the private lines itself from the finished local summaries, without a model.
-- To-do matching leaves private to-dos out of a cloud request.
+- To-do matching leaves private to-dos out of a cloud request, and out of the summary of a conversation that isn't private on any model.
 - A name corrected in a private note is marked private in the word list. It still corrects text on the device, but no prompt sent off the device contains it. This covers `termsLine` in `Summarizer.swift` and the polisher in `App/OpenBean/Dictation.swift:229`. Only the same correction in a note that isn't private lifts the mark.
 - The MCP server never returns, quotes or searches a line of a private transcript, whatever `heartAgentTranscripts` says.
 

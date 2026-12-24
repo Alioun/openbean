@@ -99,6 +99,8 @@ final class LibraryStore {
         return p.isEmpty ? nil : p.reduce(0.0) { $0 + estimate(durationMs: $1.durationMs, rate: bluetoothRate) }
     }
     private(set) var transcribing: [UInt32: Double] = [:]
+    /// 每条录音的本机副本删过几次：转写跑到一半时删掉的，结果不要，不然转写又写回来，标签却没了
+    @ObservationIgnored private var deletions: [UInt32: Int] = [:]
     #if os(macOS)
     // A preview leaves the existing transcript available for glossary edits and backfill.
     private(set) var cloudProgress: [UInt32: Double] = [:]
@@ -413,19 +415,22 @@ final class LibraryStore {
         save()
     }
 
-    /// 删除本机副本（不动设备上的录音）
+    /// 删除本机副本（不动设备上的录音）。录音还在设备上时，私密的时间记着，不然再下载回来就不算私密了
     @discardableResult
     func deleteLocal(_ id: UInt32) -> Bool {
         #if os(macOS)
         guard cloud.forget(id) else { return false }
         astraFailures[id] = nil
         #endif
-        do { try FileManager.default.removeItem(at: folder(id)) }
+        guard notes.willDelete(id) else { return false }
+        let r = recordings.first { $0.id == id }
+        deletions[id, default: 0] += 1
+        do { try ConversationFile.removeRecording(folder(id), keepingPrivateTimeFrom: r?.onDevice == true ? r?.start : nil) }
         catch { return false }
         transcripts[id] = nil
         markCache[id] = nil
         conversations.forget(id)
-        notes.forget(id)
+        notes.forget(id, canReturn: r?.onDevice == true)
         if let i = recordings.firstIndex(where: { $0.id == id }) {
             if recordings[i].onDevice {
                 recordings[i].downloaded = false
@@ -1335,6 +1340,7 @@ final class LibraryStore {
         astraFailures[id] = nil
         #endif
         transcribing[id] = 0
+        let deletion = deletions[id]
         let url = audioURL(id)
         let models = AppPaths.models
         let glossary = GlossaryCorrector(terms: AppPaths.readGlossary())
@@ -1354,6 +1360,12 @@ final class LibraryStore {
         #if os(macOS)
         defer { cloud.pump() }
         #endif
+        guard deletions[id] == deletion else {
+            Log.write("转写 \(id) 时本机副本删掉了，结果不要")
+            // 又下载回来了：那次没转写，因为这一次还在跑
+            if FileManager.default.fileExists(atPath: audioURL(id).path) { await transcribe(id) } else { progress.transcribed(id, ok: false) }
+            return
+        }
         switch result {
         case let .success(output):
             var segs = output.segments

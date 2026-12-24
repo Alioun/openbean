@@ -253,6 +253,26 @@ final class TodoMigrationTests: XCTestCase {
         }
     }
 
+    /// The to-do goes to the day's first conversation, but its words may be those of a recording that is private.
+    func testADayTickMayHaveTheWordsOfAnyRecordingItCameFrom() throws {
+        let refs = [ConversationRef(recording: 1, uid: 0), ConversationRef(recording: 2, uid: 0)]
+        for items in [[], [DiaryItem(text: "Call the clinic", refs: refs)], [DiaryItem(text: "Call the clinic", refs: [])]] {
+            fake.remove()
+            fake = try FakeLibrary()
+            try fake.writeJSON("index.json", [FakeLibrary.entry(1, start: t0), FakeLibrary.entry(2, start: t0 + 600)])
+            for id in [1, 2] as [UInt32] { try fake.write("segments.json", conversations([[]]), id: id) }
+            try writeDay("day.json", day(items, conversations: refs))
+            try writeDay("todos.json", #"{"done":["Call the clinic"]}"#)
+            try migrate()
+            func seen() -> [String] { TodoStore(library: fake.folder).todos(ofRecording: 1, gate: ModelGate(sendsTextOffDevice: true)).map(\.line) }
+            XCTAssertEqual(seen(), ["Call the clinic"], "\(items)")
+            var file = try XCTUnwrap(ConversationFile.load(fake.folder.appendingPathComponent("2/segments.json")))
+            file.segments[0].label = AppliedLabel(.private, source: .manual, at: t0, by: "mac")
+            try fake.write("segments.json", String(decoding: try file.encoded(), as: UTF8.self), id: 2)
+            XCTAssertEqual(seen(), [], "\(items)")
+        }
+    }
+
     /// Nothing is left that could say where the to-do came from.
     func testADayTickWithoutAConversationStaysInItsFile() throws {
         try fake.writeJSON("index.json", [FakeLibrary.entry(1, start: t0 - 3 * 86_400)])

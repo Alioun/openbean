@@ -43,7 +43,7 @@ public final class TodoStore {
         }
         let files = names.filter { $0.hasPrefix("ob-") && $0.hasSuffix(".json") }
         for (name, t) in zip(files, Self.read(files, in: folder)) {
-            if let t, !t.history.isEmpty, Self.fileName(t.id) == name {
+            if let t, Self.isWhole(t, name) {
                 todos[t.id] = t
                 index(t)
             } else {
@@ -65,6 +65,25 @@ public final class TodoStore {
             }
         }
         return found
+    }
+
+    private static func isWhole(_ t: Todo, _ file: String) -> Bool { !t.history.isEmpty && fileName(t.id) == file }
+
+    /// Reads the files again that couldn't be read. Throws for one whose content still can't be reached. One with broken
+    /// content stays in `unreadable`, and no other reader understands it either.
+    private func readAgain() throws {
+        guard isReadable else { throw Failure.folderUnreadable }
+        for name in unreadable.sorted() {
+            let data: Data
+            do { data = try Data(contentsOf: folder.appendingPathComponent(name)) } catch CocoaError.fileReadNoSuchFile {
+                unreadable.remove(name)
+                continue
+            } catch { throw Failure.unreadable(name) }
+            guard let t = try? JSONDecoder().decode(Todo.self, from: data), Self.isWhole(t, name) else { continue }
+            unreadable.remove(name)
+            todos[t.id] = t
+            index(t)
+        }
     }
 
     private static func fileName(_ id: TodoID) -> String { "\(id).json" }
@@ -98,10 +117,96 @@ public final class TodoStore {
 
     /// The to-dos to offer a summary of `source`, as `TodoMatching.candidates` picks them.
     ///
-    /// Every to-do that reaches a model passes through here. The rule that keeps private to-dos away from cloud models
-    /// (rule 4 of the note sync spec) belongs in this function.
-    public func candidates(for source: TodoMatching.Source) -> [Todo] {
-        TodoMatching.candidates(for: source, in: todos.values)
+    /// Every to-do that reaches a model passes through here. A to-do that any private conversation lists stays away from a
+    /// model outside the device. It also stays out of the summary of a conversation that isn't private (`isPrivate`), on any
+    /// model, because what the model repeats of it would become a to-do of that conversation.
+    public func candidates(for source: TodoMatching.Source, isPrivate: Bool, gate: ModelGate) -> [Todo] {
+        let found = TodoMatching.candidates(for: source, in: todos.values)
+        return isPrivate ? admitted(found, gate) : withoutPrivate(found)
+    }
+
+    /// `todos(in:)` without those that a reader behind `gate` may not see
+    public func todos(in places: [TodoPlace], gate: ModelGate) -> [Todo] { admitted(todos(in: places), gate) }
+
+    private func admitted(_ records: [Todo], _ gate: ModelGate) -> [Todo] {
+        gate.sendsTextOffDevice ? withoutPrivate(records) : records
+    }
+
+    private func withoutPrivate(_ records: [Todo]) -> [Todo] {
+        var labels = Labels(library: folder.deletingLastPathComponent())
+        return records.filter { !labels.isPrivate($0) }
+    }
+
+    /// `todos(ofRecording:)` without those that a reader behind `gate` may not see
+    public func todos(ofRecording id: UInt32, gate: ModelGate) -> [Todo] { admitted(todos(ofRecording: id), gate) }
+
+    /// A conversation's summary as a model may read it.
+    ///
+    /// A private conversation's summary stays as it is on the device. Any other summary gets the lines of the records that no
+    /// private conversation lists, also for a local model, because what the model writes from it counts as public. The lines
+    /// that the summary saved don't count. Nobody can tell where their words came from, so a to-do without a record is left out.
+    public func summary(_ s: ConversationSummary, of ref: ConversationRef, gate: ModelGate) -> ConversationSummary {
+        let place = TodoPlace.conversation(ref)
+        if !gate.sendsTextOffDevice {
+            var labels = Labels(library: folder.deletingLastPathComponent())
+            if labels.isPrivate(place) { return s }
+        }
+        var s = s
+        s.list(withoutPrivate(todos(in: [place])))
+        return s
+    }
+
+    /// Reads the labels of the conversations that to-dos point at, each recording once. Nobody can tell what the conversations
+    /// of a recording were once its transcript is gone, so they count as private.
+    struct Labels {
+        let library: URL
+        var files: [UInt32: ConversationFile?] = [:]
+
+        mutating func isPrivate(_ t: Todo) -> Bool {
+            if t.fromPrivate == true || t.wordPlaces.contains(where: { isPrivateSource($0, of: t) }) { return true }
+            // The app may have deleted a returned recording since `t` was read, and with it the labels. It saves what they said
+            // before it deletes them, so the record on disk knows. One that is gone went with its last recording.
+            guard t.mayReturn != nil else { return false }
+            let url = library.appendingPathComponent("\(TodoStore.folderName)/\(TodoStore.fileName(t.id))")
+            guard let d = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode(Todo.self, from: d) else { return true }
+            return saved.fromPrivate == true
+        }
+
+        /// Whether the words that `t` has from this place were private there. A recording that may return counts only once it
+        /// was transcribed again.
+        mutating func isPrivateSource(_ place: TodoPlace, of t: Todo) -> Bool {
+            (t.knownPlaces.contains(place) || isHere(place.recording)) && isPrivate(place)
+        }
+
+        /// It was transcribed again. The app cuts and labels it also when the transcript couldn't be saved. The times
+        /// that a deleted copy leaves behind are no cut.
+        private func isHere(_ recording: UInt32) -> Bool {
+            let folder = library.appendingPathComponent("\(recording)")
+            if FileManager.default.fileExists(atPath: folder.appendingPathComponent("transcript.json").path) { return true }
+            let labels = folder.appendingPathComponent("segments.json")
+            guard FileManager.default.fileExists(atPath: labels.path) else { return false }
+            return ConversationFile.read(labels)?.hasCut ?? true
+        }
+
+        mutating func isPrivate(_ place: TodoPlace) -> Bool {
+            let id = place.recording
+            let file: ConversationFile?
+            if let known = files[id] { file = known } else {
+                let folder = library.appendingPathComponent("\(id)")
+                let labels = ConversationFile.load(folder.appendingPathComponent("segments.json"))
+                // Looked at after the labels: the app may delete the recording meanwhile, and it deletes the labels last
+                let hasTranscript = FileManager.default.fileExists(atPath: folder.appendingPathComponent("transcript.json").path)
+                // What a deletion or an upload before the first transcript leaves behind names no conversation
+                let known = labels.flatMap { $0.hasCut || $0.holdsPrivate ? $0 : nil }
+                file = known ?? (hasTranscript ? nil : .damaged(.broken))
+                files[id] = .some(file)
+            }
+            guard let file else { return false }
+            guard file.holdsPrivate else { return false }
+            guard let c = place.conversation.flatMap({ ref in file.segments.first { $0.uid == ref.uid } }) else { return true }
+            // Without a summary since the last cut, its to-dos come from an earlier one that may have covered a private part
+            return c.isPrivate || c.kind == nil
+        }
     }
 
     // MARK: Changing
@@ -121,8 +226,49 @@ public final class TodoStore {
         try apply(TodoMatching.dropLostConversations(of: recording, conversations: conversations, todos: mentioned(in: recording)))
     }
 
-    public func forget(_ recording: UInt32) throws {
-        try apply(TodoMatching.forget(recording, todos: mentioned(in: recording)))
+    /// The user is about to delete a recording. Nobody can read its labels afterwards, so its to-dos remember now whether it
+    /// said them in private. Must run before any of its files goes, because a reader may look in between. When it throws, the
+    /// recording must stay: a private to-do that nobody could read or save would turn public. Nothing else stops a deletion,
+    /// which may be how the user frees a full disk.
+    public func willDelete(_ recording: UInt32) throws {
+        try readAgain()
+        try? finishDeletions()
+        var labels = Labels(library: folder.deletingLastPathComponent()), newlyPrivate = TodoChange(), others = TodoChange()
+        for var t in todos.values {
+            let places = t.wordPlaces.filter { $0.recording == recording }
+            guard !places.isEmpty else { continue }
+            let wasPrivate = t.fromPrivate == true
+            if places.contains(where: { labels.isPrivateSource($0, of: t) }) { t.fromPrivate = true }
+            t.deleting = Set(t.deleting ?? []).union([recording]).sorted()
+            if t == todos[t.id] { continue }
+            if t.fromPrivate == true, !wasPrivate { newlyPrivate.saved.append(t) } else { others.saved.append(t) }
+        }
+        try apply(newlyPrivate)
+        try? apply(others)
+    }
+
+    /// Does what is left of the deletions that stopped after the files were gone. `willDelete` has judged their labels, and
+    /// what stays of a recording can't tell its public to-dos from the private ones.
+    public func finishDeletions() throws {
+        for recording in Set(todos.values.flatMap { $0.deleting ?? [] }).sorted() where isGone(recording) {
+            try forget(recording, canReturn: true)
+        }
+    }
+
+    /// Whether `ConversationFile.removeRecording` got to its end
+    private func isGone(_ recording: UInt32) -> Bool {
+        let folder = folder.deletingLastPathComponent().appendingPathComponent("\(recording)")
+        let names: [String]
+        do { names = try FileManager.default.contentsOfDirectory(atPath: folder.path) } catch CocoaError.fileReadNoSuchFile { return true } catch {
+            return false
+        }
+        guard names.allSatisfy({ $0 == "segments.json" || $0 == "note.json" || $0.hasPrefix(".") }) else { return false }
+        return ConversationFile.load(folder.appendingPathComponent("segments.json"))?.segments.isEmpty ?? true
+    }
+
+    /// The user deleted a recording, after `willDelete`. `canReturn`: it is still on the recorder.
+    public func forget(_ recording: UInt32, canReturn: Bool = false) throws {
+        try apply(TodoMatching.forget(recording, canReturn: canReturn, todos: todos.values))
     }
 
     func apply(_ change: TodoChange) throws {

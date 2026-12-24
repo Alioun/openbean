@@ -124,9 +124,11 @@ public enum TodoMatching {
         for (i, r) in reports.enumerated() {
             let mention = TodoMention(place: source.place, at: source.at, position: i)
             if var t = found[i] {
-                let isElsewhere = !source.owns(t)
+                let isElsewhere = !source.owns(t), isRepeated = t.mention(in: source.place) != nil
                 update(&t, from: r, source: source, now: now)
                 t.add(mention)
+                // What the new summary doesn't say comes from this place's earlier one
+                if isRepeated, (t.text.value, t.owner, t.due.value) != (r.text, r.owner, r.due) { t.remember(source.place.recording) }
                 if isElsewhere, case let .said(place) = t.origin, let began = t.mention(in: place), source.at < began.at {
                     t.origin = .said(source.place)
                 }
@@ -140,6 +142,7 @@ public enum TodoMatching {
             var t = old
             if t.isTouched {
                 t.add(TodoMention(place: source.place, at: source.at, position: kept))
+                t.remember(source.place.recording)
                 kept += 1
                 if t != old { change.saved.append(t) }
             } else {
@@ -185,11 +188,18 @@ public enum TodoMatching {
     }
 
     /// The user deleted a recording: its to-dos go with it, except those another recording mentions or a task app holds.
-    static func forget(_ recording: UInt32, todos: some Sequence<Todo>) -> TodoChange {
+    ///
+    /// When the recording can come back from the recorder, a to-do that stays remembers that recording.
+    static func forget(_ recording: UInt32, canReturn: Bool = false, todos: some Sequence<Todo>) -> TodoChange {
         var change = TodoChange()
-        for old in todos where old.mentions.contains(where: { $0.place.recording == recording }) {
+        for old in todos where old.wordPlaces.contains(where: { $0.recording == recording }) {
             var t = old
             t.removeMentions { $0.recording == recording }
+            t.formerly?.removeAll { $0 == recording }
+            t.deleting?.removeAll { $0 == recording }
+            if t.deleting?.isEmpty == true { t.deleting = nil }
+            let returning = (t.mayReturn ?? []).filter { $0 != recording } + (canReturn ? [recording] : [])
+            t.mayReturn = returning.isEmpty ? nil : returning.sorted()
             if t.mentions.isEmpty, (t.apps ?? [:]).isEmpty { change.removed.append(t.id) } else { change.saved.append(t) }
         }
         return change

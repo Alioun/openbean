@@ -28,6 +28,8 @@ public struct ConversationSummarizer: Sendable {
         public var todos: [TodoReport] = []
         /// conversation / monologue / media / fragment
         public var kind: String
+        /// 模型猜的个人 / 工作，说不准算个人。没问模型（碎片）时没有。模型从不说私密
+        public var label: ConversationLabel?
         /// 用了几次大模型
         public var calls: Int
         /// 被丢掉的人名和专有名词（在转写里找不到）
@@ -47,8 +49,13 @@ public struct ConversationSummarizer: Sendable {
     public static let minCharsForTodos = 150
 
     static let fields = """
-    {"title": "...", "summary": "...", "kind": "conversation", "key_points": ["..."], "decisions": ["..."], \
+    {"title": "...", "summary": "...", "kind": "conversation", "label": "personal", "key_points": ["..."], "decisions": ["..."], \
     "todos": [{"text": "...", "owner": "...", "due": "..."}], "people": ["..."], "things": ["..."]}
+    """
+
+    static let labelRule = """
+    - label: "work" when it is about someone's job, clients, colleagues, business or studies; "personal" for everything \
+    else, and whenever you are not sure.
     """
 
     /// 待办的上限写进提示词；不限时什么都不写
@@ -90,6 +97,7 @@ public struct ConversationSummarizer: Sendable {
         - kind: "conversation" when two or more people talk with each other; "monologue" when one person dictates notes or \
         talks to themselves; "media" when it is mostly a TV, a video, a podcast, a radio or announcements; "fragment" when \
         there is too little to say what it is about.
+        \(labelRule)
         \(rules(cap))
         """
     }
@@ -103,6 +111,7 @@ public struct ConversationSummarizer: Sendable {
         - title: a few words naming the topic of this part.
         - summary: 1 to 3 sentences on what was said in this part.
         - kind: as for the whole conversation: "conversation", "monologue", "media" or "fragment".
+        \(labelRule)
         \(rules(cap))
         """
     }
@@ -116,6 +125,7 @@ public struct ConversationSummarizer: Sendable {
         - title: a few words naming what the whole conversation was about, at most 10 words (or 16 Chinese characters).
         - summary: 1 to 3 sentences covering the whole conversation.
         - kind: "conversation", "monologue", "media" or "fragment", for the conversation as a whole.
+        - label: "work" when the conversation as a whole is about work; otherwise, and whenever you are not sure, "personal".
         - key_points: up to 5 of the most important points; merge duplicates.
         - decisions: the decisions from the parts, merged; at most 3, only things that were really settled and still matter \
         after the conversation.
@@ -142,7 +152,7 @@ public struct ConversationSummarizer: Sendable {
     }
 
     static let labelledFields = """
-    {"title": "...", "summary": "...", "kind": "conversation", "key_points": [{"text": "...", "said_by": "me"}], \
+    {"title": "...", "summary": "...", "kind": "conversation", "label": "personal", "key_points": [{"text": "...", "said_by": "me"}], \
     "decisions": ["..."], "my_todos": [{"text": "...", "due": "..."}], \
     "todos": [{"text": "...", "owner": "...", "due": "..."}], "people": ["..."], "things": ["..."]}
     """
@@ -217,6 +227,7 @@ public struct ConversationSummarizer: Sendable {
         - kind: "conversation" when two or more people talk with each other; "monologue" when one person dictates notes or \
         talks to themselves; "media" when it is mostly a TV, a video, a podcast, a radio or announcements; "fragment" when \
         there is too little to say what it is about.
+        \(labelRule)
         \(labelledRules(voice, cap))
         """
     }
@@ -230,6 +241,7 @@ public struct ConversationSummarizer: Sendable {
         - title: a few words naming the topic of this part.
         - summary: 1 to 3 sentences on what was said in this part.
         - kind: as for the whole conversation: "conversation", "monologue", "media" or "fragment".
+        \(labelRule)
         \(labelledRules(voice, cap))
         """
     }
@@ -244,6 +256,7 @@ public struct ConversationSummarizer: Sendable {
         - title: a few words naming what the whole conversation was about, at most 10 words (or 16 Chinese characters).
         - summary: 1 to 3 sentences covering the whole conversation.
         - kind: "conversation", "monologue", "media" or "fragment", for the conversation as a whole.
+        - label: "work" when the conversation as a whole is about work; otherwise, and whenever you are not sure, "personal".
         - key_points: up to 5 of the most important points, both the wearer's and what others told the wearer; merge \
         duplicates. Keep each point's said_by from the parts ("me", "other" or "?"); text is a neutral statement without \
         "I" or "you".
@@ -398,6 +411,7 @@ public struct ConversationSummarizer: Sendable {
             .init("title", .text("A few words naming what was talked about")),
             .init("summary", .text("1 to 3 sentences")),
             .init("kind", .choice(["conversation", "monologue", "media", "fragment"])),
+            .init("label", .choice(["personal", "work"], "work only when it is clearly about work")),
             .init("key_points", .list(.text(), max: maxKeyPoints)),
             .init("decisions", .list(.text(), max: maxDecisions, "Only what was clearly settled; usually empty")),
             .init("todos", .list(todoShape("Todo", owner: true, ids: ids), max: cap, "Concrete actions someone committed to; usually empty")),
@@ -412,6 +426,7 @@ public struct ConversationSummarizer: Sendable {
             .init("title", .text("A few words naming what was talked about")),
             .init("summary", .text("1 to 3 sentences")),
             .init("kind", .choice(["conversation", "monologue", "media", "fragment"])),
+            .init("label", .choice(["personal", "work"], "work only when it is clearly about work")),
             .init("key_points", .list(.object("KeyPoint", [
                 .init("text", .text("A neutral statement without I or you")),
                 .init("said_by", .choice(["me", "other", "?"])),
@@ -510,7 +525,7 @@ public struct ConversationSummarizer: Sendable {
                                     decisions: Array(decisions.prefix(Self.maxDecisions)), todos: todos.map { Todo.line($0.text, owner: $0.owner) },
                                     people: Array(people.prefix(Self.maxPeople)), things: Array(things.prefix(Self.maxThings)),
                                     mine: wearerText == nil ? nil : todos.indices.filter { todos[$0].mine == true }, said: said)
-        return Result(summary: s, todos: todos, kind: kind, calls: calls, droppedNames: max(dropped, 0),
+        return Result(summary: s, todos: todos, kind: kind, label: p.label, calls: calls, droppedNames: max(dropped, 0),
                       droppedGeneric: rawPeople.count - named.count, droppedMine: demoted.count, unverifiedMine: unverified)
     }
 
@@ -604,7 +619,7 @@ public struct ConversationSummarizer: Sendable {
     }
 
     struct Parsed: Hashable {
-        var title = "", summary = "", kind = "conversation"
+        var title = "", summary = "", kind = "conversation", label = ConversationLabel.personal
         var keyPoints: [String] = [], decisions: [String] = [], todos: [TodoItem] = [], people: [String] = [], things: [String] = []
         /// 佩戴者的待办（只有带标签的提示词才要这一栏）
         var myTodos: [TodoItem] = []
@@ -623,6 +638,7 @@ public struct ConversationSummarizer: Sendable {
         if title.count > 40 { title = String(title.prefix(40)) }
         p.title = Summarizer.looksLikePlaceholder(title) ? "" : title
         p.kind = JSONReply.string(obj, "kind", "type").lowercased()
+        p.label = JSONReply.string(obj, "label").lowercased() == "work" ? .work : .personal
         let kp = JSONReply.attributed(obj, "key_points", "keyPoints")
         p.keyPoints = kp.map(\.text)
         p.keyPointSaid = kp.map(\.saidBy)
@@ -635,7 +651,7 @@ public struct ConversationSummarizer: Sendable {
     }
 
     static func render(_ p: Parsed, index: Int) -> String {
-        var t = "Part \(index): \(p.title)\nSummary: \(p.summary)"
+        var t = "Part \(index): \(p.title)\nSummary: \(p.summary)\nLabel: \(p.label.rawValue)"
         // 带标签的部分才有「佩戴者的待办」；没有时和以前一样
         // 要点带着各部分说的说话人（带标签时）
         let points = p.keyPoints.enumerated().map { i, k in

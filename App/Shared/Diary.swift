@@ -191,7 +191,8 @@ final class DiaryService {
                 res = try await LLMPurpose.$current.withValue("conversation summary \(ref)") {
                     try await summarizer.summarize(spoken.map { TimedLine(start: segs[$0].start, text: segs[$0].text) }, marked: marked,
                                                    wearer: wearer, other: other, day: CalendarDay(c.wallStart),
-                                                   known: notes.todos.candidates(for: source))
+                                                   known: notes.todos.candidates(for: source, isPrivate: c.isPrivate,
+                                                                                     gate: ModelGate(sendsTextOffDevice: backend.sendsTextOffDevice)))
                 }
             } catch {
                 if RetryLedger.counts(error) {
@@ -217,7 +218,7 @@ final class DiaryService {
             // 段摘要里存一份记录现在的样子，MCP 和写日记时读
             res.summary?.list(notes.todos.todos(in: [source.place]))
             library.conversations.setSummary(ref, hash: c.hash, kind: res.kind, summary: res.summary,
-                                             model: backend.modelName, wearer: stats)
+                                             model: backend.modelName, wearer: stats, guess: res.label)
         }
         try dropLostTodos(id)
         Log.write(String(format: "段摘要 %u：%d 段，%d 次调用，%.0f 秒，丢掉转写里找不到的名字 %d 个",
