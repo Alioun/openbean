@@ -2,6 +2,7 @@
 
 import Foundation
 import Observation
+import OpenBeanLibrary
 import OpenBeanVoice
 
 /// The user's cloud requests. The app owns it, so closing a window or changing the selection
@@ -76,16 +77,19 @@ final class CloudQueue {
 
     // MARK: Requests
 
-    /// Returns the recordings it accepted. Recordings already queued or busy stay out.
+    /// Returns the recordings it accepted. Recordings already queued or busy stay out, and so do those that hold a private
+    /// conversation, unless the user allowed them.
     @discardableResult
-    func enqueue(_ recordings: [Recording], identity: CloudIdentity, apiKey: String, rememberKey: Bool) -> Int {
+    func enqueue(_ recordings: [Recording], identity: CloudIdentity, apiKey: String, rememberKey: Bool, allowsPrivate: Bool) -> Int {
         guard let library else { return 0 }
         var jobs: [CloudJob] = []
         for recording in recordings where library.canRequestCloudTranscript(for: recording) {
-            guard !jobs.contains(where: { $0.recordingID == recording.id }),
+            let isPrivate = library.conversations.holdsPrivate(recording.id)
+            guard !jobs.contains(where: { $0.recordingID == recording.id }), !isPrivate || allowsPrivate,
                   let source = try? CloudSource(audio: library.audioURL(recording.id)) else { continue }
             jobs.append(CloudJob(recordingID: recording.id, title: recording.displayTitle, duration: recording.duration,
-                                 recordingStart: recording.start, syncedAt: recording.syncedAt, source: source))
+                                 recordingStart: recording.start, syncedAt: recording.syncedAt, source: source,
+                                 allowsPrivate: isPrivate ? true : nil))
         }
         guard !jobs.isEmpty else { return 0 }
         let batch = CloudBatch(identity: identity, jobs: jobs)
@@ -104,7 +108,8 @@ final class CloudQueue {
               let source = try? CloudSource(audio: library.audioURL(recording.id)) else { return false }
         let job = CloudJob(recordingID: recording.id, title: recording.displayTitle, duration: recording.duration,
                            recordingStart: recording.start, syncedAt: recording.syncedAt, source: source)
-        guard let batchID = state.enqueueAutomatic(job, identity: identity, joining: automaticBatch) else { return false }
+        guard let batchID = state.enqueueAutomatic(job, holdsPrivate: library.conversations.holdsPrivate(recording.id),
+                                                           identity: identity, joining: automaticBatch) else { return false }
         automaticBatch = batchID
         // Sync's summary counts a recording that waits for Continue as not transcribed yet.
         if state.batches.first(where: { $0.id == batchID })?.hold != nil {
@@ -132,13 +137,32 @@ final class CloudQueue {
         }
     }
 
+    /// A conversation of this recording became private. An earlier permission covered the conversations of that time.
+    func conversationBecamePrivate(_ id: UInt32) {
+        state.revokePrivate(id)
+        persist()
+        cancel(recording: id)
+    }
+
+    /// Sending this recording again takes the user's permission
+    func needsPermission(_ job: CloudJob) -> Bool {
+        job.allowsPrivate != true && library?.conversations.holdsPrivate(job.recordingID) == true
+    }
+
     /// The user confirmed the account again. A changed Codex account continues only the remaining audio.
-    func resume(_ batchID: UUID, identity: CloudIdentity, apiKey: String, rememberKey: Bool) {
+    func resume(_ batchID: UUID, identity: CloudIdentity, apiKey: String, rememberKey: Bool, allowsPrivate: Bool) {
         guard let confirmed = state.confirm(batchID, identity: identity) else { return }
+        if allowsPrivate { allowPrivate(confirmed) }
         if identity.provider != .codex { keys[confirmed] = (apiKey, rememberKey) }
         notices[batchID] = nil
         persist()
         pump()
+    }
+
+    private func allowPrivate(_ batchID: UUID) {
+        for job in state.batches.first(where: { $0.id == batchID })?.jobs ?? [] where needsPermission(job) {
+            state.allowPrivate(job.recordingID, in: batchID)
+        }
     }
 
     func cancel(_ batchID: UUID, _ id: UInt32) {
@@ -155,8 +179,9 @@ final class CloudQueue {
         for job in batch.jobs where job.status == .waiting { cancel(batchID, job.recordingID) }
     }
 
-    func retry(_ batchID: UUID, _ id: UInt32) -> CloudBatch? {
+    func retry(_ batchID: UUID, _ id: UInt32, allowsPrivate: Bool = false) -> CloudBatch? {
         guard active?.recording != id else { return nil }
+        if allowsPrivate { state.allowPrivate(id, in: batchID) }
         let confirmation = state.retry(batchID, id)
         persist()
         pump()
@@ -256,6 +281,9 @@ final class CloudQueue {
     func pump() {
         // The sync that collected new downloads is over. The next one starts its own batch.
         if let library, library.cloudLaneFree { automaticBatch = nil }
+        if let library {
+            for job in state.privateUploads(holdsPrivate: library.conversations.holdsPrivate) { cancel(job.batch, job.recording) }
+        }
         guard !saveFailed, task == nil, let library, library.cloudLaneFree, let next = state.next,
               let batch = state.batches.first(where: { $0.id == next.batch }),
               let job = job(next.batch, next.recording) else { return }
@@ -281,6 +309,12 @@ final class CloudQueue {
         let audioURL = library.audioURL(id)
         let identity = batch.identity
         let windows = provider == .codex ? ConversationStore.dictationWindows(for: recording) : []
+        guard library.conversations.noteSent(Set(library.conversations.uids(id).map { ConversationRef(recording: id, uid: $0) })) else {
+            state.update(batch.id, id) { $0.status = .failed(.cannotSave) }
+            reportAutomatic(batch.id, id)
+            persist()
+            return pump()
+        }
         active = (batch.id, id)
         let completed = Double(job.resume.nextSample) / 16_000
         library.setCloudProgress(id, min(0.99, completed / max(job.duration, 1)))
@@ -303,11 +337,7 @@ final class CloudQueue {
 
     private func checkpoint(_ batchID: UUID, _ job: CloudJob) throws {
         guard self.job(batchID, job.recordingID) != nil else { throw CancellationError() }
-        state.update(batchID, job.recordingID) { current in
-            let status = current.status
-            current = job
-            if status == .cancelled { current.status = .cancelled }
-        }
+        state.progress(batchID, job)
         guard persist() else { throw CloudDraftError.cannotSave }
     }
 
@@ -318,10 +348,7 @@ final class CloudQueue {
         library?.setCloudProgress(id, nil)
         guard let existing = job(batchID, id) else { pump(); return }
         let cancelled = existing.status == .cancelled
-        state.update(batchID, id) { current in
-            current = result
-            if cancelled { current.status = .cancelled }
-        }
+        state.progress(batchID, result)
         if !cancelled {
             switch result.status {
             case .failed(let failure) where failure.holdsBatch:

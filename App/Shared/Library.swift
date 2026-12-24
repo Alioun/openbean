@@ -336,6 +336,13 @@ final class LibraryStore {
 
     func rename(_ id: UInt32, to title: String) { update(id) { $0.title = title } }
 
+    /// 有一段标成了私密：还没传完的云端转写停下，要再传得先问用户
+    func stopCloudUpload(_ id: UInt32) {
+        #if os(macOS)
+        cloud.conversationBecamePrivate(id)
+        #endif
+    }
+
     /// 听写开始时登记，让录音库把它归为听写片段
     func markDictation(_ id: UInt32) {
         #if os(macOS)
@@ -1297,7 +1304,8 @@ final class LibraryStore {
     /// which never replaces a transcript on its own. Older recordings need the user's request.
     private func transcribeDownload(_ id: UInt32, firstDownload: Bool) {
         guard firstDownload, let provider = settings.astraProvider, !Flavor.isFake,
-              let recording = recordings.first(where: { $0.id == id }), !recording.isDictation else {
+              let recording = recordings.first(where: { $0.id == id }), !recording.isDictation,
+              !conversations.holdsPrivate(id) else {
             Task { await transcribe(id) }
             return
         }

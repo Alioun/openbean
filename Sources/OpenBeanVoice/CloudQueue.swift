@@ -73,10 +73,14 @@ public struct CloudJob: Codable, Identifiable, Equatable, Sendable {
     /// A section is on its way to the provider. Still set after a crash, so the replay spends the retry.
     public internal(set) var sending = false
     public var status = Status.waiting
+    /// The user allowed this upload although the recording holds a private conversation.
+    public internal(set) var allowsPrivate: Bool?
 
     public var id: UInt32 { recordingID }
 
-    public init(recordingID: UInt32, title: String, duration: Double, recordingStart: Date, syncedAt: Date?, source: CloudSource) {
+    public init(recordingID: UInt32, title: String, duration: Double, recordingStart: Date, syncedAt: Date?, source: CloudSource,
+                allowsPrivate: Bool? = nil) {
+        self.allowsPrivate = allowsPrivate
         self.recordingID = recordingID
         self.title = title
         self.duration = duration
@@ -216,8 +220,9 @@ public struct CloudQueueState: Codable, Equatable, Sendable {
     /// Adds a new download under sync's standing opt-in. It joins `batchID` when that batch is this
     /// sync's and has the same destination. The identity comes from the user's saved sync choice,
     /// never a fresh probe. Older provider-only choices wait for confirmation.
-    public mutating func enqueueAutomatic(_ job: CloudJob, identity: CloudIdentity, joining batchID: UUID?) -> UUID? {
-        guard !owns(job.recordingID) else { return nil }
+    /// A recording that holds a private conversation never joins.
+    public mutating func enqueueAutomatic(_ job: CloudJob, holdsPrivate: Bool, identity: CloudIdentity, joining batchID: UUID?) -> UUID? {
+        guard !holdsPrivate, !owns(job.recordingID) else { return nil }
         if let batchID, let i = batches.firstIndex(where: { $0.id == batchID && $0.automatic && $0.identity == identity }) {
             batches[i].jobs.append(job)
             return batchID
@@ -226,6 +231,39 @@ public struct CloudQueueState: Codable, Equatable, Sendable {
         if !isApproved(identity) && identity.gatewayURL == nil { batch.hold = .approval }
         batches.append(batch)
         return batch.id
+    }
+
+    /// The waiting uploads that must stop, because their recording holds a private conversation and the user hasn't
+    /// allowed it. Asked before every upload, since a label can arrive while a job waits.
+    public func privateUploads(holdsPrivate: (UInt32) -> Bool) -> [(batch: UUID, recording: UInt32)] {
+        batches.flatMap { batch in
+            batch.jobs.filter { $0.status == .waiting && $0.allowsPrivate != true && holdsPrivate($0.recordingID) }
+                .map { (batch.id, $0.recordingID) }
+        }
+    }
+
+    /// The user lets this batch send a recording that holds a private conversation
+    public mutating func allowPrivate(_ recordingID: UInt32, in batchID: UUID) {
+        update(batchID, recordingID) { $0.allowsPrivate = true }
+    }
+
+    /// Earlier permissions covered the private conversations of that time, in every batch
+    public mutating func revokePrivate(_ recordingID: UInt32) {
+        for b in batches.indices {
+            for j in batches[b].jobs.indices where batches[b].jobs[j].recordingID == recordingID {
+                batches[b].jobs[j].allowsPrivate = nil
+            }
+        }
+    }
+
+    /// Takes over a running job's progress. A cancellation and the answer about private audio may have changed meanwhile.
+    public mutating func progress(_ batchID: UUID, _ job: CloudJob) {
+        update(batchID, job.recordingID) { current in
+            let old = current
+            current = job
+            current.allowsPrivate = old.allowsPrivate
+            if old.status == .cancelled { current.status = .cancelled }
+        }
     }
 
     public func job(for recordingID: UInt32) -> CloudJob? {

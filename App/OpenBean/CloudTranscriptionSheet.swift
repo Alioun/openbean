@@ -69,6 +69,7 @@ struct CloudTranscriptionSheet: View {
     @State private var confirmRemoveKey = false
     @State private var probeAttempt = 0
     @State private var probeFailed = false
+    @State private var allowsPrivate = false
 
     private var provider: CloudTranscriptionProvider { credentials.provider }
 
@@ -83,9 +84,26 @@ struct CloudTranscriptionSheet: View {
     }
 
     /// Recordings already queued, busy or without audio stay out of the batch.
-    private var eligible: [Recording] { asked.filter(library.canRequestCloudTranscript) }
+    private var available: [Recording] { asked.filter(library.canRequestCloudTranscript) }
+    /// Those with a private conversation also stay out until the user allows them.
+    private var eligible: [Recording] { available.filter { allowsPrivate || !library.conversations.holdsPrivate($0.id) } }
 
-    private var remainingJobs: [CloudJob] { resuming?.jobs.filter { $0.status == .waiting } ?? [] }
+    private var waitingJobs: [CloudJob] { resuming?.jobs.filter { $0.status == .waiting } ?? [] }
+    private var remainingJobs: [CloudJob] { waitingJobs.filter { allowsPrivate || !library.cloud.needsPermission($0) } }
+
+    private var privateCount: Int {
+        resuming == nil ? available.filter { library.conversations.holdsPrivate($0.id) }.count
+            : waitingJobs.filter(library.cloud.needsPermission).count
+    }
+
+    private var privateWarning: String {
+        switch (allowsPrivate, privateCount) {
+        case (false, 1): String(localized: "One recording holds a private conversation and stays out.")
+        case (false, let n): String(localized: "\(n) recordings hold a private conversation and stay out.")
+        case (true, 1): String(localized: "One recording holds a private conversation and will be sent in full.")
+        case (true, let n): String(localized: "\(n) recordings hold a private conversation and will be sent in full.")
+        }
+    }
 
     private var count: Int { resuming == nil ? eligible.count : remainingJobs.count }
 
@@ -102,12 +120,18 @@ struct CloudTranscriptionSheet: View {
             header
             Divider()
             setup
+            if privateCount > 0 {
+                VStack(alignment: .leading, spacing: 8) {
+                    warning(privateWarning)
+                    Toggle("Send private conversations too", isOn: $allowsPrivate).toggleStyle(.checkbox)
+                }
+            }
             if let error {
                 warning(error)
-            } else if count == 0 {
+            } else if count == 0, privateCount == 0 {
                 warning(String(localized: "This recording is unavailable for cloud transcription."))
-            } else if resuming == nil, eligible.count < asked.count {
-                let skipped = asked.count - eligible.count
+            } else if resuming == nil, available.count < asked.count {
+                let skipped = asked.count - available.count
                 Text("\(skipped) of the selected recordings stay out. They are already queued, transcribing or have no audio on this Mac.")
                     .font(.callout).fixedSize(horizontal: false, vertical: true)
             }
@@ -335,8 +359,10 @@ struct CloudTranscriptionSheet: View {
         guard let identity else { return }
         let queue = library.cloud
         if let batch = resuming {
-            queue.resume(batch.id, identity: identity, apiKey: credentials.apiKey, rememberKey: credentials.remember)
-        } else if queue.enqueue(eligible, identity: identity, apiKey: credentials.apiKey, rememberKey: credentials.remember) == 0 {
+            queue.resume(batch.id, identity: identity, apiKey: credentials.apiKey, rememberKey: credentials.remember,
+                         allowsPrivate: allowsPrivate)
+        } else if queue.enqueue(eligible, identity: identity, apiKey: credentials.apiKey, rememberKey: credentials.remember,
+                                allowsPrivate: allowsPrivate) == 0 {
             error = String(localized: "This recording is unavailable for cloud transcription.")
             return
         }

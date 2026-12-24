@@ -44,6 +44,9 @@ final class ConversationStore {
 
     func uids(_ id: UInt32) -> Set<Int> { Set(conversations(id).map(\.uid)) }
 
+    /// 里面有没有私密的段。读坏了的当有
+    func holdsPrivate(_ id: UInt32) -> Bool { file(id)?.holdsPrivate ?? false }
+
     /// 待办记在哪：有段摘要的录音记在各段上（only：只要这一段），别的记在整条录音上
     func todoPlaces(_ id: UInt32, only: Conversation? = nil) -> [TodoPlace] {
         let all = conversations(id)

@@ -359,22 +359,22 @@ struct CloudQueueTests {
         let url = try recording(seconds: 1)
         var state = CloudQueueState()
         state.approve(verified)
-        let first = try #require(state.enqueueAutomatic(try job(url, id: 1), identity: verified, joining: nil))
-        #expect(state.enqueueAutomatic(try job(url, id: 2), identity: verified, joining: first) == first)
-        #expect(state.enqueueAutomatic(try job(url, id: 2), identity: verified, joining: first) == nil, "never twice")
+        let first = try #require(state.enqueueAutomatic(try job(url, id: 1), holdsPrivate: false, identity: verified, joining: nil))
+        #expect(state.enqueueAutomatic(try job(url, id: 2), holdsPrivate: false, identity: verified, joining: first) == first)
+        #expect(state.enqueueAutomatic(try job(url, id: 2), holdsPrivate: false, identity: verified, joining: first) == nil, "never twice")
         #expect(state.batches.count == 1 && state.batches[0].automatic && state.batches[0].hold == nil)
         #expect(state.next?.recording == 1)
 
-        let unverified = try #require(state.enqueueAutomatic(try job(url, id: 3), identity: .codex("openai"), joining: first))
+        let unverified = try #require(state.enqueueAutomatic(try job(url, id: 3), holdsPrivate: false, identity: .codex("openai"), joining: first))
         #expect(unverified != first, "another account never joins")
         let workspace = CloudIdentity(provider: .codex, codexProvider: "openai", accountID: "workspace-1")
-        let shared = try #require(state.enqueueAutomatic(try job(url, id: 4), identity: workspace, joining: nil))
+        let shared = try #require(state.enqueueAutomatic(try job(url, id: 4), holdsPrivate: false, identity: workspace, joining: nil))
         let otherUser = CloudIdentity(provider: .codex, codexProvider: "openai", userID: "user-2", accountID: "workspace-1")
-        let other = try #require(state.enqueueAutomatic(try job(url, id: 5), identity: otherUser, joining: nil))
+        let other = try #require(state.enqueueAutomatic(try job(url, id: 5), holdsPrivate: false, identity: otherUser, joining: nil))
         for id in [unverified, shared, other] {
             #expect(state.batches.first { $0.id == id }?.hold == .approval, "waits for Continue once")
         }
-        let nextSync = try #require(state.enqueueAutomatic(try job(url, id: 6), identity: verified, joining: nil))
+        let nextSync = try #require(state.enqueueAutomatic(try job(url, id: 6), holdsPrivate: false, identity: verified, joining: nil))
         #expect(nextSync != first, "each sync gets its own batch")
     }
 
@@ -386,10 +386,10 @@ struct CloudQueueTests {
         state.approve(gateway)
         #expect(!gateway.isVerified)
         #expect(!state.isApproved(gateway), "A gateway never approves a manual batch")
-        _ = state.enqueueAutomatic(try job(url, id: 1), identity: .codex("home"), joining: nil)
+        _ = state.enqueueAutomatic(try job(url, id: 1), holdsPrivate: false, identity: .codex("home"), joining: nil)
         var partial = try job(url, id: 2)
         partial.resume.references = AstraReferences()
-        _ = state.enqueueAutomatic(partial, identity: gateway, joining: nil)
+        _ = state.enqueueAutomatic(partial, holdsPrivate: false, identity: gateway, joining: nil)
         #expect(state.next?.recording == 2)
 
         let file = directory.appendingPathComponent("queue.json")
@@ -610,6 +610,69 @@ struct CloudQueueTests {
             try CloudTranscriptDraft.review(recordingID: 7, audioURL: url, transcriptURL: transcript, source: source,
                                             segments: [TranscriptSegment(start: 0, end: 1, text: "after")], glossary: [])
         }
+    }
+
+    // MARK: Private conversations
+
+    @Test func syncNeverUploadsARecordingWithAPrivateConversation() throws {
+        let url = try recording(seconds: 1)
+        var state = CloudQueueState()
+        state.approve(verified)
+        #expect(state.enqueueAutomatic(try job(url), holdsPrivate: true, identity: verified, joining: nil) == nil)
+        #expect(state.batches.isEmpty)
+        #expect(state.enqueueAutomatic(try job(url), holdsPrivate: false, identity: verified, joining: nil) != nil)
+    }
+
+    @Test func aWaitingUploadStopsWhenALabelArrives() throws {
+        let url = try recording(seconds: 1)
+        var allowed = try job(url, id: 2)
+        allowed.allowsPrivate = true
+        var done = try job(url, id: 3)
+        done.status = .transcribed
+        var state = CloudQueueState()
+        state.batches = [CloudBatch(identity: verified, jobs: [try job(url, id: 1), allowed, done, try job(url, id: 4)])]
+        let batch = state.batches[0].id
+        #expect(state.privateUploads { $0 != 4 }.map(\.recording) == [1], "2 is allowed and 3 is uploaded")
+        #expect(state.privateUploads { _ in false }.isEmpty)
+
+        state.revokePrivate(2)
+        #expect(state.privateUploads { $0 != 4 }.map(\.recording) == [1, 2], "a new private conversation asks again")
+
+        // The running upload still carries the old permission
+        state.update(batch, 2) { $0.status = .cancelled }
+        state.progress(batch, allowed)
+        #expect(state.batches[0].jobs[1].status == .cancelled)
+        #expect(state.batches[0].jobs[1].allowsPrivate == nil)
+    }
+
+    @Test func permissionCoversOnlyTheChosenBatch() throws {
+        let url = try recording(seconds: 1)
+        var state = CloudQueueState()
+        state.batches = [CloudBatch(identity: verified, jobs: [try job(url, id: 1), try job(url, id: 2)]),
+                         CloudBatch(identity: verified, jobs: [try job(url, id: 1)])]
+        state.allowPrivate(1, in: state.batches[1].id)
+        #expect(state.batches.map { $0.jobs.map(\.allowsPrivate) } == [[nil, nil], [true]])
+
+        state.allowPrivate(1, in: state.batches[0].id)
+        state.revokePrivate(1)
+        #expect(state.batches.flatMap(\.jobs).allSatisfy { $0.allowsPrivate == nil }, "a new private conversation asks again everywhere")
+    }
+
+    @Test func permissionSurvivesARestartAndOldQueuesHaveNone() throws {
+        let url = try recording(seconds: 1)
+        var state = CloudQueueState()
+        state.batches = [CloudBatch(identity: verified, jobs: [try job(url, id: 1), try job(url, id: 2)])]
+        let before = try JSONEncoder().encode(state)
+        #expect(!String(decoding: before, as: UTF8.self).contains("allowsPrivate"), "an old queue file looks like this")
+        state.allowPrivate(2, in: state.batches[0].id)
+        let file = directory.appendingPathComponent("queue.json")
+        try state.save(to: file)
+        #expect(try CloudQueueState.load(from: file).privateUploads { _ in true }.map(\.recording) == [1])
+        state.revokePrivate(2)
+        try state.save(to: file)
+        #expect(try CloudQueueState.load(from: file).privateUploads { _ in true }.map(\.recording) == [1, 2], "the user is asked again")
+        try before.write(to: file)
+        #expect(try CloudQueueState.load(from: file).privateUploads { _ in true }.map(\.recording) == [1, 2])
     }
 }
 #endif

@@ -11,6 +11,7 @@ struct CloudQueueView: View {
     @State private var reviewing: CloudReviewSheet.Item?
     @State private var resuming: CloudRequest?
     @State private var confirmClear = false
+    @State private var asking: CloudReviewSheet.Item?
 
     private var queue: CloudQueue { library.cloud }
 
@@ -171,16 +172,30 @@ struct CloudQueueView: View {
                 .accessibilityLabel(Text("Review \(job.title)"))
         case .cancelled, .failed:
             if !running, job.canRetry || job.status == .cancelled, !queue.owns(job.recordingID) {
+                let item = CloudReviewSheet.Item(batch: batch.id, recording: job.recordingID)
                 Button("Retry") {
-                    if let held = queue.retry(batch.id, job.recordingID) {
-                        resuming = CloudRequest(resuming: held)
-                    }
+                    if queue.needsPermission(job) { asking = item } else { retry(item) }
                 }
                 .accessibilityLabel(Text("Retry \(job.title)"))
+                .confirmationDialog("Send a private conversation to \(batch.provider.name)?",
+                                    isPresented: Binding(get: { asking?.id == item.id }, set: { if !$0 { asking = nil } }),
+                                    titleVisibility: .visible) {
+                    Button("Send anyway") { retry(item, allowsPrivate: true) }
+                    Button("Cancel", role: .cancel) {}
+                        .keyboardShortcut(.defaultAction)
+                } message: {
+                    Text("“\(job.title)” holds a private conversation. OpenBean sends the full recording.")
+                }
             }
         case .saved, .discarded:
             EmptyView()
         }
+    }
+}
+
+private extension CloudQueueView {
+    func retry(_ item: CloudReviewSheet.Item, allowsPrivate: Bool = false) {
+        if let held = queue.retry(item.batch, item.recording, allowsPrivate: allowsPrivate) { resuming = CloudRequest(resuming: held) }
     }
 }
 
