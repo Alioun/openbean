@@ -12,12 +12,15 @@ public struct NoteLink: Equatable, Sendable, CustomStringConvertible {
     /// The part after `#`
     public var fragment: String?
     public var label: String?
+    /// The title of a Markdown link as it stands in the text, with its quotes
+    public var title: String?
 
-    public init(style: Style, target: String, fragment: String? = nil, label: String? = nil) {
+    public init(style: Style, target: String, fragment: String? = nil, label: String? = nil, title: String? = nil) {
         self.style = style
         self.target = target
         self.fragment = fragment
         self.label = label
+        self.title = title
     }
 
     /// Both paths start at the same folder. A wikilink names the note without its folder.
@@ -47,7 +50,7 @@ public struct NoteLink: Equatable, Sendable, CustomStringConvertible {
                 if "[]\\".contains(c) { out.append("\\") }
                 out.append(c.isNewline ? " " : c)
             }
-            return "[\(label)](\(Self.encoded(target))\(fragment.map { "#" + Self.encoded($0) } ?? ""))"
+            return "[\(label)](\(Self.encoded(target))\(fragment.map { "#" + Self.encoded($0) } ?? "")\(title.map { " " + $0 } ?? ""))"
         }
     }
 
@@ -79,7 +82,8 @@ public struct NoteLink: Equatable, Sendable, CustomStringConvertible {
 
     private static let pattern = NotePattern(
         #"\[\[([^\[\]|#\n]*)(?:#([^\[\]|\n]*))?(?:\|([^\[\]\n]*))?\]\]"#
-        + #"|\[((?:\\.|[^\[\]\\\n])*)\]\((?:<([^<>\n]*)>|((?:[^()\s<]|\([^()\s]*\))*))\)"#)
+        + #"|\[((?:\\.|[^\[\]\\\n])*)\]\([ \t]*(?:<((?:\\.|[^<>\\\n])*)>|((?:\\\S|[^()\s<\\]|\((?:\\\S|[^()\s\\])*\))*))"#
+        + #"(?:[ \t]+("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\((?:\\.|[^()\\\n])*\)))?[ \t]*\)"#)
     private static let scheme = NotePattern(#"^(?:[A-Za-z][A-Za-z0-9+.\-]*:|//)"#)
 
     static func all(in s: String) -> [(range: Range<String.Index>, link: NoteLink)] {
@@ -88,23 +92,68 @@ public struct NoteLink: Equatable, Sendable, CustomStringConvertible {
             guard let whole = g[0] else { return nil }
             func text(_ i: Int) -> String? { g[i].map { String(s[$0]) } }
             if let target = text(1) {
-                guard !target.isEmpty else { return nil }
-                return (whole, NoteLink(style: .wikilink, target: target, fragment: text(2), label: text(3)))
+                let label = text(3)
+                // In a table the bar before the label is escaped.
+                let name = label != nil && target.hasSuffix("\\") ? String(target.dropLast()) : target
+                guard !name.isEmpty else { return nil }
+                return (whole, NoteLink(style: .wikilink, target: name, fragment: text(2), label: label))
             }
-            let destination = text(5) ?? text(6) ?? ""
-            guard scheme.groups(in: destination).isEmpty else { return nil }
-            let parts = destination.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
-                .map { $0.removingPercentEncoding ?? String($0) }
-            guard let target = parts.first, !target.isEmpty else { return nil }
-            var label = "", escaped = false
-            for c in text(4) ?? "" {
-                if c == "\\", !escaped { escaped = true; continue }
-                if escaped, !"[]\\".contains(c) { label.append("\\") }
-                label.append(c)
-                escaped = false
-            }
-            return (whole, NoteLink(style: .markdown, target: target, fragment: parts.count > 1 ? parts[1] : nil, label: label))
+            guard let (target, fragment) = path(text(5) ?? text(6) ?? "") else { return nil }
+            return (whole, NoteLink(style: .markdown, target: target, fragment: fragment, label: unescaped(text(4) ?? "", "[]\\"), title: text(7)))
         }
+    }
+
+    /// Takes the backslash away from in front of these characters.
+    private static func unescaped(_ s: String, _ marks: String) -> String {
+        var out = "", isEscaped = false
+        for c in s {
+            if c == "\\", !isEscaped { isEscaped = true; continue }
+            if isEscaped, !marks.contains(c) { out.append("\\") }
+            out.append(c)
+            isEscaped = false
+        }
+        return isEscaped ? out + "\\" : out
+    }
+
+    /// The file and heading a Markdown link names. Nil for a web address and for a place in the same note.
+    private static func path(_ destination: String) -> (target: String, fragment: String?)? {
+        let destination = unescaped(destination, ##"!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~"##)
+        guard scheme.groups(in: destination).isEmpty else { return nil }
+        let parts = destination.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).map { $0.removingPercentEncoding ?? String($0) }
+        guard let target = parts.first, !target.isEmpty else { return nil }
+        return (target, parts.count > 1 ? parts[1] : nil)
+    }
+
+    private static let destination = NotePattern(#"\[\[([^\[\]|#\n]+)|\][(:][ \t]*(?:\r?\n)?[ \t>]*(?:<((?:\\.|[^<>\\\n])*)>|(?=(\S+)))"#)
+
+    /// Everything that links in the text may lead to, also from `[1]: <OpenBean/Work/Offer.md>` for `[the call][1]`. It goes by what stands
+    /// before a destination and not by the label, which can hold brackets, images and line breaks. So it finds more than `all`.
+    static func destinations(in s: String) -> [NoteLink] {
+        guard s.contains("[[") || s.contains("](") || s.contains("]:") else { return [] }
+        return destination.groups(in: s).compactMap { g in
+            if let name = g[1].map({ s[$0] }) {
+                // In a table the bar before the label is escaped.
+                return NoteLink(style: .wikilink, target: String(name.hasSuffix("\\") ? name.dropLast() : name))
+            }
+            return (g[2].map { s[$0] } ?? g[3].map { untilClosed(s[$0]) }).flatMap { path(String($0)) }
+                .map { NoteLink(style: .markdown, target: $0.target, fragment: $0.fragment) }
+        }
+    }
+
+    /// A destination without `<` and `>` ends at the bracket that closes the link.
+    private static func untilClosed(_ s: Substring) -> Substring {
+        var depth = 0, isEscaped = false
+        for i in s.indices {
+            switch s[i] {
+            case _ where isEscaped: isEscaped = false
+            case "\\": isEscaped = true
+            case "(": depth += 1
+            case ")" where depth == 0: return s[..<i]
+            case ")": depth -= 1
+            default: break
+            }
+        }
+        return s
     }
 
     /// Finds the id of the note a link points to, or nil when the caller doesn't know it. A renamed or deleted note should
@@ -119,7 +168,7 @@ public struct NoteLink: Equatable, Sendable, CustomStringConvertible {
             out += s[last..<range.lowerBound]
             let id = resolve(link) ?? "?" + withoutExtension(link.target)
             let label = link.label.flatMap { $0 == stem(link.target) ? nil : $0 }
-            out += "[[@\(id)\(link.fragment.map { "#" + $0 } ?? "")\(label.map { "|" + $0 } ?? "")]]"
+            out += "[[@\(id)\(link.fragment.map { "#" + $0 } ?? "")\(label.map { "|" + $0 } ?? "")\(link.title.map { " " + $0 } ?? "")]]"
             last = range.upperBound
         }
         return (out + s[last...]).precomposedStringWithCanonicalMapping

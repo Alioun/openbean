@@ -68,49 +68,93 @@ struct NoteProperties: Sendable {
     /// Comments on the property's lines stay.
     mutating func remove(_ name: String) {
         guard let i = entries.firstIndex(where: { $0.name == name }) else { return }
-        let lines = entries[i].lines, comment = (Self.read(lines)?.comment ?? "").trimmingCharacters(in: .whitespaces)
+        let lines = entries[i].lines, comment = (Self.read(lines)?.comments.joined() ?? "").trimmingCharacters(in: .whitespaces)
         let comments = (comment.isEmpty ? [] : [comment + NoteLines.ending(lines[0])]) + lines.dropFirst().filter(Self.isComment)
         entries.replaceSubrange(i...i, with: comments.map { Entry(name: nil, lines: [$0], value: nil) })
     }
 
-    /// Leaves a value that can't be read alone.
-    mutating func set(_ name: String, _ value: PropertyValue, ending: String) {
+    /// Leaves a value that can't be read alone. `places` is for a list from the user's template. A place's next item takes the line of the one
+    /// before it with the comment there, so the order can be another one than in `value`. Returns the item that each place has a line for.
+    @discardableResult
+    mutating func set(_ name: String, _ value: PropertyValue, places: [ListPlace] = [], ending: String) -> [String?] {
+        func plain(_ item: String) -> String { PropertyValue.plain(item, of: name) }
+        let wanted = value.items
         guard let i = entries.firstIndex(where: { $0.name == name }) else {
             entries.append(Entry(name: name, lines: Self.render(name, value, ending: ending), value: value))
-            return
+            return ListPlace.taking(wanted.map(plain), places, places.map { _ in nil })
         }
-        guard let old = entries[i].value, old != value else { return }
-        let lines = entries[i].lines
-        if case .list(let items) = value, let edited = Self.editedList(lines, to: items, ending: ending) {
-            entries[i].lines = edited
-        } else {
-            var new = Self.render(name, value, ending: ending)
-            new[0] = NoteLines.content(new[0]) + (Self.read(lines)?.comment ?? "") + ending
+        guard let old = entries[i].value, old != value || !places.isEmpty else { return places.map(\.item) }
+        let lines = entries[i].lines, inLines = Self.listLines(lines), list = inLines ?? old.items(of: name).map { (item: $0, comment: "") }
+        let (items, taken) = ListPlace.arrange(list.map { (plain($0.item), $0.comment) }, to: Set(wanted.map(plain)), places.map { .init(item: $0.item.map(plain), next: $0.next) })
+        let new = wanted.filter { !items.contains(plain($0)) }, filled = ListPlace.taking(new.map(plain), places, taken)
+        // An item that stays keeps its spelling.
+        let order = zip(list, items).compactMap { line, next in next.map { $0 == plain(line.item) ? line.item : $0 } } + new
+        if case .list = value, inLines != nil, !order.isEmpty, !places.isEmpty || order == wanted {
+            entries[i].lines = Self.editedList(lines, items.enumerated().map { n, next in next == plain(list[n].item) ? .stays : next.map { .becomes($0) } ?? .goes }, adding: new, ending: ending)
+            entries[i].value = .list(order)
+            return filled
+        } else if old != value {
+            var new = Self.render(Self.spelledKey(lines[0]), value, ending: ending)
+            new[0] = NoteLines.content(new[0]) + (Self.read(lines)?.comments.joined() ?? "") + ending
             new.insert(contentsOf: lines.dropFirst().filter(Self.isComment), at: 1)
             entries[i].lines = new
         }
         entries[i].value = value
+        return filled
+    }
+
+    /// Takes comments off an entry's lines, also those after a value.
+    mutating func dropComments(at i: Int, where isGone: (String) -> Bool) {
+        let lines = entries[i].lines, comments = Self.read(lines)?.comments ?? []
+        let last = lines.lastIndex { !Self.isComment($0) && !NoteLines.isBlank($0) }
+        entries[i].lines = lines.enumerated().compactMap { n, line in
+            if Self.isComment(line) { return isGone(line) ? nil : line }
+            // One can be beside the name, and one behind a value that starts on the next line.
+            let beside = n == 0 && comments.first?.isEmpty == false ? comments.first : n == last ? comments.last : nil
+            let comment = (Self.listItem(line).flatMap(Self.split)?.comment ?? beside ?? "").trimmingCharacters(in: .whitespaces)
+            let text = NoteLines.trimmedEnd(line)
+            guard !comment.isEmpty, isGone(comment), text.hasSuffix(comment) else { return line }
+            return NoteLines.trimmedEnd(String(text.dropLast(comment.count))) + NoteLines.ending(line)
+        }
     }
 
     // MARK: Writing
 
-    private static func render(_ name: String, _ value: PropertyValue, ending: String) -> [String] {
+    /// `key` is the name as the file spells it, with its quotes.
+    private static func render(_ key: String, _ value: PropertyValue, ending: String) -> [String] {
         switch value {
-        case .text(let s): ["\(name): \(scalar(s))\(ending)"]
-        case .list([]): ["\(name): []\(ending)"]
-        case .list(let items): ["\(name):\(ending)"] + items.map { "  - \(scalar($0))\(ending)" }
+        case .text(let s): ["\(key): \(scalar(s))\(ending)"]
+        case .list([]): ["\(key): []\(ending)"]
+        case .list(let items): ["\(key):\(ending)"] + items.map { "  - \(scalar($0))\(ending)" }
         }
     }
 
-    /// Adds and drops only the lines of items that changed, which keeps comments and quoting in a block list.
-    private static func editedList(_ lines: [String], to items: [String], ending: String) -> [String]? {
-        guard !items.isEmpty, let last = lines.lastIndex(where: { listItem($0) != nil }) else { return nil }
-        let indent = lines[last].prefix { $0 == " " }
-        let old = lines.compactMap { listItem($0).flatMap(plainValue) }
-        var out = lines[...last].filter { line in listItem(line).flatMap(plainValue).map(items.contains) ?? true }
-        out += items.filter { !old.contains($0) }.map { "\(indent)- \(scalar($0))\(ending)" }
-        out += lines[(last + 1)...]
-        return out.compactMap { listItem($0).flatMap(plainValue) } == items ? out : nil
+    private static func spelledKey(_ line: String) -> String {
+        let content = NoteLines.content(line)
+        return NoteLines.trimmedEnd(String(content.dropLast((key(content)?.rest.count ?? 0) + 1)))
+    }
+
+    private enum LineChange { case stays, goes, becomes(String) }
+
+    /// The items of a block list with the comments beside them, in the order of their lines
+    private static func listLines(_ lines: [String]) -> [(item: String, comment: String)]? {
+        let items = lines.compactMap { listItem($0).flatMap(split) }.map { (item: $0.value, comment: $0.comment) }
+        return items.isEmpty ? nil : items
+    }
+
+    /// Changes only the lines of items that changed, which keeps the other comments and the quoting in a block list.
+    private static func editedList(_ lines: [String], _ changes: [LineChange], adding new: [String], ending: String) -> [String] {
+        let last = lines.lastIndex { listItem($0) != nil }!, indent = lines[last].prefix { $0 == " " }
+        func line(_ item: String, _ comment: String = "") -> String { "\(indent)- \(scalar(item))\(comment)\(ending)" }
+        var changes = changes[...]
+        return lines[...last].compactMap { text in
+            guard let (_, comment) = listItem(text).flatMap(split) else { return text }
+            switch changes.removeFirst() {
+            case .stays: return text
+            case .goes: return nil
+            case .becomes(let item): return line(item, comment)
+            }
+        } + new.map { line($0) } + lines[(last + 1)...]
     }
 
     /// Quotes a text that YAML would read as something else, in version 1.1 or 1.2. Whole numbers and dates stay plain,
@@ -193,19 +237,19 @@ struct NoteProperties: Sendable {
 
     private static func isComment(_ line: String) -> Bool { line.first { !$0.isWhitespace } == "#" }
 
-    /// The value on a property's lines, and the comment after it with the spaces in between
-    private static func read(_ lines: [String]) -> (value: PropertyValue, comment: String)? {
+    /// The value on a property's lines, and the comments beside the name and after the value, each with the spaces before it
+    private static func read(_ lines: [String]) -> (value: PropertyValue, comments: [String])? {
         guard var head = key(NoteLines.content(lines[0]))?.rest.trimmingCharacters(in: .whitespaces) else { return nil }
         var more = lines.dropFirst(), comment = ""
         if head.isEmpty || head.hasPrefix("#") {
             if !head.isEmpty { comment = " " + head }
             let filled = more.filter { !NoteLines.isBlank($0) && !isComment($0) }
-            guard let first = filled.first else { return (.text(""), comment) }
+            guard let first = filled.first else { return (.text(""), [comment, ""]) }
             let items = filled.compactMap(listItem)
             if !items.isEmpty {
                 guard items.count == filled.count, Set(filled.map { $0.prefix { $0 == " " }.count }).count == 1 else { return nil }
                 let values = items.compactMap { listItem($0) == nil && key($0) == nil ? plainValue($0) : nil }
-                return values.count == items.count ? (.list(values), comment) : nil
+                return values.count == items.count ? (.list(values), [comment, ""]) : nil
             }
             // The value starts on the next line.
             head = NoteLines.content(first).trimmingCharacters(in: .whitespaces)
@@ -217,6 +261,8 @@ struct NoteProperties: Sendable {
         for line in more {
             let part = NoteLines.content(line).trimmingCharacters(in: .whitespaces)
             if part.isEmpty { blanks += 1; continue }
+            // Behind the closing quote only comments can follow.
+            if part.hasPrefix("#"), split(text) != nil { continue }
             // In quotes a `#` is text, and a backslash joins two lines without a space. This reader does neither.
             if "\"'".contains(head.first!), part.hasPrefix("#") || text.last == "\\" { return nil }
             if part.hasPrefix("#") { continue }
@@ -227,7 +273,7 @@ struct NoteProperties: Sendable {
         // Nothing but whole-line comments may follow a comment.
         guard let (value, after) = head.hasPrefix("[") ? flowList(text) : split(text).map({ (.text($0.value), $0.comment) }),
               last.hasSuffix(after) else { return nil }
-        return (value, comment + after)
+        return (value, [comment, after])
     }
 
     /// A single value with an optional comment after it
@@ -312,4 +358,48 @@ struct NoteProperties: Sendable {
         "\\": "\\", "\"": "\"", "/": "/", " ": " ", "0": "\0", "a": "\u{07}", "b": "\u{08}", "t": "\t", "n": "\n", "v": "\u{0B}",
         "f": "\u{0C}", "r": "\r", "e": "\u{1B}", "N": "\u{85}", "_": "\u{A0}", "L": "\u{2028}", "P": "\u{2029}",
     ]
+}
+
+/// A place for one item in a list from the user's template
+struct ListPlace: Sendable {
+    /// The item on its line, nil while it has none
+    var item: String?
+    /// The item it gets, nil when it is empty
+    var next: String?
+
+    /// What each item of a list becomes, nil for one that goes, and the item that each place has then. The first item of a place's is its
+    /// own, and any other item is the user's or OpenBean's.
+    ///
+    /// Several places can come to one item. One of them keeps its line. One with a comment comes first, then one that has the item already, then
+    /// the first. When the item is also on a line of no place, both stay if nothing changes on the place's. Otherwise one line stays, which is
+    /// the place's only if it alone has a comment.
+    static func arrange(_ list: [(item: String, comment: String)], to wanted: Set<String>, _ places: [ListPlace]) -> (items: [String?], places: [String?]) {
+        var items = list.map { wanted.contains($0.item) ? $0.item : nil }, lines: [Int?] = []
+        for place in places {
+            let line = list.indices.first { list[$0].item == place.item && !lines.contains($0) }
+            lines.append(line)
+            if let line { items[line] = place.next.flatMap { wanted.contains($0) ? $0 : nil } }
+        }
+        func hasComment(_ i: Int) -> Bool { !list[i].comment.isEmpty }
+        let own = lines.compactMap { $0 }.sorted()
+        for item in Set(own.compactMap { items[$0] }) {
+            let rivals = own.filter { items[$0] == item }, others = list.indices.filter { !own.contains($0) && items[$0] == item }
+            let commented = rivals.filter(hasComment), first = commented.isEmpty ? rivals : commented
+            let best = first.first { list[$0].item == item } ?? first[0], isThere = list[best].item == item
+            let stays = isThere || others.isEmpty || hasComment(best) && !others.contains(where: hasComment)
+            // Words that the template says twice stay too.
+            for i in rivals where !stays || i != best && !(isThere && list[i].item == item) { items[i] = nil }
+            if stays, !isThere { for i in others { items[i] = nil } }
+        }
+        return (items, lines.map { $0.flatMap { items[$0] } })
+    }
+
+    /// Gives each new item at the end of the list to the first place without a line that wants it.
+    static func taking(_ new: [String], _ places: [ListPlace], _ items: [String?]) -> [String?] {
+        var items = items
+        for item in new {
+            if let i = places.indices.first(where: { items[$0] == nil && places[$0].next == item }) { items[i] = item }
+        }
+        return items
+    }
 }

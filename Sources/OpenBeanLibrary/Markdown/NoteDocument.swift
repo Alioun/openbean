@@ -77,6 +77,9 @@ public struct NoteDocument: Sendable {
         Set(userLines.compactMap { if case .opening(let key) = NoteMarker(NoteLines.content($0)) { key } else { nil } })
     }
 
+    /// Whether the line is a marker of a section, however it is spelled
+    public static func isMarker(_ line: String) -> Bool { NoteMarker(line) != nil }
+
     var userLines: [String] {
         blocks.flatMap { block -> [String] in
             if case .text(let lines) = block { lines } else { [] }
@@ -93,9 +96,12 @@ public struct NoteSection: Sendable {
 
     var contents: [String] { lines.map(NoteLines.content) }
 
+    /// The lines as the user would read them
+    var shown: [String] { NoteLines.trimmingBlankEnds(contents.map { PrivateTag.unescape(NoteMarker.unescape($0)) }) }
+
     /// The heading and the text below it, as the user would read them. Line endings are `\n`.
     public var content: (heading: String?, body: String) {
-        var lines = NoteLines.trimmingBlankEnds(contents.map { PrivateTag.unescape(NoteMarker.unescape($0)) })
+        var lines = shown
         var heading: String?
         if let first = lines.first, let text = NoteLines.heading(first) {
             heading = text
@@ -164,6 +170,13 @@ public struct NoteContent: Sendable {
         public var body: String
         /// A checkbox line the user adds to this section is a new to-do.
         public var holdsTodos: Bool
+        /// Whether it is text from the user's template, whose own tags count
+        private(set) var isBlock = false
+
+        init(blockWithKey key: String, body: String) {
+            self.init(key: key, body: body)
+            isBlock = true
+        }
 
         public init(key: String, heading: String? = nil, body: String, holdsTodos: Bool = false) {
             self.key = key
@@ -181,16 +194,22 @@ public struct NoteContent: Sendable {
 
         var lines: [String] {
             let title = heading.map { ["## " + $0.split(whereSeparator: \.isNewline).joined(separator: " "), ""] } ?? []
-            return (title + NoteLines.trimmingBlankEnds(NoteLines.contents(ofText: body)).map(NoteMarker.escape)).map { PrivateTag.escape($0) }
+            let text = title + NoteLines.trimmingBlankEnds(NoteLines.contents(ofText: body)).map(NoteMarker.escape)
+            return isBlock ? text : text.map { PrivateTag.escape($0) }
         }
     }
 
     public var properties: [NoteProperty]
     /// In the order they appear in a new note. A section with an empty body is left out.
     public var sections: [Section]
+    /// What each placeholder of the user's template stands for, to fill in again what the note has from a template
+    public var values: [String: String]
+    /// By property, what the items that OpenBean filled in become once there are no values any more
+    var places: [String: [ListPlace]] = [:]
 
-    public init(properties: [NoteProperty] = [], sections: [Section]) {
+    public init(properties: [NoteProperty] = [], sections: [Section], values: [String: String] = [:]) {
         self.properties = properties
         self.sections = sections
+        self.values = values
     }
 }

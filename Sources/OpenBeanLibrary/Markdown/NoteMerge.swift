@@ -22,13 +22,21 @@ extension NoteDocument {
     ///   value the user gave, changed or deleted stays. `title` is the exception: the library takes the user's title in, so
     ///   the title in `content` is always the later one.
     /// - A section or property that `content` no longer has goes away if it is untouched.
+    /// - Text and properties that OpenBean filled in from the user's template follow the same rules. They keep the template they were made
+    ///   from, and `content.values` has what its placeholders stand for.
     /// - `replacing` names sections the user agreed to have written again.
     public func merged(with content: NoteContent, since old: NoteSyncRecord, path: String, replacing: Set<String> = [],
                        resolve: NoteLink.Resolver) -> NoteMerge {
         var doc = self, record = old, newer: [String] = []
         record.accept(self, path: path, resolve: resolve)
+        let content = content.filled(record)
 
-        var sections = content.sections.filter { !$0.isEmpty }
+        // The template can show a section's text within text of its own.
+        let shown = Set(record.sections.values.compactMap(\.block).flatMap(\.shows)).subtracting(record.sections.keys)
+        // A part of the template keeps its place while its placeholders have no value.
+        var sections = content.sections.filter {
+            (!$0.isEmpty || !content.values.isEmpty && ($0.isBlock || record.bare.contains($0.key))) && !shown.contains($0.key)
+        }
         for i in sections.indices where !replacing.contains(sections[i].key) {
             let leftOut = record.leftOutOfNote.union(record.leftOut[sections[i].key]?.map(\.rawValue) ?? [])
             if leftOut.isEmpty { continue }
@@ -60,7 +68,7 @@ extension NoteDocument {
             if replacing.contains(key) {
                 record.leftOut[key] = nil
             } else if !open.contains(key) {
-                if let known = record.sections[key], let there {
+                if let known = record.sections[key], let there, !wanted.isBlock {
                     let goal = SectionFingerprint(wanted.lines, holdsTodos: wanted.holdsTodos, resolve: resolve)
                     if goal != SectionFingerprint(there.contents, holdsTodos: known.holdsTodos, resolve: resolve), goal != known.written { newer.append(key) }
                 }
@@ -79,12 +87,13 @@ extension NoteDocument {
                 if wanted.isEmpty { continue }
                 doc.insert(NoteSection(key: key, opening: NoteMarker.open(key) + ending, lines: lines.map { $0 + ending },
                                        closing: NoteMarker.close + ending),
-                           after: sections[..<n].map(\.key), before: sections[(n + 1)...].map(\.key))
+                           after: sections[..<n].filter { !$0.isBlock }.map(\.key), before: sections[(n + 1)...].filter { !$0.isBlock }.map(\.key))
             }
-            record.sections[key] = .init(writing: lines, holdsTodos: wanted.holdsTodos, resolve: resolve)
+            record.sections[key] = .init(writing: lines, holdsTodos: wanted.holdsTodos, block: record.sections[key]?.block, above: record.sections[key]?.above ?? 0,
+                                         resolve: resolve)
         }
 
-        doc.mergeProperties(content.properties, &record)
+        doc.mergeProperties(content, &record)
         record.describe(doc, path: path, resolve: resolve)
         return NoteMerge(document: doc, record: record, newerSections: newer)
     }
@@ -115,7 +124,8 @@ extension NoteDocument {
         }
     }
 
-    private mutating func mergeProperties(_ wanted: [NoteProperty], _ record: inout NoteSyncRecord) {
+    private mutating func mergeProperties(_ content: NoteContent, _ record: inout NoteSyncRecord) {
+        let wanted = content.properties, values = content.values
         for (name, known) in record.properties where !wanted.contains(where: { $0.name == name }) {
             // One the user deleted is remembered, so that it stays away.
             guard let now = property(name) else { continue }
@@ -131,19 +141,32 @@ extension NoteDocument {
         for var p in wanted {
             if case .list(let items) = p.value { p.value = .list(items.map { PropertyValue.plain($0, of: p.name) }) }
             var known = record.properties[p.name] ?? .init()
+            var places = content.places[p.name] ?? []
+            if !values.isEmpty {
+                let next = known.template?.filledItems(values, of: p.name)
+                places = next.map { zip(known.filled ?? $0.map { _ in nil }, $0).map(ListPlace.init) } ?? []
+                if next == nil { known.filled = nil }
+            }
+            func set(_ value: PropertyValue) {
+                let filled = setProperty(p.name, value, places: places)
+                if !values.isEmpty, !places.isEmpty { known.filled = filled }
+            }
             if properties?.entry(p.name) == nil {
                 // The user deleted it.
                 if record.properties[p.name] != nil { continue }
-                setProperty(p.name, p.value)
+                set(p.value)
                 known.written = p.value
             } else if let now = property(p.name) {
                 switch p.value {
                 case .list(let items):
                     let have = now.plainItems(of: p.name), ours = known.written?.items ?? []
                     let new = items.filter { !have.contains($0) && !known.leftOut.contains($0) }
+                    // An item the user wrote a second time is theirs.
+                    for i in places.indices where have.count(where: { $0 == places[i].item }) > 1 { places[i].item = nil }
                     func stays(_ item: String) -> Bool { !ours.contains(item) || items.contains(item) }
-                    if !new.isEmpty || !have.allSatisfy(stays) {
-                        setProperty(p.name, .list(now.items(of: p.name).filter { stays(PropertyValue.plain($0, of: p.name)) } + new))
+                    // Two items can also have changed places.
+                    if !new.isEmpty || !have.allSatisfy(stays) || places.contains(where: { $0.item != $0.next }) {
+                        set(.list(now.items(of: p.name).filter { stays(PropertyValue.plain($0, of: p.name)) } + new))
                     }
                     known.written = .list(ours.filter(items.contains) + new)
                     known.leftOut.removeAll { !items.contains($0) }
@@ -159,12 +182,13 @@ extension NoteDocument {
         }
     }
 
-    private mutating func setProperty(_ name: String, _ value: PropertyValue) {
+    @discardableResult
+    private mutating func setProperty(_ name: String, _ value: PropertyValue, places: [ListPlace] = []) -> [String?] {
         if properties == nil {
             properties = NoteProperties(ending: ending)
             if let first = firstLine, !NoteLines.isBlank(first) { blocks.insert(.text([ending]), at: 0) }
         }
-        properties!.set(name, value, ending: ending)
+        return properties!.set(name, value, places: places, ending: ending)
     }
 
     private var firstLine: String? {
@@ -252,6 +276,26 @@ extension NoteDocument {
             if NoteLines.ending(s.closing).isEmpty { s.closing += ending }
             blocks[i] = .section(s)
         }
+    }
+}
+
+extension NoteContent {
+    /// Adds what the note has from the user's template, filled in with the values of now.
+    fileprivate func filled(_ record: NoteSyncRecord) -> Self {
+        var out = self
+        out.sections.removeAll { record.unlisted.contains($0.key) }
+        guard !values.isEmpty else { return out }
+        out.sections = record.sections.sorted { $0.key < $1.key }.compactMap { key, s in s.block?.section(key, values) } + out.sections
+        for (name, known) in record.properties.sorted(by: { $0.key < $1.key }) {
+            guard let value = known.template?.filled(values, of: name) else { continue }
+            guard let i = out.properties.firstIndex(where: { $0.name == name }) else { out.properties.append(NoteProperty(name, value)); continue }
+            if case .list(let items) = value, case .list(let own) = out.properties[i].value {
+                out.properties[i].value = .list(items + own.filter { !items.contains(PropertyValue.plain($0, of: name)) })
+            } else {
+                out.properties[i].value = value
+            }
+        }
+        return out
     }
 }
 

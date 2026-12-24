@@ -20,6 +20,14 @@ enum PrivateTag {
         }
     }
 
+    /// `isOwn` gets the place of each tag with its backslashes, as offsets in UTF-8. Those it wants stay as they are.
+    static func escape(_ line: String, unless isOwn: (Range<Int>) -> Bool) -> String {
+        replacing(line) { _, slashes in
+            let start = line.utf8.distance(from: line.startIndex, to: slashes.startIndex), end = start + slashes.utf8.count + "#private".utf8.count
+            return isOwn(start..<end) ? String(slashes) : String(repeating: "\\", count: 2 * slashes.count + 1)
+        }
+    }
+
     static func unescape(_ line: String) -> String {
         replacing(line) { _, slashes in String(isTag(slashes) ? slashes : slashes.prefix(slashes.count / 2)) }
     }

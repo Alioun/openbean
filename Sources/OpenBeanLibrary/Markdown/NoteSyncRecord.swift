@@ -15,6 +15,10 @@ public struct NoteSyncRecord: Codable, Equatable, Sendable {
         public internal(set) var seen: PropertyValue?
         /// List items the user took out
         var leftOut: [String] = []
+        /// The value with its placeholders, when the user's template has the property
+        var template: PropertyValue?
+        /// The item that each place in such a list has a line for
+        var filled: [String?]?
 
         /// Takes in the value the file has now.
         mutating func see(_ now: PropertyValue?, of name: String) {
@@ -37,13 +41,21 @@ public struct NoteSyncRecord: Codable, Equatable, Sendable {
         var todos: Set<TodoID>
         /// The user deleted the section or one of its markers.
         public internal(set) var isRemoved = false
+        /// The part of the user's template that is filled in here
+        var block: NoteBlock?
+        /// How many other sections with its key are above it. The user's text and template can have some.
+        var above = 0
+        /// What the others say, above it and below
+        var others: [String] = []
 
         public var isEdited: Bool { edit != nil }
 
-        init(writing lines: [String], holdsTodos: Bool, resolve: NoteLink.Resolver) {
+        init(writing lines: [String], holdsTodos: Bool, block: NoteBlock? = nil, above: Int = 0, resolve: NoteLink.Resolver) {
             written = SectionFingerprint(lines, holdsTodos: holdsTodos, resolve: resolve)
             self.holdsTodos = holdsTodos
             todos = written.ids
+            self.block = block
+            self.above = above
         }
     }
 
@@ -77,6 +89,10 @@ public struct NoteSyncRecord: Codable, Equatable, Sendable {
     /// The last state of lines that are gone from the file but may come back
     var gone: [String: [TodoCopy]] = [:]
     var privateTags = PrivateTags()
+    /// The sections that the user's template gave a place, and those of them that have no heading of their own
+    var placed: Set<String> = [], bare: Set<String> = []
+    /// The sections that the template left out when the note was new
+    var unlisted: Set<String> = []
 
     /// For a note that doesn't exist yet
     public init(noteID: String, path: String) {
@@ -84,11 +100,19 @@ public struct NoteSyncRecord: Codable, Equatable, Sendable {
         self.path = path
     }
 
-    /// For a note OpenBean built from a template. The sections are its own and the rest of the file is the user's.
-    public init(noteID: String, path: String, writing document: NoteDocument, todoSections: Set<String>, resolve: NoteLink.Resolver) {
+    /// For a note OpenBean built. From a template, what stands for its placeholders is OpenBean's, and the rest of the file is the user's.
+    public init(noteID: String, path: String, writing document: NoteDocument, arranged: NoteArrangement? = nil, todoSections: Set<String>,
+                resolve: NoteLink.Resolver) {
         self.init(noteID: noteID, path: path)
-        for s in document.sections where sections[s.key] == nil {
-            sections[s.key] = Section(writing: s.contents, holdsTodos: todoSections.contains(s.key), resolve: resolve)
+        if let arranged {
+            (placed, bare, unlisted) = (arranged.placed, arranged.bare, arranged.unlisted)
+            for (name, template) in arranged.properties { properties[name] = Property(written: document.property(name), template: template, filled: arranged.items[name]) }
+        }
+        for key in Set(document.sections.map(\.key)) {
+            let above = arranged == nil ? 0 : arranged!.above[key], same = document.sections.filter { $0.key == key }
+            guard let above, same.indices.contains(above) else { continue }
+            sections[key] = Section(writing: same[above].contents, holdsTodos: todoSections.contains(key), block: arranged?.blocks[key], above: above,
+                                    resolve: resolve)
         }
         accept(document, path: path, resolve: resolve)
     }
@@ -104,11 +128,14 @@ public struct NoteSyncRecord: Codable, Equatable, Sendable {
     mutating func describe(_ document: NoteDocument, path: String, resolve: NoteLink.Resolver) {
         self.path = path
         for key in sections.keys {
+            let same = document.indices(of: key)
             guard let i = document.index(of: key, in: self, resolve), case .section(let s) = document.blocks[i] else {
                 sections[key]!.isRemoved = true
                 continue
             }
             var section = sections[key]!
+            section.above = same.count { $0 < i }
+            section.others = same.filter { $0 != i }.map(document.sectionText)
             let now = SectionFingerprint(s.contents, holdsTodos: section.holdsTodos, resolve: resolve)
             let out = section.todos.union(leftOut[key] ?? []).subtracting(now.ids)
             leftOut[key] = out.isEmpty ? nil : out.sorted { $0.rawValue < $1.rawValue }
@@ -138,14 +165,41 @@ extension NoteDocument {
         var copy: NoteSyncRecord.TodoCopy
     }
 
-    /// The block that is OpenBean's section, when a copy of it exists too
+    func indices(of key: String) -> [Int] {
+        blocks.indices.filter { if case .section(let s) = blocks[$0] { s.key == key } else { false } }
+    }
+
+    /// OpenBean's sections in a file that nobody changed since the record was made
+    func sections(of record: NoteSyncRecord) -> [NoteSection] {
+        var seen: [String: Int] = [:]
+        return sections.filter { s in
+            defer { seen[s.key, default: 0] += 1 }
+            return record.sections[s.key].map { !$0.isRemoved && $0.above == seen[s.key, default: 0] } ?? false
+        }
+    }
+
+    /// What the section at this block says, to find it again
+    func sectionText(_ i: Int) -> String {
+        guard case .section(let s) = blocks[i] else { return "" }
+        return SectionFingerprint(s.contents, holdsTodos: false) { _ in nil }.digest
+    }
+
+    /// The block that is OpenBean's section, when others with its key exist too. Nil when only those are left.
     func index(of key: String, in record: NoteSyncRecord, _ resolve: NoteLink.Resolver) -> Int? {
-        let found = blocks.indices.filter { if case .section(let s) = blocks[$0] { s.key == key } else { false } }
-        guard found.count > 1, let known = record.sections[key] else { return found.first }
-        return found.first { i in
+        let found = indices(of: key)
+        guard let known = record.sections[key], found.count > 1 || !known.others.isEmpty else { return found.first }
+        // The others can have the same text, so the place counts first.
+        let usual = found.indices.contains(known.above) ? [found[known.above]] : []
+        var others = known.others, left = usual + found.filter { !usual.contains($0) }
+        for i in left.reversed() {
+            guard let at = others.firstIndex(of: sectionText(i)) else { continue }
+            others.remove(at: at)
+            left.removeAll { $0 == i }
+        }
+        return left.first { i in
             guard case .section(let s) = blocks[i] else { return false }
             return SectionFingerprint(s.contents, holdsTodos: known.holdsTodos, resolve: resolve).keepsArrangement(of: known.edit ?? known.written)
-        } ?? found.first
+        } ?? left.first
     }
 
     /// Every checkbox line in the file with the section it is in
@@ -195,6 +249,20 @@ extension NoteDocument {
     }
 }
 
+extension NoteDocument {
+    /// What a file that nobody changed since the record was made has from the user's template: everything outside OpenBean's sections, the
+    /// properties and items that it didn't write, and the parts that it fills in, with their placeholders.
+    func usersText(since record: NoteSyncRecord) -> [String] {
+        let beside = blocks.flatMap { block -> [String] in if case .text(let lines) = block { lines } else { [] } }
+        let properties = (properties?.entries ?? []).flatMap { entry in
+            guard let name = entry.name, let known = record.properties[name], let value = entry.value else { return entry.lines }
+            return value == known.written ? [] : value.items(of: name).filter { known.written?.items.contains(PropertyValue.plain($0, of: name)) != true }
+        }
+        let blocks = record.sections.values.compactMap(\.block?.template), values = record.properties.values.compactMap(\.template)
+        return (properties + beside).map(NoteLines.content) + blocks + values.flatMap(\.items)
+    }
+}
+
 extension PropertyValue {
     /// The items as the file spells them. Tags may also stand in one text, separated by commas or spaces.
     func items(of name: String) -> [String] {
@@ -206,5 +274,5 @@ extension PropertyValue {
     func plainItems(of name: String) -> [String] { items(of: name).map { Self.plain($0, of: name) } }
 
     /// A tag may carry a `#`.
-    static func plain(_ item: String, of name: String) -> String { name == "tags" && item.hasPrefix("#") ? String(item.dropFirst()) : item }
+    static func plain(_ item: String, of name: String) -> String { name == "tags" ? String(item.drop { $0 == "#" }) : item }
 }
