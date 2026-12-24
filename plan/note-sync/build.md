@@ -8,8 +8,8 @@ This file tracks the build of the [note sync spec](spec.md). The spec says what 
 |---|---|---|
 | Shared to-do types | Landed | `cf961b7`, `0e39cf6` |
 | 0. Dictation out of note transcripts | Landed | `76eb227`, `8a9beb5` |
-| 1. Stable conversations and to-dos | In review | |
-| 2. Labels | Waiting | |
+| 1. Stable conversations and to-dos | Landed | `3f54841` to `819c416` |
+| 2. Labels | Building | |
 | 3. Markdown sections, as a library | Landed | `a81438d`, `dcf52c5` |
 | 4. Vault writer | Waiting | |
 | 5. Reading back | Waiting | |
