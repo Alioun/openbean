@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import OpenBeanLibrary
 
 /// 每条录音写进知识库文件夹的 Markdown 笔记：模板渲染和文件名
 public enum NoteTemplate {
@@ -167,15 +168,22 @@ public enum NoteTemplate {
         render(template, values.dictionary)
     }
 
+    /// 去掉开头的说明注释；从已有笔记复制来的分区标记不是说明，不管怎么写
+    static func withoutHelp(_ template: String) -> String {
+        guard template.hasPrefix("<!--"), let r = template.range(of: "-->"),
+              !template[..<r.upperBound].split(whereSeparator: \.isNewline).contains(where: { NoteDocument.isMarker(String($0)) }) else { return template }
+        return String(template[r.upperBound...].drop(while: \.isNewline))
+    }
+
     /// 渲染模板：先处理 `{{#name}}…{{/name}}` 段落（值为空时整段去掉），再一次性替换 `{{name}}`。
     /// 替换进去的值不会再被当成模板（转写里出现 `{{title}}` 也原样保留）；不认识的占位符原样保留。
     public static func render(_ template: String, _ values: [String: String]) -> String {
+        NotePlaceholder.fill(keepingBlocks(withoutHelp(template), values)) { values[$0] }
+    }
+
+    /// 只处理段落
+    static func keepingBlocks(_ template: String, _ values: [String: String]) -> String {
         var t = template
-        // 去掉开头的说明注释
-        if t.hasPrefix("<!--"), let r = t.range(of: "-->") {
-            t = String(t[r.upperBound...])
-            while t.first?.isNewline == true { t.removeFirst() }
-        }
         // 独占一行的段落标记连同换行一起去掉，免得留下空行
         t = t.replacingOccurrences(of: #"(?m)^[ \t]*(\{\{[#/][a-z_]+\}\})[ \t]*\n"#, with: "$1", options: .regularExpression)
         // 段落
@@ -185,18 +193,7 @@ public enum NoteTemplate {
             let keep = !(values[String(t[name])] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             t.replaceSubrange(whole, with: keep ? String(t[body]) : "")
         }
-        // 占位符
-        let ph = try! NSRegularExpression(pattern: #"\{\{\s*([a-z_]+)\s*\}\}"#)
-        var out = ""
-        var last = t.startIndex
-        for m in ph.matches(in: t, range: NSRange(t.startIndex..., in: t)) {
-            guard let whole = Range(m.range, in: t), let name = Range(m.range(at: 1), in: t) else { continue }
-            out += t[last..<whole.lowerBound]
-            out += values[String(t[name])] ?? String(t[whole])
-            last = whole.upperBound
-        }
-        out += t[last...]
-        return out
+        return t
     }
 
     /// YAML 双引号字符串

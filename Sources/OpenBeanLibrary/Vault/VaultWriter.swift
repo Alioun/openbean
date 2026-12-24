@@ -199,15 +199,18 @@ struct VaultWriter {
         try reached(.read, path)
 
         let resolve = finder.resolver(from: path)
-        let wanted = text(doc, NoteLinks(style: kind.links, source: path, paths: paths))
-        let merge: NoteMerge
-        if state == nil, let arranged = wanted.arranged {
-            let draft = NoteDocument(arranged.text), todos = Set(wanted.content.sections.filter(\.holdsTodos).map(\.key))
-            merge = draft.merged(with: wanted.content, since: NoteSyncRecord(noteID: id, path: path, writing: draft, arranged: arranged, todoSections: todos, resolve: resolve),
-                                 path: path, resolve: resolve)
-        } else {
-            merge = doc.merged(with: wanted.content, since: state?.record ?? NoteSyncRecord(noteID: id, path: path), path: path, resolve: resolve)
+        var wanted = text(doc, NoteLinks(style: kind.links, source: path, paths: paths))
+        var base = doc, since = state?.record ?? NoteSyncRecord(noteID: id, path: path)
+        if let arranged = wanted.arranged {
+            if state == nil {
+                base = NoteDocument(arranged.text)
+                let todos = Set(wanted.content.sections.filter(\.holdsTodos).map(\.key))
+                since = NoteSyncRecord(noteID: id, path: path, writing: base, arranged: arranged, todoSections: todos, resolve: resolve)
+            }
+            let bare = Set(base.sections.filter { $0.content.heading == nil }.map(\.key))
+            for i in wanted.content.sections.indices where bare.contains(wanted.content.sections[i].key) { wanted.content.sections[i].heading = nil }
         }
+        let merge = base.merged(with: wanted.content, since: since, path: path, resolve: resolve)
         let new = Data(merge.document.text.utf8), next = VaultRecord.State(record: merge.record, digest: VaultFolder.digest(new))
         var record = records[id] ?? VaultRecord(id: id)
         if new == data {

@@ -120,6 +120,10 @@ public enum VaultID {
     public static let openTodos = "open-todos"
     public static func conversation(_ ref: ConversationRef) -> String { ref.description }
     public static func transcript(_ ref: ConversationRef) -> String { "\(ref)/transcript" }
+    /// Nil when the id is another kind of note's
+    public static func conversation(ofTranscript id: String) -> ConversationRef? {
+        id.hasSuffix("/transcript") ? ConversationRef(String(id.dropLast("/transcript".count))) : nil
+    }
     /// `day` is a key such as `2026-12-18`.
     public static func day(_ day: String) -> String { dayPrefix + day }
 }
