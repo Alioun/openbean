@@ -42,6 +42,16 @@
         }
       }
     },
+    "%@ “Summarise anyway” sends this conversation to the LLM service set in Settings for this one summary.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@「仍要摘要」会把这段对话发给设置里的大模型服务，只用来写这一份摘要。"
+          }
+        }
+      }
+    },
     "%lld": {
       "localizations": {
         "zh-Hans": {
@@ -1082,6 +1092,16 @@
         }
       }
     },
+    "Close OpenBean, open it again and try once more. If this iPhone is full, free up some space first.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请退出 OpenBean，重新打开后再试一次。如果这台 iPhone 空间已满，请先腾出一些空间。"
+          }
+        }
+      }
+    },
     "Cloud or network service": {
       "localizations": {
         "zh-Hans": {
@@ -1302,6 +1322,16 @@
         }
       }
     },
+    "Couldn't delete %lld recordings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有 %lld 条录音没能删除"
+          }
+        }
+      }
+    },
     "Couldn't delete from the recorder. Try again in a moment.": {
       "localizations": {
         "zh-Hans": {
@@ -1312,12 +1342,32 @@
         }
       }
     },
+    "Couldn't delete the recording": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没能删除这条录音"
+          }
+        }
+      }
+    },
     "Couldn't read the list of recordings on the recorder. Try Sync again.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "没能读到录音豆上的录音列表。请再同步一次。"
+          }
+        }
+      }
+    },
+    "Couldn't save the label, so the old one still applies. Check available disk space and try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存标签，仍按原来的标签处理。请检查磁盘可用空间后重试。"
           }
         }
       }
@@ -2202,6 +2252,26 @@
         }
       }
     },
+    "Label": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标签"
+          }
+        }
+      }
+    },
+    "Label of “%@”": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」的标签"
+          }
+        }
+      }
+    },
     "Later": {
       "localizations": {
         "zh-Hans": {
@@ -2532,6 +2602,26 @@
         }
       }
     },
+    "No summary was written because OpenBean couldn't save to its library. Check available disk space and try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有写摘要：OpenBean 无法保存到录音库。请检查磁盘可用空间后重试。"
+          }
+        }
+      }
+    },
+    "No summary was written, because a private conversation is only summarised by a model on your own devices.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有写摘要：私密的对话只由你自己设备上的模型摘要。"
+          }
+        }
+      }
+    },
     "No summary yet. Summaries use the LLM service set in Settings; the transcript is sent to it.": {
       "localizations": {
         "zh-Hans": {
@@ -2752,6 +2842,16 @@
         }
       }
     },
+    "OK": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "好"
+          }
+        }
+      }
+    },
     "Off in settings": {
       "localizations": {
         "zh-Hans": {
@@ -2848,6 +2948,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开「设置」App"
+          }
+        }
+      }
+    },
+    "OpenBean couldn't read this conversation's saved label, so it counts as private until you pick another one.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBean 读不出这段对话存下的标签，在你另选一个之前按私密处理。"
           }
         }
       }
@@ -3022,6 +3132,16 @@
         }
       }
     },
+    "Personal": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "个人"
+          }
+        }
+      }
+    },
     "Personal word list": {
       "localizations": {
         "zh-Hans": {
@@ -3098,6 +3218,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "上一个有录音的日子：%@"
+          }
+        }
+      }
+    },
+    "Private": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "私密"
           }
         }
       }
@@ -3792,6 +3922,26 @@
         }
       }
     },
+    "Summarise anyway": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仍要摘要"
+          }
+        }
+      }
+    },
+    "Summarise “%@” anyway": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仍要摘要「%@」"
+          }
+        }
+      }
+    },
     "Summarised": {
       "localizations": {
         "zh-Hans": {
@@ -4038,6 +4188,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "检查端侧模型"
+          }
+        }
+      }
+    },
+    "Text from this conversation already went to a cloud service. What was sent stays there.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这段对话的文字已经发给过云端服务，发出去的内容会留在那里。"
           }
         }
       }
@@ -4512,6 +4672,16 @@
         }
       }
     },
+    "These notes still quote a private conversation. OpenBean left them as they are, because you edited them or chose another folder since.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些笔记里还有私密对话的原话。你改过它们，或者后来换了文件夹，所以 OpenBean 没有动它们。"
+          }
+        }
+      }
+    },
     "They sync when the Heart bean goes back in its case.": {
       "localizations": {
         "zh-Hans": {
@@ -4558,6 +4728,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "这段对话已经不在了"
+          }
+        }
+      }
+    },
+    "This conversation is private, so its transcript stays in OpenBean.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这段对话是私密的，转写只留在 OpenBean 里。"
+          }
+        }
+      }
+    },
+    "This conversation or the chosen model has changed, so no summary was written. Choose “Summarise anyway” again if you still want one.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这段对话或选用的模型变了，所以没有写摘要。如果还想要，请再选一次「仍要摘要」。"
           }
         }
       }
@@ -4628,6 +4818,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "这条录音已经不在这台 iPhone 上了。"
+          }
+        }
+      }
+    },
+    "This recording is private and the chosen model runs outside your devices, so no summary was written.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这条录音是私密的，而选用的模型不在你自己的设备上，所以没有写摘要。"
           }
         }
       }
@@ -5258,6 +5458,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wi‑Fi 同步已取消。蓝牙同步会从停下的地方接着传。"
+          }
+        }
+      }
+    },
+    "Work": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作"
           }
         }
       }

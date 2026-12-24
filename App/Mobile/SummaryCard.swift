@@ -15,35 +15,38 @@ struct SummaryCard: View {
     var body: some View {
         let summary = notes.summary(id)
         let todos = notes.listedTodos(ofRecording: id)
-        Section {
-            if let s = summary {
-                VStack(alignment: .leading, spacing: 8) {
-                    if !s.title.isEmpty { Text(s.title).font(.headline) }
-                    Text(s.summary).fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.vertical, 2)
-                if !s.keyPoints.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Key points").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                        ForEach(s.keyPoints, id: \.self) { p in
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(verbatim: "•").foregroundStyle(.secondary)
-                                Text(p).fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
+        // The label control says why there is no summary, and holds the button that asks for one
+        if summary != nil || notes.summarizing[id] != nil || notes.errors[id] != nil || !notes.waitsForPermission(id) {
+            Section {
+                if let s = summary {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if !s.title.isEmpty { Text(s.title).font(.headline) }
+                        Text(s.summary).fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.vertical, 2)
+                    if !s.keyPoints.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Key points").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                            ForEach(s.keyPoints, id: \.self) { p in
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    Text(verbatim: "•").foregroundStyle(.secondary)
+                                    Text(p).fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    PausedTodosNote(todos: todos)
+                    ForEach(todos) { TodoRow(todo: $0, notes: notes) }
                 }
-                PausedTodosNote(todos: todos)
-                ForEach(todos) { TodoRow(todo: $0, notes: notes) }
-            }
-            state(summary)
-        } header: {
-            HStack {
-                Text("Summary")
-                Spacer()
-                if summary != nil, !todos.isEmpty, let done = todos.doneCount {
-                    Text(done == todos.count ? String(localized: "All done") : String(localized: "\(todos.count - done) to do"))
+                state(summary)
+            } header: {
+                HStack {
+                    Text("Summary")
+                    Spacer()
+                    if summary != nil, !todos.isEmpty, let done = todos.doneCount {
+                        Text(done == todos.count ? String(localized: "All done") : String(localized: "\(todos.count - done) to do"))
+                    }
                 }
             }
         }
@@ -69,27 +72,34 @@ struct SummaryCard: View {
                     Label("Writing the summary…", systemImage: "sparkles")
                 }
             }
-        } else if let e = notes.errors[id] {
-            VStack(alignment: .leading, spacing: 8) {
-                Label {
-                    Text(e).fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                }
-                Button("Try again") { notes.summarize(id) }
-            }
-        } else if summary == nil {
-            if notes.canSummarize(recording) {
+        } else {
+            let error = notes.errors[id]
+            if let error {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("No summary yet. Summaries use the LLM service set in Settings; the transcript is sent to it.")
-                        .font(.callout).foregroundStyle(.secondary)
-                    Button("Generate summary", systemImage: "sparkles") { notes.summarize(id) }
+                    Label {
+                        Text(error.message).fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    }
+                    if error.conversation == nil { Button("Try again") { notes.summarize(id) } }
                 }
-            } else if recording.transcribed {
-                Text("Nothing to summarise: no speech was found.").foregroundStyle(.secondary)
-            } else {
-                Text("A summary can be written once the recording is transcribed.").foregroundStyle(.secondary)
             }
+            // One conversation's error doesn't take the place of the recording's own button
+            if summary == nil, error == nil || error?.conversation != nil, !notes.waitsForPermission(id) { missingSummary }
+        }
+    }
+
+    @ViewBuilder private var missingSummary: some View {
+        if notes.canSummarize(recording) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("No summary yet. Summaries use the LLM service set in Settings; the transcript is sent to it.")
+                    .font(.callout).foregroundStyle(.secondary)
+                Button("Generate summary", systemImage: "sparkles") { notes.summarize(id) }
+            }
+        } else if recording.transcribed {
+            Text("Nothing to summarise: no speech was found.").foregroundStyle(.secondary)
+        } else {
+            Text("A summary can be written once the recording is transcribed.").foregroundStyle(.secondary)
         }
     }
 }

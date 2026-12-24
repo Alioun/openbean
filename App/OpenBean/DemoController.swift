@@ -134,6 +134,8 @@ final class DemoController {
         case "long": return all.max { $0.duration < $1.duration }?.id
         // 切成多段对话的录音（段最多的那条）
         case "segmented": return all.max { lib.conversations.conversations($0.id).count < lib.conversations.conversations($1.id).count }?.id
+        // 只有一段、私密、还没有摘要的录音（配 -llmBackend claudeCode 看「仍要摘要」）
+        case "private": return all.first { lib.conversations.conversations($0.id).count == 1 && lib.conversations.holdsPrivate($0.id) }?.id
         case "none": return nil
         default: return UInt32(what)
         }

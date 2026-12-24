@@ -49,7 +49,13 @@ extension NoteService {
         c.isPrivate && lacksSummary(c, of: id) && backend?.sendsTextOffDevice == true
     }
 
-    /// The user allows one request with this private conversation. Later ones leave it out again.
+    /// Every conversation of this recording is private and waits for a model on the device or for the user's permission
+    func waitsForPermission(_ id: UInt32) -> Bool {
+        let spoken = library?.conversations.conversations(id).filter { $0.kind == nil } ?? []
+        return !spoken.isEmpty && spoken.allSatisfy { canSummarizeAnyway($0, of: id) }
+    }
+
+    /// The user allows one summary of this private conversation, by the service chosen now. Later ones leave it out again.
     func summarizeAnyway(_ ref: ConversationRef) {
         let id = ref.recording
         guard summarizing[id] == nil, let backend, let c = library?.conversations.conversation(ref) else { return }
@@ -72,9 +78,9 @@ extension NoteService {
         func quotes(private wanted: Bool) -> [NoteRules.Quote] {
             let lines = segments.indices.filter { hidden.contains($0) == wanted }.flatMap { NoteRules.Quote.all(segments[$0]) }
             // Marks quote the text with its filler words, whatever the setting is
-            let marks = [segments.map(\.text), segments.map { $0.raw ?? $0.text }].flatMap { texts in
+            let marks = [segments.map(\.text), segments.map { $0.raw ?? $0.text }].flatMap { wording in
                 DiaryMark.collect(recording: id, recordingStart: r.start, conversations: file.segments.filter { $0.isPrivate == wanted },
-                                  spans: segments.map { ($0.start, $0.end) }, texts: texts)
+                                  spans: segments.map { ($0.start, $0.end) }, texts: segments.map(\.text), wording: wording)
             }
             return lines + marks.map { .init($0) }
         }

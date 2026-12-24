@@ -61,6 +61,13 @@ struct NoteRecord: Codable {
     }
 }
 
+/// 手动摘要失败的原因
+struct SummaryError {
+    var message: String
+    /// 失败的是这一段的「仍要摘要」：要重试，去它的标签那里再点一次。整条录音的「重试」不会给它写摘要
+    var conversation: ConversationRef?
+}
+
 /// 录音摘要 + 知识库笔记。
 /// 任务排成一队依次执行，免得同时下载的几条录音一起压到本机模型上。
 ///
@@ -72,7 +79,7 @@ final class NoteService {
     /// 正在摘要的录音 → 进度（0…1）
     private(set) var summarizing: [UInt32: Double] = [:]
     /// 手动摘要失败的原因（自动摘要失败只写日志）
-    private(set) var errors: [UInt32: String] = [:]
+    private(set) var errors: [UInt32: SummaryError] = [:]
     /// 补写笔记的进度
     private(set) var backfill: (done: Int, total: Int)?
     /// 摘要变了就加一，界面靠它刷新（缓存本身不参与观察，免得在界面刷新时改状态）
@@ -399,7 +406,7 @@ final class NoteService {
             fail(id, manual, String(localized: "This recording is private and the chosen model runs outside your devices, so no summary was written."))
         case Summarizer.Failure.tooShort:
             Log.write("跳过摘要 \(id)：转写太短")
-            if manual { errors[id] = String(localized: "This recording is too short to summarise.") }
+            if manual { errors[id] = SummaryError(message: String(localized: "This recording is too short to summarise.")) }
         case is DiaryService.TranscriptChanged:
             fail(id, manual, String(localized: "This recording's conversations don't match its transcript yet. Try again after the next sync."))
         case is NotSaved:
@@ -416,7 +423,10 @@ final class NoteService {
     /// 用户允许为这一段私密对话写一份摘要（「仍要摘要」）。排队的时候这段的话或选的模型变了，就不发
     func runAnyway(_ allowed: SummaryPermission) async {
         let id = allowed.conversation.recording
-        defer { summarizing[id] = nil }
+        defer {
+            summarizing[id] = nil
+            errors[id]?.conversation = allowed.conversation
+        }
         guard let library, let r = library.recordings.first(where: { $0.id == id }),
               let backend = await readyBackend(id, manual: true) else { return }
         summarizing[id] = 0.02
@@ -572,7 +582,7 @@ final class NoteService {
     }
 
     private func fail(_ id: UInt32, _ manual: Bool, _ message: String) {
-        if manual { errors[id] = message }
+        if manual { errors[id] = SummaryError(message: message) }
         Log.write("摘要 \(id)：\(message)")
     }
 
@@ -704,7 +714,7 @@ final class NoteService {
               noSummary: noSummaryText)
     }
     static var noSummaryText: String {
-        String(localized: "No summary was written, because a private conversation is only summarized by a model on your own devices.")
+        String(localized: "No summary was written, because a private conversation is only summarised by a model on your own devices.")
     }
 
     /// 已写过的笔记文件（在当前笔记文件夹里且还在）

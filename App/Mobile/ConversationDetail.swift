@@ -45,8 +45,18 @@ struct ConversationDetailView: View {
                         if let s = c.summary?.summary, !s.isEmpty {
                             Text(s).textSelection(.enabled)
                         }
+                        // In here because a list row of its own would stay visible while it has nothing to list
+                        if c.isPrivate { NotesQuotingPrivate(library: library, recording: r.id) }
                     }
                     .padding(.vertical, 2)
+                    ConversationLabelControl(library: library, recording: r.id, conversation: c)
+                    if library.notes.summarizing[r.id] != nil {
+                        ProgressView { Text("Writing the summary…") }
+                    } else if let e = library.notes.errors[r.id], e.conversation == ConversationRef(recording: r.id, uid: c.uid) {
+                        Label { Text(e.message).fixedSize(horizontal: false, vertical: true) } icon: {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        }
+                    }
                 }
                 Section {
                     if range.isEmpty {

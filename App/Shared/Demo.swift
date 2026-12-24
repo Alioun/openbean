@@ -8,7 +8,7 @@
 //   state/connected|searching|connecting|failed|bluetooth-off|no-permission|lost|syncing|sync-failed|dictating|recording|low-battery|charging
 //   hud/hidden|starting|listening|polishing|wrapping|typed|copied|nothing|error
 //   page/today|library|dictation|recorder（overview 同 today）   today/<天数，负数往前>   settings/heart|voice|polish|library|agent|about（设置窗口）
-//   select/summary|untranscribed|ondevice|long|segmented|none   search/<词>   filter/all|onRecorder|untranscribed|todos
+//   select/summary|untranscribed|ondevice|long|segmented|private|none   search/<词>   filter/all|onRecorder|untranscribed|todos
 //   play/<秒>|off   todo/check|clear   onboarding/<0–4>   close/onboarding|main|settings   window/main|onboarding/<宽>x<高>   appearance/light|dark|auto
 //   trusted/yes|no   models/ready|missing|downloading   menu/open   ping   quit
 //   sync/downloading|transcribing|diary|llm-down|cleanup-busy|cleaned|failed|finished|finished-expanded|none（心力模式页的四步条）
@@ -93,7 +93,7 @@ enum DemoData {
     }
 
     /// 假数据的版本：specs、台词、生成的文件改了就加 1
-    static let dataVersion = 5
+    static let dataVersion = 6
 
     /// 可重现的随机数（SplitMix64）：同一天生成的数据完全一样
     struct RNG {
@@ -164,6 +164,12 @@ enum DemoData {
              parts: [("reading", 90, 300), ("errands2", 21_000, 40)]),
     ]
 
+    /// 各话题的标签。1:1 标成私密前发给过云端；随手记是私密的，还没有摘要。别的没标（算个人）
+    static let labels: [String: (value: ConversationLabel, source: LabelSource, sent: Bool)] = [
+        "roadmap": (.work, .summarizer, false), "growth2": (.work, .summarizer, false), "standup": (.work, .summarizer, false),
+        "supplier": (.work, .manual, false), "oneonone": (.private, .manual, true), "errands": (.private, .manual, false),
+    ]
+
     static func seed() {
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
@@ -208,6 +214,13 @@ enum DemoData {
                         if k.count > 1 { conv.segments[j].summary?.title += "（\(j + 1)/\(k.count)）" }
                         conv.segments[j].kind = cs.1
                         conv.segments[j].summaryModel = "qwen3-8b"
+                    }
+                }
+                for (i, t) in topics.enumerated() {
+                    guard let t, let label = labels[t] else { continue }
+                    for j in s.parts.isEmpty ? conv.segments.indices : i..<min(i + 1, conv.segments.count) {
+                        conv.segments[j].label = .init(label.value, source: label.source, at: start, by: "demo")
+                        conv.segments[j].sentOffDevice = label.sent
                     }
                 }
                 try? conv.encoded().write(to: dir.appendingPathComponent("segments.json"))

@@ -15,6 +15,8 @@ struct RecordingsTab: View {
     @State private var editMode = EditMode.inactive
     @State private var selection = Set<UInt32>()
     @State private var confirmDelete = false
+    @State private var deleteFailed = false
+    @State private var failedCount = 0
     @State private var routed = false
 
     private var heart: Bool { library.settings.mode.callsDeviceHeartBean }
@@ -73,6 +75,11 @@ struct RecordingsTab: View {
                 Button(deleteButton, role: .destructive) { deleteSelected() }
             } message: {
                 Text(DeleteText.message(library.recordings.filter { selection.contains($0.id) }, heart: heart))
+            }
+            .alert(DeleteText.failed(failedCount), isPresented: $deleteFailed) {
+                Button("OK") {}
+            } message: {
+                Text(DeleteText.failedMessage)
             }
             .onChange(of: confirmDelete) { _, shown in
                 // 从左滑来的删除取消了：别把那条留在多选里
@@ -193,8 +200,14 @@ struct RecordingsTab: View {
     private func deleteSelected() {
         let ids = selection
         Playback.shared.forget(ids)
-        for id in ids { library.deleteLocal(id) }
-        selection = []
+        let failed = ids.filter { !library.deleteLocal($0) }
+        // 没删掉的留在多选里，可以直接再试
+        selection = editMode.isEditing ? failed : []
+        guard failed.isEmpty else {
+            failedCount = failed.count
+            deleteFailed = true
+            return
+        }
         withAnimation { editMode = .inactive }
     }
 
@@ -241,6 +254,14 @@ enum LibraryRoute: Hashable {
 
 /// 删除确认里的说明：设备上还有的、音频已经按保留期删掉的分开说
 enum DeleteText {
+    static func failed(_ count: Int) -> String {
+        count == 1 ? String(localized: "Couldn't delete the recording") : String(localized: "Couldn't delete \(count) recordings")
+    }
+
+    static var failedMessage: String {
+        String(localized: "Close OpenBean, open it again and try once more. If this iPhone is full, free up some space first.")
+    }
+
     static func message(_ rs: [Recording], heart: Bool) -> String {
         var lines: [String] = []
         let onDevice = rs.filter { $0.onDevice && $0.downloaded }.count

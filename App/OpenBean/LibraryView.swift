@@ -475,7 +475,8 @@ struct RecordingDetail: View {
         let segs = library.transcript(recording.id)
         // 每句显示的文字（干净版或原文，跟着设置）；下标和 segs 一一对应
         let shown = library.readingLines(recording.id)
-        let sections = TranscriptSections(segs, conversations: library.conversations.conversations(recording.id))
+        let conversations = library.conversations.conversations(recording.id)
+        let sections = TranscriptSections(segs, conversations: conversations)
         let paras = sections.paragraphs
         // 重点标记归到句子上（先敲后说：落在两句之间的归后一句）
         let marks = MarkPlacement.byLine(library.marks(recording.id), spans: segs.map { ($0.start, $0.end) })
@@ -483,7 +484,16 @@ struct RecordingDetail: View {
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    header
+                    VStack(alignment: .leading, spacing: 10) {
+                        header
+                        // 有多段对话时，标签在各段的小标题下面
+                        if conversations.count == 1, let only = conversations.first {
+                            ConversationLabelControl(library: library, recording: recording.id, conversation: only)
+                        }
+                        if library.conversations.holdsPrivate(recording.id) {
+                            NotesQuotingPrivate(library: library, recording: recording.id)
+                        }
+                    }
                     SummaryCard(recording: recording, notes: library.notes)
                     transcript(segs, shown: shown, sections: sections, marks: marks, current: current)
                 }
@@ -691,7 +701,12 @@ struct RecordingDetail: View {
                         VStack(alignment: .leading, spacing: 14) {
                             // 一段对话的第一个段落前放这段的小标题（只有一段对话时没有）
                             if let c = sections.heading(before: p) {
-                                ConversationHeading(conversation: c).padding(.top, p == 0 ? 0 : 12)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    ConversationHeading(conversation: c)
+                                    ConversationLabelControl(library: library, recording: recording.id, conversation: c)
+                                    LeftOutSummary(library: library, recording: recording.id, conversation: c)
+                                }
+                                .padding(.top, p == 0 ? 0 : 12)
                             }
                             // 干净版里整段都是语气词（又没有标记）时不显示这段
                             if !pMarks.isEmpty || r.contains(where: { !shown[$0].isEmpty || segs[$0].sound != nil }) {

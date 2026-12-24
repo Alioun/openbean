@@ -16,7 +16,7 @@ struct SummaryCard: View {
     var body: some View {
         let progress = notes.summarizing[recording.id]
         let s = notes.summary(recording.id)
-        let error = notes.errors[recording.id]
+        let error = notes.errors[recording.id]?.message
         let todos = notes.listedTodos(ofRecording: recording.id)
         if progress != nil || s != nil || error != nil || !todos.isEmpty {
             VStack(alignment: .leading, spacing: 16) {

@@ -26,7 +26,9 @@ The day shortcuts are in the Go menu, and the list and sidebar shortcuts in the 
 
 **Deleting.** *Delete local copy* on a recording that is still on the recorder deletes at once, because the next sync
 downloads it again. When the recording is no longer on the recorder, the copy on your Mac is the only one, so OpenBean
-asks first and the dialog's default button is Cancel.
+asks first and the dialog's default button is Cancel. For a recording that is still on the recorder, OpenBean remembers when
+its private conversations were, without their words, so they are private again after the next download. It also remembers
+where it wrote the recording's note, and updates that note after the next download.
 
 The Recorder page shows the recorder's status, battery, storage and firmware. *Start recording* records on the
 recorder without voice typing. Voice-typing files left on the recorder that were never downloaded show up under
@@ -154,6 +156,7 @@ and address before each audio section. It cannot detect a change of account or s
 **Confirm each batch** keeps manual approval. Choose **On this Mac** to stop automatic uploads.
 
 Uploads include the full recording and any dictation captured in Heart mode. Live voice typing stays local.
+A recording with a [private conversation](#personal-work-and-private-conversations) is never uploaded automatically.
 
 Astra estimates speaker changes and timestamps. **Speaker A** and **Speaker B** distinguish voices within
 one recording. The same letter can mean a different person in another recording. Brackets describe audible
@@ -292,6 +295,45 @@ list); the Heart mode page has *Write the diary for this day* for older days. If
 kept and it is tried again later. Data: `<library>/<recording id>/segments.json`,
 `<library>/days/<yyyy-MM-dd>/day.json` and one file per to-do in `<library>/todos/`.
 
+## Personal, work and private conversations
+
+Every conversation has a label: *Personal*, *Work* or *Private*. Change it under the title of a recording. In a
+recording with several conversations, each one has its own label under its heading. On iPhone the label is also on the
+conversation's page.
+
+The model that writes the summary suggests *Personal* or *Work* in the same request. It never suggests *Private*, and it
+never replaces a label you chose. A conversation without a label counts as personal. When a recording is split
+differently, a new conversation that shares any time with a private one is private too, until you change it. That also
+holds when a new transcript has no speech at that time and a later one has it again.
+After a new transcript, a conversation within 30 seconds of a private one can become private as well. Voice typing that
+close to one always counts as private.
+
+**Private conversations stay on your own devices:**
+
+- Only a model on your own devices or your local network summarises them. With Claude Code, Codex, an agent over MCP or
+  a cloud service, OpenBean leaves them out of summaries, the diary and the search for matching to-dos. That
+  includes a to-do whose words may come from an earlier summary of the same recording.
+- The summary of a conversation that isn't private never gets private to-dos to match, on any model. Otherwise it could
+  repeat one as its own.
+- Without a local model a private conversation has no summary, and OpenBean says so. *Summarise anyway* sends that one
+  conversation to the service set in Settings, for one summary. If the conversation or the chosen model changes before
+  it is sent, OpenBean sends nothing and tells you. The day's diary picks up the new summary the next time it is
+  written.
+- When a cloud model writes the diary, OpenBean adds the lines about private conversations itself, from summaries that
+  already exist on this device.
+- Automatic cloud transcription skips a recording that holds a private conversation, and the recording is transcribed on
+  this Mac. When you send one yourself, OpenBean asks first. An upload covers the whole recording.
+- Recording notes leave out the transcript of a private conversation, and diary notes leave out quotes from it.
+
+Marking a conversation private stops requests and uploads that still wait or run, and writes its notes again.
+OpenBean doesn't change notes you edited. It lists those that still quote the conversation. Notes that an earlier
+version left behind in another folder are not in that list. Text that already went to a cloud service stays there.
+OpenBean says so when it knows that it was sent. The label doesn't change *Copy transcript*, *Export transcript as
+Markdown…* and *Export audio…*, which always contain the whole recording.
+
+If OpenBean can't read a recording's saved labels, it treats the recording as private for every model outside your
+devices.
+
 ## Recognise my voice
 
 Turn on **Recognise my voice** in **Settings → Heart mode** to mark your sentences with a dot. This optional
@@ -423,6 +465,11 @@ clips are left out.
 **Privacy.** The server shares text with the connected agent and its model, which may run in the cloud.
 By default, agents can read Heart mode conversation summaries and the diary. Access to the original words
 through transcript and search tools requires permission under **Settings → Heart mode**.
+For a [private conversation](#personal-work-and-private-conversations) an agent sees only its times and that it is
+private, whatever that permission says. The server holds back its title, transcript, summary and to-dos, and any
+recording summary or diary that was written with it. `save_summary` refuses a recording that holds nothing but private
+conversations. It also refuses one with a conversation that became public after the agent read it, until the agent reads
+the transcript again.
 The server has no direct access to audio. If you allow agents to start a sync, the app uses your
 [recording settings](#cloud-transcription). With automatic Astra transcription on, that sync can send
 new recordings to your Codex provider.

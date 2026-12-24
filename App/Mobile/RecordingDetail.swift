@@ -14,6 +14,7 @@ struct RecordingDetail: View {
     @State private var renaming = false
     @State private var newTitle = ""
     @State private var confirmDelete = false
+    @State private var deleteFailed = false
     @State private var follow = true
     @State private var scrolledToHit = false
     @Environment(\.dismiss) private var dismiss
@@ -83,11 +84,18 @@ struct RecordingDetail: View {
         .confirmationDialog("Delete this recording from this iPhone?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 playback.forget([r.id])
-                library.deleteLocal(r.id)
-                dismiss()
+                if library.deleteLocal(r.id) { dismiss() } else {
+                    if Playback.hasAudio(r) { playback.open(r, library: library) }
+                    deleteFailed = true
+                }
             }
         } message: {
             Text(DeleteText.message([r], heart: heart))
+        }
+        .alert(DeleteText.failed(1), isPresented: $deleteFailed) {
+            Button("OK") {}
+        } message: {
+            Text(DeleteText.failedMessage)
         }
     }
 
@@ -105,8 +113,15 @@ struct RecordingDetail: View {
                     StatusBadge(library: library, recording: r, heart: heart)
                     if r.audioRemoved { Chip(text: Text("Transcript only"), icon: "waveform.slash") }
                 }
+                // In here because a list row of its own would stay visible while it has nothing to list
+                if library.conversations.holdsPrivate(r.id) { NotesQuotingPrivate(library: library, recording: r.id) }
             }
             .padding(.vertical, 4)
+            let conversations = r.transcribed ? library.conversations.conversations(r.id) : []
+            // 有多段对话时，标签在各段的小标题下面
+            if conversations.count == 1, let only = conversations.first {
+                ConversationLabelControl(library: library, recording: r.id, conversation: only)
+            }
             if r.audioRemoved, let at = r.audioDeletedAt {
                 Label {
                     Text("Audio removed on \(at.formatted(date: .abbreviated, time: .omitted)) under Heart mode's audio retention. The transcript and summary are kept.")
@@ -176,7 +191,11 @@ struct RecordingDetail: View {
                     // 干净版里整段都是语气词（又没有标记、没有小标题）时不显示这段
                     if sections.heading(before: k) != nil || !pMarks.isEmpty || texts.contains(where: { !$0.isEmpty }) {
                         VStack(alignment: .leading, spacing: 8) {
-                            if let c = sections.heading(before: k) { ConversationTitle(conversation: c) }
+                            if let c = sections.heading(before: k) {
+                                ConversationTitle(conversation: c)
+                                ConversationLabelControl(library: library, recording: r.id, conversation: c)
+                                LeftOutSummary(library: library, recording: r.id, conversation: c)
+                            }
                             if !pMarks.isEmpty || texts.contains(where: { !$0.isEmpty }) {
                                 ParagraphText(segments: Array(segs[range]), texts: texts, first: range.lowerBound,
                                               current: current.flatMap { range.contains($0) ? $0 : nil },
