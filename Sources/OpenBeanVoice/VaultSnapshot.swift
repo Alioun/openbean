@@ -61,6 +61,13 @@ public struct VaultSnapshot: Sendable {
 
     public init(timeZone: TimeZone = .current) { self.timeZone = timeZone }
 
+    /// The conversation whose note lists the to-dos of a recording as a whole: the first one the wearer took part in
+    func home(ofRecording id: UInt32) -> ConversationRef? {
+        entries.filter { $0.key.recording == id }.min { a, b in
+            (a.value.conversation.overheard ? 1 : 0, a.value.conversation.from) < (b.value.conversation.overheard ? 1 : 0, b.value.conversation.from)
+        }?.key
+    }
+
     /// The user's title comes first. A recording with one conversation shares its title with it.
     public static func title(of c: Conversation, recording: String?, isOnly: Bool, fallback: String) -> String {
         [c.edits?.title?.value, isOnly ? recording : nil, c.summary?.title, recording].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -96,6 +103,8 @@ public struct VaultWords: Sendable {
     public var media = "media"
     public var privateTranscript = "This conversation is private, so its transcript stays in OpenBean."
     public var noSummary = "No summary was written."
+    /// The title of a conversation that has none
+    public var untitled = "Conversation"
 
     public init() {}
 }

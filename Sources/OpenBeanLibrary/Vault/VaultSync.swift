@@ -37,6 +37,12 @@ public actor VaultSync {
         return try connect(Self.resolve(&found), kind: found.kind, names: found.names, since: since, others: others)
     }
 
+    /// The ids of the notes OpenBean wrote to this destination. Looks into the library only, so it also works without the folder.
+    public func ids(of destination: String) throws -> Set<String> {
+        if let writer = writers[destination] { return writer.ids }
+        return try Set(VaultRecords(folder: Self.states(in: library).appendingPathComponent(destination).appendingPathComponent("notes")).all.keys)
+    }
+
     private func earlierID(in vault: VaultFolder, except inUse: Set<String>) -> String? {
         let states = Self.states(in: library)
         return ((try? FileManager.default.contentsOfDirectory(atPath: states.path)) ?? []).sorted().first { id in

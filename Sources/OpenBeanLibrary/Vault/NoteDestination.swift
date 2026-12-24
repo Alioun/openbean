@@ -32,8 +32,6 @@ public struct NoteDestination: Codable, Equatable, Sendable, Identifiable {
         self.isOn = isOn
         self.since = since
     }
-
-    public func covers(recordingFrom start: Date) -> Bool { isOn && start >= since }
 }
 
 /// The names of OpenBean's folders and files. They are fixed when the user sets up the destination, so that changing the

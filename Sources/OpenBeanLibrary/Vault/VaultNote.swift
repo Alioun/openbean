@@ -124,6 +124,10 @@ public enum VaultID {
     public static func conversation(ofTranscript id: String) -> ConversationRef? {
         id.hasSuffix("/transcript") ? ConversationRef(String(id.dropLast("/transcript".count))) : nil
     }
+    /// The recording that a conversation's note or transcript is from. Nil for the other notes.
+    public static func recording(of id: String) -> UInt32? {
+        (conversation(ofTranscript: id) ?? ConversationRef(id))?.recording
+    }
     /// `day` is a key such as `2026-12-18`.
     public static func day(_ day: String) -> String { dayPrefix + day }
 }

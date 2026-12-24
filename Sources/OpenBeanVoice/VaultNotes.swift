@@ -177,7 +177,7 @@ public struct VaultNotes: Sendable {
         // does one whose recording is gone, because nobody knows its label.
         func writes(_ part: ConversationPart, _ ref: ConversationRef) -> Bool {
             let c = library.entries[ref]?.conversation, isPrivate = byRef[ref].flatMap { library.files[ref.recording]?.isPrivate($0) } ?? true
-            return Routing.standard(part, to: kind.routing, label: isPrivate ? .private : c?.label?.value, overheard: byRef[ref]?.wearerShare == 0)
+            return Routing.standard(part, to: kind.routing, label: isPrivate ? .private : c?.label?.value, overheard: c?.overheard ?? (byRef[ref]?.wearerShare == 0))
         }
         func sources(_ refs: [ConversationRef]) -> String {
             let all = refs.compactMap { ref in clock(ref).map { link(to: ref, $0, links) } }
@@ -199,9 +199,6 @@ public struct VaultNotes: Sendable {
             let refs = person.refs.filter { writes(.people, $0) }
             return refs.isEmpty && !person.refs.isEmpty ? nil : person.name + sources(refs)
         }
-        let todos = day.todos.filter { t in
-            Routing.standard(todoFrom: t.places, to: kind.routing) { library.entries[$0]?.conversation }
-        }
         let shown = file.status == .brief ? file.conversations : file.conversations.filter { $0.kind != "fragment" }
         let conversations = shown.map { c in
             let until = "\(clock(c.ref) ?? "")–\(time(c.wallEnd))"
@@ -215,7 +212,7 @@ public struct VaultNotes: Sendable {
             .init(key: "highlights", heading: words.highlights, body: highlights.joined(separator: "\n")),
             .init(key: "marks", heading: words.marked, body: marks.joined(separator: "\n")),
             .init(key: "decisions", heading: words.decisions, body: decisions.joined(separator: "\n")),
-        ] + todoSections(todos) { origin(of: $0, on: file.date, links) } + [
+        ] + todoSections(routed(day.todos)) { origin(of: $0, on: file.date, links) } + [
             .init(key: "people", heading: words.people, body: people.joined(separator: ", ")),
             .init(key: "conversations", heading: words.conversations, body: conversations.joined(separator: "\n\n")),
         ]
@@ -227,7 +224,7 @@ public struct VaultNotes: Sendable {
         return " `\((c.label?.value ?? .personal).rawValue)`" + (c.overheard ? " `overheard`" : "")
     }
 
-    private func title(_ ref: ConversationRef, _ c: DayConversation?) -> String { library.entries[ref]?.title ?? c?.title ?? words.transcript }
+    private func title(_ ref: ConversationRef, _ c: DayConversation?) -> String { library.entries[ref]?.title ?? c?.title ?? words.untitled }
 
     /// To the conversation's note, or to the app when it has none
     private func link(to ref: ConversationRef, _ label: String, _ links: NoteLinks) -> String {
@@ -245,7 +242,7 @@ public struct VaultNotes: Sendable {
         VaultNote(id: VaultID.openTodos, folder: NoteNames.root, name: names.openTodos) { [self] links in
             // Nobody said whose it is, but somebody was named.
             func isMine(_ t: ListedTodo) -> Bool { t.mine ?? (t.owner ?? "").isEmpty }
-            let mine = todos.filter(isMine), others = todos.filter { !isMine($0) }
+            let all = routed(todos), mine = all.filter(isMine), others = all.filter { !isMine($0) }
             func lines(_ all: [ListedTodo], namesOwner: Bool) -> String {
                 all.map { line($0, namesOwner: namesOwner, origin: origin(of: $0, on: nil, links)) }.joined(separator: "\n")
             }
@@ -259,6 +256,10 @@ public struct VaultNotes: Sendable {
                 .init(key: "other_todos", heading: words.waitingFor, body: waiting.joined(separator: "\n\n"), holdsTodos: true),
             ]))
         }
+    }
+
+    private func routed(_ todos: [ListedTodo]) -> [ListedTodo] {
+        todos.filter { t in Routing.standard(todoFrom: t.places, to: kind.routing) { library.entries[$0]?.conversation } }
     }
 
     private func todoSections(_ todos: [ListedTodo], origin: (ListedTodo) -> NoteLink?) -> [NoteContent.Section] {
@@ -280,8 +281,7 @@ public struct VaultNotes: Sendable {
     /// The conversation whose note has the first line of this to-do
     private func home(of todo: ListedTodo) -> ConversationRef? {
         guard case let .said(place) = todo.record?.origin else { return nil }
-        if let ref = place.conversation { return ref }
-        return library.entries.filter { $0.key.recording == place.recording }.min { $0.value.conversation.from < $1.value.conversation.from }?.key
+        return place.conversation ?? library.home(ofRecording: place.recording)
     }
 
     /// The time of the conversation a to-do comes from, with the date unless it is the note's own day

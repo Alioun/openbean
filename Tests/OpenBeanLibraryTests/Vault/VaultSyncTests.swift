@@ -18,7 +18,7 @@ struct VaultSyncTests {
         let before = VaultFixture.stamps(fixture.vault)
         let destination = try await sync.connect(fixture.vault, kind: .obsidian, names: NoteNames(), since: start)
         #expect(destination.isOn && destination.path == fixture.vault.path)
-        #expect(destination.covers(recordingFrom: start) && !destination.covers(recordingFrom: start.addingTimeInterval(-1)))
+        #expect(destination.since == start)
         #expect(VaultFixture.stamps(fixture.vault) == before)
         await #expect(throws: VaultProblem.missing) {
             try await sync.connect(fixture.home.appendingPathComponent("nothing"), kind: .markdown, names: NoteNames(), since: start)

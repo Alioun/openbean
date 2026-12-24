@@ -23,7 +23,7 @@ public final class TodoStore {
     /// Names of the files that exist but can't be read. They stay as they are, and their ids stay taken.
     public private(set) var unreadable: Set<String> = []
     /// False when the folder exists but can't be listed
-    private(set) var isReadable = true
+    public private(set) var isReadable = true
     /// Set by `TodoMigration.run`
     var gaps = TodoGaps.folders([])
 
