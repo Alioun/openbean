@@ -9,10 +9,10 @@ This file tracks the build of the [note sync spec](spec.md). The spec says what 
 | Shared to-do types | Landed | `cf961b7`, `0e39cf6` |
 | 0. Dictation out of note transcripts | Landed | `76eb227`, `8a9beb5` |
 | 1. Stable conversations and to-dos | Landed | `3f54841` to `819c416` |
-| 2. Labels | Building | |
+| 2. Labels | Landed | `d577f7d` to `38ba824` |
 | 3. Markdown sections, as a library | Landed | `a81438d`, `dcf52c5` |
-| 4. Vault writer | Waiting | |
-| 5. Reading back | Waiting | |
+| 4. Vault writer | Building | |
+| 5. Reading back | Building | |
 | 6. Old notes | Waiting | |
 | 7. Reminders | Waiting | |
 | 8. People and projects | Waiting | |
