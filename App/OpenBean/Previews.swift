@@ -211,6 +211,7 @@ private struct PreviewFrame<Content: View>: View {
 #Preview("设置页 · 通用") { window(route: SettingsRoute(.general)) }
 #Preview("设置页 · 通用 · 深色") { window(route: SettingsRoute(.general), dark: true) }
 #Preview("设置页 · 通用 · 心力模式关") { window(route: SettingsRoute(.library), heart: false) }
+#Preview("设置页 · 通用 · 每段谈话的笔记") { window(route: SettingsRoute(.vault)) }
 #Preview("设置页 · 通用 · 关于") { window(route: SettingsRoute(.about)) }
 
 #Preview("设置页 · 录音豆（普通模式）") { window(route: SettingsRoute(.recorder), heart: false) }

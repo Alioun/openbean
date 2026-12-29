@@ -862,6 +862,16 @@
         }
       }
     },
+    "Back to the conversation": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回到这段对话"
+          }
+        }
+      }
+    },
     "Background": {
       "localizations": {
         "zh-Hans": {
@@ -1392,6 +1402,16 @@
         }
       }
     },
+    "Decisions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "决定"
+          }
+        }
+      }
+    },
     "DeepSeek, OpenAI, OpenRouter, or your own server": {
       "localizations": {
         "zh-Hans": {
@@ -1898,6 +1918,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "前进 15 秒"
+          }
+        }
+      }
+    },
+    "Full transcript": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完整转写"
           }
         }
       }
@@ -2942,12 +2972,42 @@
         }
       }
     },
+    "Open in OpenBean": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 OpenBean 中打开"
+          }
+        }
+      }
+    },
+    "Open note": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开笔记"
+          }
+        }
+      }
+    },
     "Open the Settings app": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "打开「设置」App"
+          }
+        }
+      }
+    },
+    "Open to-dos": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没做的待办"
           }
         }
       }
@@ -3068,6 +3128,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "录音豆上还有别的录音也不见了。同步一次，看看上面还剩哪些。"
+          }
+        }
+      }
+    },
+    "Overview": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "概览"
           }
         }
       }
@@ -5342,6 +5412,16 @@
         }
       }
     },
+    "Waiting for": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等别人做的"
+          }
+        }
+      }
+    },
     "Waiting for the Heart bean…": {
       "localizations": {
         "zh-Hans": {
@@ -5632,6 +5712,16 @@
         }
       }
     },
+    "mentioned again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "又提到"
+          }
+        }
+      }
+    },
     "recorder. Take it out of the case or press the case button to wake it.": {
       "localizations": {
         "zh-Hans": {
@@ -5708,6 +5798,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "这个服务"
+          }
+        }
+      }
+    },
+    "transcript": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转写"
           }
         }
       }

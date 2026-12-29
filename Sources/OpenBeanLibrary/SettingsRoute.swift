@@ -16,14 +16,14 @@ public enum SettingsCategory: String, Sendable, Hashable, CaseIterable {
 
 /// 设置页里可以直接翻到的一组（ScrollViewReader 的 id）；每一组只属于一类
 public enum SettingsAnchor: String, Sendable, Hashable, CaseIterable {
-    case library, notes, about
+    case library, notes, vault, about
     case recorderSync
     case cleanUp
     case summaries, llmServer, agents
 
     public var category: SettingsCategory {
         switch self {
-        case .library, .notes, .about: return .general
+        case .library, .notes, .vault, .about: return .general
         case .recorderSync: return .recorder
         case .cleanUp: return .voiceTyping
         case .summaries, .llmServer, .agents: return .ai
@@ -57,6 +57,7 @@ public struct SettingsRoute: Sendable, Hashable {
         case "sync": self.init(.recorderSync)
         case "library": self.init(.library)
         case "notes": self.init(.notes)
+        case "vault": self.init(.vault)
         case "ai": self.init(.ai)
         case "summaries": self.init(.summaries)
         case "llm": self.init(.llmServer)

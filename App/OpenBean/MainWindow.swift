@@ -180,6 +180,7 @@ struct NavSidebar: View {
             Section {
                 Label(MainSection.settings.title, systemImage: MainSection.settings.icon)
                     .tag(SidebarTag.page(.settings))
+                VaultWarning(vault: library.notes.vault, nav: model.nav)
             }
         }
         .listStyle(.sidebar)

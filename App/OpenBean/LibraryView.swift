@@ -103,6 +103,7 @@ struct RecordingList: View {
                 .keyboardShortcut(.defaultAction)
         } message: { r in
             Text("This deletes the audio, transcript, summary and any cloud previews or saved sections on this Mac.")
+            if library.notes.vault.mayHaveNotes { Text("If OpenBean wrote notes about this recording, they stay in your notes folder.") }
             if !r.onDevice { Text("The recording is no longer on the recorder. This can't be undone.") }
         }
         .alert("Couldn't delete the local copy", isPresented: $localDeleteFailed) {

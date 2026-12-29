@@ -392,6 +392,16 @@
         }
       }
     },
+    "%lld notes couldn't be written, among them %@. Check that the files aren't locked.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 份笔记没写成，其中有 %@。请检查这些文件有没有锁定。"
+          }
+        }
+      }
+    },
     "%lld notes saved": {
       "localizations": {
         "zh-Hans": {
@@ -1002,6 +1012,16 @@
         }
       }
     },
+    "Back to the conversation": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回到这段对话"
+          }
+        }
+      }
+    },
     "Battery": {
       "localizations": {
         "zh-Hans": {
@@ -1232,6 +1252,16 @@
         }
       }
     },
+    "Checking the folder…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在检查文件夹…"
+          }
+        }
+      }
+    },
     "Checking the recorder…": {
       "localizations": {
         "zh-Hans": {
@@ -1312,6 +1342,16 @@
         }
       }
     },
+    "Choose a folder for the notes.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择存放笔记的文件夹。"
+          }
+        }
+      }
+    },
     "Choose a notes folder in Settings to also save each day's diary as a Markdown file. Until then it's shown in Today.": {
       "localizations": {
         "zh-Hans": {
@@ -1328,6 +1368,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "请先在「设置 → 通用」里选择笔记文件夹。"
+          }
+        }
+      }
+    },
+    "Choose your Obsidian vault.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择你的 Obsidian 知识库。"
           }
         }
       }
@@ -1712,6 +1762,16 @@
         }
       }
     },
+    "Conversation": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对话"
+          }
+        }
+      }
+    },
     "Conversation text is sent to %@ for the diary and summaries.": {
       "localizations": {
         "zh-Hans": {
@@ -1962,6 +2022,16 @@
         }
       }
     },
+    "Couldn't write %@. Check that the file isn't locked.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没写成：%@。请检查文件有没有锁定。"
+          }
+        }
+      }
+    },
     "Current": {
       "localizations": {
         "zh-Hans": {
@@ -2018,6 +2088,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "定了的事"
+          }
+        }
+      }
+    },
+    "Decisions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "决定"
           }
         }
       }
@@ -2692,12 +2772,32 @@
         }
       }
     },
+    "Folder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹"
+          }
+        }
+      }
+    },
     "For agents (MCP)": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "给 agent 用（MCP）"
+          }
+        }
+      }
+    },
+    "For other editors. The notes link to each other with standard Markdown links.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给别的编辑器用。笔记之间用标准的 Markdown 链接。"
           }
         }
       }
@@ -2748,6 +2848,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "忘掉你的声音？"
+          }
+        }
+      }
+    },
+    "Full transcript": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完整转写"
           }
         }
       }
@@ -2978,6 +3088,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "我已检查 OpenAI 项目的数据保留设置"
+          }
+        }
+      }
+    },
+    "If OpenBean wrote notes about this recording, they stay in your notes folder.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果 OpenBean 为这条录音写过笔记，它们会留在你的笔记文件夹里。"
           }
         }
       }
@@ -3762,6 +3882,36 @@
         }
       }
     },
+    "Notes for each conversation": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每段对话的笔记"
+          }
+        }
+      }
+    },
+    "Notes not written": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "笔记没写成"
+          }
+        }
+      }
+    },
+    "Notes you edited": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你改过的笔记"
+          }
+        }
+      }
+    },
     "Nothing heard": {
       "localizations": {
         "zh-Hans": {
@@ -3952,6 +4102,16 @@
         }
       }
     },
+    "Open in OpenBean": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 OpenBean 中打开"
+          }
+        }
+      }
+    },
     "Open log": {
       "localizations": {
         "zh-Hans": {
@@ -3962,12 +4122,32 @@
         }
       }
     },
+    "Open note": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开笔记"
+          }
+        }
+      }
+    },
     "Open the conversation this comes from": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "打开出自的那段对话"
+          }
+        }
+      }
+    },
+    "Open to-dos": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没做的待办"
           }
         }
       }
@@ -4002,12 +4182,82 @@
         }
       }
     },
+    "OpenBean already writes the other notes to this folder. Choose a different one.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBean 已经往这个文件夹写另一种笔记。请另选一个。"
+          }
+        }
+      }
+    },
     "OpenBean can't find the %@ command in your shell. Install %@, then check again.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "OpenBean 在你的 shell 里找不到 %1$@ 命令。装好 %2$@ 后再检查一次。"
+          }
+        }
+      }
+    },
+    "OpenBean can't read %lld of its recordings right now. Their notes stay as they are until it can, even if the recordings are private.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBean 现在读不出 %lld 条录音的内容。读得出之前，它们的笔记保持原样，即使这些录音是私密的。"
+          }
+        }
+      }
+    },
+    "OpenBean can't read one of its recordings right now. Its notes stay as they are until it can, even if the recording is private.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBean 现在读不出一条录音的内容。读得出之前，它的笔记保持原样，即使这条录音是私密的。"
+          }
+        }
+      }
+    },
+    "OpenBean can't read what was private in recordings you deleted, so it writes no notes. Restore “deleted-private-times.json” in its library from a backup.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBean 读不出你删掉的录音里哪些话是私密的，所以不写笔记。请从备份里恢复录音库中的「deleted-private-times.json」。"
+          }
+        }
+      }
+    },
+    "OpenBean can't read “%@”. Change its permissions in Finder, then try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBean 不能读取「%@」。请在访达里修改它的权限，然后重试。"
+          }
+        }
+      }
+    },
+    "OpenBean can't write to this folder. Change its permissions in Finder or choose another folder.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBean 不能写入这个文件夹。请在访达里修改它的权限，或另选一个文件夹。"
+          }
+        }
+      }
+    },
+    "OpenBean can't write to “%@”. Change its permissions in Finder.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBean 不能写入「%@」。请在访达里修改它的权限。"
           }
         }
       }
@@ -4062,6 +4312,16 @@
         }
       }
     },
+    "OpenBean doesn't remove files that were changed, moved or copied.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改过、移动过或复制出来的文件，OpenBean 不会移走。"
+          }
+        }
+      }
+    },
     "OpenBean isn't allowed to use Bluetooth": {
       "localizations": {
         "zh-Hans": {
@@ -4092,12 +4352,32 @@
         }
       }
     },
+    "OpenBean needs a folder at “%@”, but there's a file or a link. Rename or move it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBean 要在「%@」建文件夹，但那里有一个同名的文件或链接。请给它改名或移走。"
+          }
+        }
+      }
+    },
     "OpenBean never pairs, unbinds, resets or updates the recorder.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "OpenBean 不会对录音豆做配对、解绑、恢复出厂或固件升级。"
+          }
+        }
+      }
+    },
+    "OpenBean no longer updates them.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBean 不再更新它们。"
           }
         }
       }
@@ -4118,6 +4398,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "OpenBean 只把还没转写的音频发送给 %@，其中包括心力模式录下的语音输入。"
+          }
+        }
+      }
+    },
+    "OpenBean writes a note for each conversation, its transcript and your open to-dos into a folder named OpenBean. It starts with recordings made after you turn this on. They no longer get the notes above. A note you edit stays as you left it.\n\nEach new conversation is also summarised with the model chosen in AI & agents.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBean 会在里面建一个 OpenBean 文件夹，写入每段对话的笔记和转写，还有没做的待办。只写打开以后录的录音，这些录音不再写上面那种笔记。你改过的笔记会保持原样。\n\n打开后，每段新对话也会用「AI 和 agent」里选的模型写摘要。"
+          }
+        }
+      }
+    },
+    "OpenBean writes a note for each conversation, its transcript, the diary and your open to-dos into a folder named OpenBean. It starts with recordings made after you turn this on. They no longer get the notes above. If you already recorded that day, the diary starts with the next day. A note you edit stays as you left it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBean 会在里面建一个 OpenBean 文件夹，写入每段对话的笔记和转写，还有日记和没做的待办。只写打开以后录的录音，这些录音不再写上面那种笔记。如果打开那天已经录过音，日记从第二天开始写。你改过的笔记会保持原样。"
           }
         }
       }
@@ -4178,6 +4478,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "改用 Wi‑Fi 约 %@，期间 Mac 会断网。"
+          }
+        }
+      }
+    },
+    "Overview": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "概览"
           }
         }
       }
@@ -5202,6 +5512,16 @@
         }
       }
     },
+    "Show note in Finder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在访达中显示笔记"
+          }
+        }
+      }
+    },
     "Show recorder details": {
       "localizations": {
         "zh-Hans": {
@@ -5218,6 +5538,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "显示录音"
+          }
+        }
+      }
+    },
+    "Show the problem in Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在设置里查看问题"
           }
         }
       }
@@ -5358,6 +5688,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "开始语音输入"
+          }
+        }
+      }
+    },
+    "Start with the next recording": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从下一条录音开始"
           }
         }
       }
@@ -6002,6 +6342,16 @@
         }
       }
     },
+    "The folder can't be found. Connect its disk or put it back, or choose another folder. OpenBean writes the missing notes then.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到这个文件夹。请接上它所在的磁盘或把它放回原处，也可以另选一个文件夹。之后 OpenBean 会补上缺的笔记。"
+          }
+        }
+      }
+    },
     "The model's reply could not be used. Try again or use a larger model.": {
       "localizations": {
         "zh-Hans": {
@@ -6018,6 +6368,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "语音输入记录读不出来，所以没有写笔记。"
+          }
+        }
+      }
+    },
+    "The notes couldn't be written. OpenBean keeps track of what's missing.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "笔记没写成。OpenBean 记着还缺哪些。"
           }
         }
       }
@@ -6238,6 +6598,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "这会删除这台 Mac 上的音频、转写稿、摘要、云端转写预览和已保存的片段。"
+          }
+        }
+      }
+    },
+    "This disk can't replace a file without a risk to your changes. Choose a folder on this Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在这个磁盘上替换文件，可能会丢掉你的修改。请选择这台 Mac 上的文件夹。"
+          }
+        }
+      }
+    },
+    "This folder is in iCloud and not on this Mac. Download it in Finder, then try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个文件夹在 iCloud 里，还没下载到这台 Mac。请在访达里下载，然后重试。"
+          }
+        }
+      }
+    },
+    "This folder isn't an Obsidian vault. Choose the folder that you open as a vault in Obsidian.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个文件夹不是 Obsidian 知识库。请选择你在 Obsidian 里作为知识库打开的那个文件夹。"
           }
         }
       }
@@ -6672,6 +7062,16 @@
         }
       }
     },
+    "Transcripts": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转写"
+          }
+        }
+      }
+    },
     "Transcripts are sent to %@ on your local network. Audio never leaves this iPhone.": {
       "localizations": {
         "zh-Hans": {
@@ -6688,6 +7088,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "转写文字会发送给 %@ 来写摘要，音频不会离开手机。"
+          }
+        }
+      }
+    },
+    "Transcripts that may have private speech": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可能还有私密对话的转写"
           }
         }
       }
@@ -6872,6 +7282,16 @@
         }
       }
     },
+    "Vault": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "知识库"
+          }
+        }
+      }
+    },
     "Version": {
       "localizations": {
         "zh-Hans": {
@@ -6958,6 +7378,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "等待中"
+          }
+        }
+      }
+    },
+    "Waiting for": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等别人做的"
           }
         }
       }
@@ -7152,6 +7582,26 @@
         }
       }
     },
+    "Write notes to a folder of Markdown files": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把笔记写进 Markdown 文件夹"
+          }
+        }
+      }
+    },
+    "Write notes to an Obsidian vault": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把笔记写进 Obsidian 知识库"
+          }
+        }
+      }
+    },
     "Write summaries and the diary with": {
       "localizations": {
         "zh-Hans": {
@@ -7188,6 +7638,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在写这天的日记…"
+          }
+        }
+      }
+    },
+    "Writing…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在写…"
           }
         }
       }
@@ -7382,12 +7842,32 @@
         }
       }
     },
+    "macOS doesn't let OpenBean read this folder. Allow it in System Settings → Privacy & Security → Files & Folders.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 不让 OpenBean 读取这个文件夹。请在「系统设置 → 隐私与安全性 → 文件与文件夹」里允许。"
+          }
+        }
+      }
+    },
     "media": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "媒体声"
+          }
+        }
+      }
+    },
+    "mentioned again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "又提到"
           }
         }
       }
@@ -7422,6 +7902,16 @@
         }
       }
     },
+    "transcript": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转写"
+          }
+        }
+      }
+    },
     "until %@ next day": {
       "localizations": {
         "zh-Hans": {
@@ -7448,6 +7938,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "「%@」里有私密的对话。OpenBean 会发送整条录音。"
+          }
+        }
+      }
+    },
+    "“%@” is in iCloud and not on this Mac. Download it in Finder, then try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」在 iCloud 里，还没下载到这台 Mac。请在访达里下载，然后重试。"
           }
         }
       }

@@ -17,7 +17,7 @@ final class SettingsRouteTests: XCTestCase {
 
     func testEveryLinkLandsInItsCategory() {
         let expected: [String: SettingsCategory] = [
-            "": .general, "general": .general, "library": .general, "notes": .general,
+            "": .general, "general": .general, "library": .general, "notes": .general, "vault": .general,
             "about": .general, "models": .general, "updates": .general,
             "recorder": .recorder, "sync": .recorder,
             "heart": .heart,

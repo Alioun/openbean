@@ -441,6 +441,7 @@ private struct GeneralSettings: View {
             }
             .id(SettingsAnchor.library)
             NoteSettingsSections(settings: settings, notes: model.library.notes, nav: model.nav)
+            VaultSettingsSection(settings: settings, vault: model.library.notes.vault)
             Section("Speech models") {
                 ModelStatusRow(models: model.models)
             }

@@ -105,7 +105,8 @@ struct ScrollToSettingsAnchor: ViewModifier {
             guard let anchor else { return }
             // 等这一页排好版再滚
             DispatchQueue.main.async {
-                withAnimation { proxy.scrollTo(anchor, anchor: .top) }
+                // 不加动画：页面刚打开，窗口可能还在后面，动画不一定会走
+                proxy.scrollTo(anchor, anchor: .top)
                 nav.settingsAnchor = nil
             }
         }
