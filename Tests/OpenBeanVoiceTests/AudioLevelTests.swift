@@ -31,10 +31,14 @@ final class AudioLevelTests: XCTestCase {
         return (0..<Int(seconds * 16000)).map { amp * sin(2 * .pi * freq * Float($0) / 16000) }
     }
 
+    /// 每次都是同一段底噪：随机的底噪偶尔会让「不处理」的那次也听到几个字
     private func noise(_ db: Float, seconds: Double) -> [Float] {
-        var g = SystemRandomNumberGenerator()
+        var state: UInt64 = 1
         let amp = AudioLevel.linear(db) * Float(3).squareRoot()   // 均匀分布的 RMS 是幅度 / √3
-        return (0..<Int(seconds * 16000)).map { _ in Float.random(in: -amp...amp, using: &g) }
+        return (0..<Int(seconds * 16000)).map { _ in
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return amp * (Float(state >> 40) / Float(1 << 23) - 1)
+        }
     }
 
     func testDb() {
