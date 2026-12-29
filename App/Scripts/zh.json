@@ -1106,7 +1106,7 @@
 "Send anyway": "仍要发送",
 "Send private conversations too": "私密的对话也发送",
 "Text from this conversation already went to a cloud service. What was sent stays there.": "这段对话的文字已经发给过云端服务，发出去的内容会留在那里。",
-"These notes still quote a private conversation. OpenBean left them as they are, because you edited them or chose another folder since.": "这些笔记里还有私密对话的原话。你改过它们，或者后来换了文件夹，所以 OpenBean 没有动它们。",
+"These notes may still quote a private conversation. OpenBean left them as they are, because they were changed or copied, you chose another folder since, or the file couldn't be saved.": "这些笔记里可能还有私密对话的原话。它们被改过或复制过、你后来换了文件夹，或者文件没能保存，所以 OpenBean 没有动它们。",
 "This conversation is private, so its transcript stays in OpenBean.": "这段对话是私密的，转写只留在 OpenBean 里。",
 "This recording is private and the chosen model runs outside your devices, so no summary was written.": "这条录音是私密的，而选用的模型不在你自己的设备上，所以没有写摘要。",
 "“%@” holds a private conversation. OpenBean sends the full recording.": "「%@」里有私密的对话。OpenBean 会发送整条录音。"

@@ -14,6 +14,7 @@ extension NoteService {
             Log.write("标签没改成 \(ref)：这段不在了，或 segments.json 读不出来、写不进去")
             return false
         }
+        vault.changed(ref.recording)
         let isPrivate = label == .private
         guard isPrivate != wasPrivate else { return true }
         Log.write("对话 \(ref) \(isPrivate ? "标成私密" : "不再私密")，重写笔记")
@@ -65,11 +66,12 @@ extension NoteService {
             guard let self else { return }
             await self.runAnyway(allowed)
             self.rewriteNotes(touching: id)
+            self.vault.changed(id)
         }
     }
 
     /// The notes OpenBean wrote that still quote a private conversation of this recording: the user edited them, they are in
-    /// a folder it no longer writes to, or it couldn't rewrite them.
+    /// a folder it no longer writes to, or it couldn't rewrite them. Also the transcripts that may have private speech.
     func notesQuotingPrivate(_ id: UInt32) -> [URL] {
         guard let library, let r = library.recordings.first(where: { $0.id == id }), let file = library.conversations.file(id),
               file.holdsPrivate else { return [] }
@@ -92,6 +94,6 @@ extension NoteService {
             guard let text = try? String(contentsOfFile: $0.path, encoding: .utf8) else { return false }
             return NoteRules.holds(note: text, now: $0.now, private: own, others: others,
                                    privateTimes: file.privateSpans ?? [0...Double.infinity])
-        }.map { URL(fileURLWithPath: $0.path) }
+        }.map { URL(fileURLWithPath: $0.path) } + vault.transcriptsLeft(of: id)
     }
 }

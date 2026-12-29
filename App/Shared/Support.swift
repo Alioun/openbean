@@ -29,6 +29,12 @@ enum AppPaths {
         return s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? NoteTemplate.defaultTemplate : s
     }
 
+    /// 用户改过的模板；没改过是 nil
+    static func changedNoteTemplate() -> String? {
+        let s = readNoteTemplate()
+        return [NoteTemplate.defaultTemplate, NoteTemplate.help + NoteTemplate.defaultTemplate].contains(s) ? nil : s
+    }
+
     /// 「编辑笔记模板」：第一次打开时写一份带说明的默认模板
     static func ensureNoteTemplate() {
         guard !FileManager.default.fileExists(atPath: noteTemplate.path) else { return }
@@ -224,6 +230,9 @@ final class Settings {
     var notesEnabled: Bool { didSet { d.set(notesEnabled, forKey: "notesEnabled") } }
     /// 笔记文件夹（如 Obsidian 库里的某个文件夹）；空 = 没选
     var notesFolder: String { didSet { d.set(notesFolder, forKey: "notesFolder") } }
+    /// 新版笔记写到哪些文件夹（Obsidian 库、Markdown 文件夹各最多一个），见 VaultService。关掉的也留着，好再打开
+    var noteDestinations: [NoteDestination] { didSet { d.set(try? JSONEncoder().encode(noteDestinations), forKey: Self.noteDestinationsKey) } }
+    static let noteDestinationsKey = "noteDestinations"
     /// 语音输入结束后，从录音豆删掉 App 为这次语音输入新建的文件
     var deleteDictationAudio: Bool { didSet { d.set(deleteDictationAudio, forKey: "deleteDictationAudio") } }
     @ObservationIgnored var onHotkeyChange: (() -> Void)?
@@ -306,6 +315,7 @@ final class Settings {
         agentActions = d.bool(forKey: ModeKeys.agentActions)
         diaryFolder = d.string(forKey: "diaryFolder") ?? ""
         notesFolder = d.string(forKey: "notesFolder") ?? ""
+        noteDestinations = d.data(forKey: Self.noteDestinationsKey).flatMap { try? JSONDecoder().decode([NoteDestination].self, from: $0) } ?? []
         deleteDictationAudio = d.bool(forKey: "deleteDictationAudio")
     }
 }

@@ -4672,12 +4672,12 @@
         }
       }
     },
-    "These notes still quote a private conversation. OpenBean left them as they are, because you edited them or chose another folder since.": {
+    "These notes may still quote a private conversation. OpenBean left them as they are, because they were changed or copied, you chose another folder since, or the file couldn't be saved.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这些笔记里还有私密对话的原话。你改过它们，或者后来换了文件夹，所以 OpenBean 没有动它们。"
+            "value": "这些笔记里可能还有私密对话的原话。它们被改过或复制过、你后来换了文件夹，或者文件没能保存，所以 OpenBean 没有动它们。"
           }
         }
       }

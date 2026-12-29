@@ -334,7 +334,10 @@ final class LibraryStore {
         save()
     }
 
-    func rename(_ id: UInt32, to title: String) { update(id) { $0.title = title } }
+    func rename(_ id: UInt32, to title: String) {
+        update(id) { $0.title = title }
+        notes.vault.changed(id)
+    }
 
     /// 有一段标成了私密：还没传完的云端转写停下，要再传得先问用户
     func stopCloudUpload(_ id: UInt32) {
@@ -357,10 +360,14 @@ final class LibraryStore {
         }
     }
 
-    func transcript(_ id: UInt32) -> [TranscriptSegment] {
+    func transcript(_ id: UInt32) -> [TranscriptSegment] { readableTranscript(id) ?? [] }
+
+    func readableTranscript(_ id: UInt32) -> [TranscriptSegment]? {
         if let t = transcripts[id] { return t }
-        guard let d = try? Data(contentsOf: transcriptURL(id)),
-              let t = try? JSONDecoder().decode([TranscriptSegment].self, from: d) else { return [] }
+        let t: [TranscriptSegment]
+        do { t = try JSONDecoder().decode([TranscriptSegment].self, from: Data(contentsOf: transcriptURL(id))) }
+        catch CocoaError.fileReadNoSuchFile { return [] }
+        catch { return nil }
         transcripts[id] = t
         // 读的时候要干净版：先在后台把这篇算好，打开长录音时界面不卡
         if settings.cleanTranscripts {
@@ -425,11 +432,12 @@ final class LibraryStore {
     /// 删除本机副本（不动设备上的录音）。录音还在设备上时，私密的和发出去过的时间记着，不然再下载回来就不算了
     @discardableResult
     func deleteLocal(_ id: UInt32) -> Bool {
+        // 先问笔记和待办：没记成时录音留着，云端的任务也不能已经取消了
+        guard notes.willDelete(id) else { return false }
         #if os(macOS)
         guard cloud.forget(id) else { return false }
         astraFailures[id] = nil
         #endif
-        guard notes.willDelete(id) else { return false }
         let r = recordings.first { $0.id == id }
         deletions[id, default: 0] += 1
         do {

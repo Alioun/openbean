@@ -76,7 +76,41 @@ final class ConversationStore {
                                        uploaded: segs.contains { $0.cloudTranscribed == true })
         guard store(f, id) else { return }
         hideInNotes(f, id)
+        library.notes.vault.recut(id, isHiding: f.hidesMore(than: previous))
         Log.write("切段 \(id)：\(f.segments.count) 段" + (skip.isEmpty ? "" : "，跳过语音输入 \(skip.count) 句"))
+    }
+
+    /// 记下一段语音输入。它盖到的、已经转写过的录音马上重切，那些话不能留在用户的笔记里：
+    /// 先让笔记那边记住要改哪几条，再写语音输入记录，这样 App 随时退出都不会漏
+    func addVoiceTyping(_ typed: VoiceTypingLog.Interval) {
+        let slack = VoiceTypingLog.tolerance
+        let hit = (library?.recordings ?? []).filter { r in
+            r.source == .heart && r.transcribed && r.start <= typed.end + slack && (r.end ?? r.start + r.duration) + slack >= typed.start
+        }.map(\.id)
+        if !hit.isEmpty { willHide(Set(hit)) }
+        do {
+            try VoiceTypingLog.append(typed, to: VoiceTypingLog.url(library: AppPaths.library))
+        } catch {
+            Log.write("记语音输入时间段失败：\(error)")
+            return
+        }
+        for id in hit {
+            refresh(id)
+            library?.notes.vault.changed(id)
+        }
+    }
+
+    /// 这几条录音里有话要藏起来了（私密或语音输入）：正在写的新版笔记先停下，它读到的旧内容不能再写出去。
+    /// 返回 false：没存下要改哪些笔记，App 现在退出的话，下次启动不会去改。能不做的改动这时就别做
+    @discardableResult
+    private func willHide(_ ids: Set<UInt32>) -> Bool {
+        do {
+            try library?.notes.vault.willHide(ids)
+            return true
+        } catch {
+            Log.write("要改的笔记没存下，先只记在内存里 \(ids.sorted())：\(error)")
+            return false
+        }
     }
 
     nonisolated static func dictationWindows(for recording: Recording) -> [Range<Double>] {
@@ -123,7 +157,7 @@ final class ConversationStore {
     /// 用户标的个人 / 工作 / 私密，比模型猜的优先。这段没了、文件读坏了、或没写成时返回 false，标签还是原来的
     func setLabel(_ ref: ConversationRef, _ value: ConversationLabel, by device: String) -> Bool {
         guard var f = file(ref.recording), f.setLabel(ref.uid, value, by: device) else { return false }
-        return store(f, ref.recording)
+        return store(f, ref.recording, isOptional: true)
     }
 
     /// 每条录音里的一些时间（秒，相对录音开头）
@@ -185,8 +219,10 @@ final class ConversationStore {
 
     /// 写成了才换掉缓存里的，免得界面显示一个没存下的标签。
     /// 里面有私密的：正在发的请求带着这条录音的话就停下，照现在的段重做。
-    /// withdraws：请求自己记「要发了」时不停，标签没变
-    private func store(_ f: ConversationFile, _ id: UInt32, withdraws: Bool = true) -> Bool {
+    /// `isOptional`：笔记那边没记住要改的话就不写。新的切法和语音输入等不了，照写。
+    /// `withdraws`：请求自己记「要发了」时不停，标签没变
+    private func store(_ f: ConversationFile, _ id: UInt32, isOptional: Bool = false, withdraws: Bool = true) -> Bool {
+        if f.hidesMore(than: file(id)), !willHide([id]), isOptional { return false }
         do {
             try f.encoded().write(to: Self.url(id), options: .atomic)
         } catch {
@@ -244,7 +280,7 @@ final class ConversationStore {
             let wasWaiting = r.source == .heart && before?.hasCut != true && before?.damage == nil
             guard store(f, id) else { continue }
             hideInNotes(f, id)
-            if wasWaiting { library.notes.afterTranscription(id) }
+            if wasWaiting { library.notes.afterTranscription(id) } else { library.notes.vault.changed(id) }
             redone += 1
         }
         Log.write(String(format: "切段补算：%d 条已转写的录音，重算 %d 条，用时 %.1f 秒",

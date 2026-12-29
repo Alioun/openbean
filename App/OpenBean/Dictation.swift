@@ -134,6 +134,8 @@ final class Dictation {
 
     /// 本次听写对应的设备录音（开始时通知录音库）
     var onStarted: (UInt32) -> Void = { _ in }
+    /// 旁听了这段时间：那时的录音里，这些话算语音输入。由录音库记下来
+    var onListened: (VoiceTypingLog.Interval) -> Void = { _ in }
     /// 设备页「开始录音」：下一次开始录音事件不触发听写
     var ignoreNextStart = false
     /// 一次语音输入结束；带着这次用的设备文件和「它是不是 App 新建的」证据，录音库据此决定删不删
@@ -731,13 +733,7 @@ final class Dictation {
                 Log.write("旁听收到 \(got.slices) 片，seq \(got.firstSeq.map(String.init) ?? "-")…\(got.lastSeq.map(String.init) ?? "-")，"
                           + "缺 \(got.missingSeqs) 片，文件头：" + got.heads.map { "file=\($0.fileId) size=\(String(format: "%08X", $0.size))" }.joined(separator: "；"))
             }
-            if let start = listenStart {
-                do {
-                    try VoiceTypingLog.append(.init(start: start, end: end), to: VoiceTypingLog.url(library: AppPaths.library))
-                } catch {
-                    Log.write("记语音输入时间段失败：\(error)")
-                }
-            }
+            if let start = listenStart { onListened(VoiceTypingLog.Interval(start: start, end: end)) }
             listenStart = nil
             relink = Task { @MainActor [device] in await device.relinkToStopStream() }
         }

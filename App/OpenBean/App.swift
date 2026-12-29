@@ -43,6 +43,7 @@ final class AppModel {
         library.onSyncStopped = { [weak self] in self?.autoSync.syncStopped() }
         device.onConnected = { [weak self] in Task { await self?.library.refreshDeviceList() } }
         dictation.onStarted = { [weak self] id in self?.library.markDictation(id) }
+        dictation.onListened = { [weak self] typed in self?.library.conversations.addVoiceTyping(typed) }
         // 先删这次语音输入的设备文件（占着连接），再让暂停的同步继续
         dictation.onFinished = { [weak self] evidence in
             Task { @MainActor in
@@ -74,6 +75,11 @@ final class AppModel {
         library.speakers.start()
         // 已转写的录音补算对话段（后台，缺了或过时了才算）
         library.conversations.backfill()
+        // 新版笔记：先读出写过哪些，排在别的笔记任务前面，再补上次没写成的。文件夹的毛病多半在别的 App 里修好，切回来就再试
+        library.notes.vault.start()
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.library.notes.vault.retry() }
+        }
         // 开着每日日记：今天和昨天的日记补一遍（等补算完；没变就不调用大模型）
         library.notes.diary.catchUp()
         // agent 经 MCP 发来的链接：分布式通知，只有正在运行的 App 收得到（MCP 从不启动 App）。

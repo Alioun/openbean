@@ -645,7 +645,12 @@ struct RecordingDetail: View {
                     }.disabled(!recording.transcribed)
                     Button("Export transcript as Markdown…") { library.exportMarkdown(recording.id) }.disabled(!recording.transcribed)
                     Button("Export audio (Ogg Opus)…") { library.exportAudio(recording.id) }.disabled(recording.audioRemoved)
-                    Button("Save note to folder") { saveNote = true }.disabled(!library.notes.canSummarize(recording))
+                    if library.notes.vault.covers(recording.id) {
+                        let files = library.notes.vault.files(of: recording.id)
+                        Button("Show note in Finder") { NSWorkspace.shared.activateFileViewerSelecting(files) }.disabled(files.isEmpty)
+                    } else {
+                        Button("Save note to folder") { saveNote = true }.disabled(!library.notes.canSummarize(recording))
+                    }
                     Divider()
                     Button("Show in Finder") { library.showInFinder(recording) }
                 } label: {

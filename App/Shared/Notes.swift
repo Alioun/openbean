@@ -93,6 +93,8 @@ final class NoteService {
     @ObservationIgnored private var queue: Task<Void, Never>?
     /// 每日日记（段摘要、当天日记、日记笔记），和摘要共用这一个队列
     @ObservationIgnored let diary: DiaryService
+    /// 新版笔记（Obsidian 库、Markdown 文件夹）。它管的录音，这里不再写笔记
+    @ObservationIgnored let vault: VaultService
     /// 待办的记录。摘要、日记和笔记里的待办都从这里来
     @ObservationIgnored let todos = TodoStore(library: AppPaths.library)
 
@@ -114,7 +116,10 @@ final class NoteService {
         AgentLLMQueue(library: AppPaths.library).removeAll()
         #endif
         diary = DiaryService(settings: settings)
+        vault = VaultService(settings: settings)
         diary.notes = self
+        vault.notes = self
+        todos.willChange = { [weak vault] ids in MainActor.assumeIsolated { vault?.willChangeTodos(of: ids) } }
     }
 
     // MARK: 存取
@@ -127,7 +132,7 @@ final class NoteService {
         return stored(id).map { withTodos($0.summary, id) }
     }
 
-    private func stored(_ id: UInt32) -> StoredSummary? {
+    func stored(_ id: UInt32) -> StoredSummary? {
         if let s = summaries[id] { return s }
         if noSummary.contains(id) { return nil }
         guard let url = summaryURL(id), let d = try? Data(contentsOf: url),
@@ -171,7 +176,10 @@ final class NoteService {
     }
 
     func setDone(_ id: TodoID, _ done: Bool) {
-        do { try todos.setStatus(id, done ? .done : .open, by: settings.deviceID) } catch { Log.write("待办 \(id) 没勾上：\(error)") }
+        do {
+            try todos.setStatus(id, done ? .done : .open, by: settings.deviceID)
+            if let todo = todos.todos[id] { vault.changed(todo) }
+        } catch { Log.write("待办 \(id) 没勾上：\(error)") }
     }
 
     /// 这条录音还有几条没勾掉的待办。筛选时每条录音都要问一遍，所以摘要只看缓存，不读盘（配合 preload）
@@ -229,14 +237,18 @@ final class NoteService {
     /// OpenBean 给这条录音写过的笔记文件
     func notePaths(_ id: UInt32) -> [String] { noteRecord(id)?.paths ?? [] }
 
-    /// 删除本机副本之前调用：标签要跟着文件一起删了，先让待办记下来的那段是不是私密的。
-    /// 没记成返回 false，这次就不能删，不然私密的待办会变成不私密的
+    /// 删除本机副本之前调用：标签要跟着文件一起删了，先记下哪些话是私密的，私密的转写不能留在用户的文件夹里，
+    /// 私密的待办也不能变成不私密的。没记成返回 false，这次就不能删。
+    /// 先记笔记的：待办没记成、录音留着时，多记一次私密的时间没有坏处
     func willDelete(_ id: UInt32) -> Bool {
-        do { try todos.willDelete(id) } catch {
-            Log.write("录音 \(id) 的待办没记下是不是私密的：\(error)")
+        do {
+            try vault.willDelete(id)
+            try todos.willDelete(id)
+            return true
+        } catch {
+            Log.write("录音 \(id) 哪些话是私密的没记下，先不删：\(error)")
             return false
         }
-        return true
     }
 
     /// 删除本机副本之后调用（summary.json 跟着录音文件夹一起删了；知识库里的笔记不动，录音还在录音豆上时 note.json 也留着）
@@ -342,25 +354,30 @@ final class NoteService {
     /// 开着每日日记时：先给各段写段摘要（开着摘要时整条的摘要由段摘要合成，不再另读一遍转写），最后更新涉及的那几天的日记
     func afterTranscription(_ id: UInt32) {
         guard let r = library?.recordings.first(where: { $0.id == id }), !r.isDictation else { return }
-        guard settings.summarizeRecordings || settings.mode.writesRecordingNotes || settings.mode.writesDiary else { return }
+        guard settings.summarizeRecordings || settings.mode.writesRecordingNotes || summarizesConversations(id) else { return }
         enqueue { [weak self] in
             guard let self else { return }
             if self.settings.summarizeRecordings { await self.runSummary(id, manual: false) }
-            else if self.settings.mode.writesDiary { _ = await self.diary.summarizeConversations(id, force: false, backend: self.backend) }
+            else if self.summarizesConversations(id) { _ = await self.diary.summarizeConversations(id, force: false, backend: self.backend) }
             if self.settings.mode.writesRecordingNotes { _ = self.writeNote(id, mode: .auto) }
+            self.vault.changed(id)
             if self.settings.mode.writesDiary { self.onDiaryResult?(id, await self.diary.refreshDays(touching: id)) }
         }
     }
+
+    /// 这条录音按段写摘要：开着每日日记，或它有新版笔记
+    private func summarizesConversations(_ id: UInt32) -> Bool { settings.mode.summarizesConversations(inNewNotes: vault.covers(id)) }
 
     /// 转写文字变了（词表回填）：写过的笔记、用户没改过就重写；没写过、或改过的都不动。不重新摘要整条录音；
     /// 开着每日日记时，文字变了的那几段重写段摘要（没变的段留着），再更新那几天的日记
     func transcriptChanged(_ id: UInt32) {
         let hasNote = noteRecord(id) != nil
-        guard hasNote || settings.mode.writesDiary else { return }
+        guard hasNote || summarizesConversations(id) else { return }
         enqueue { [weak self] in
             guard let self else { return }
-            if self.settings.mode.writesDiary { _ = await self.diary.summarizeConversations(id, force: false, backend: self.backend) }
+            if self.summarizesConversations(id) { _ = await self.diary.summarizeConversations(id, force: false, backend: self.backend) }
             if hasNote { _ = self.writeNote(id, mode: .refresh) }
+            self.vault.changed(id)
             if self.settings.mode.writesDiary { await self.diary.refreshDays(touching: id) }
         }
     }
@@ -373,6 +390,7 @@ final class NoteService {
             guard let self else { return }
             await self.runSummary(id, manual: true)
             if self.settings.mode.writesRecordingNotes || self.noteRecord(id) != nil { _ = self.writeNote(id, mode: .auto) }
+            self.vault.changed(id)
             // 手动重做只动这一条：不顺带给同一天别的录音补段摘要、重写日记（那会把别的录音也发给大模型）。
             // 日记下次同步时跟上，或在日记那里手动重写
         }
@@ -461,9 +479,9 @@ final class NoteService {
         do {
             var s: RecordingSummary
             let leftOut: [ClosedRange<Double>]?
-            let fromConversations = settings.mode.writesDiary
+            let fromConversations = summarizesConversations(id)
             if fromConversations {
-                // 开着每日日记：以段摘要为准，整条的摘要由它们合成（一段时直接用，多段时合并一次）
+                // 开着每日日记，或它有新版笔记：以段摘要为准，整条的摘要由它们合成（一段时直接用，多段时合并一次）
                 (s, leftOut) = try await diary.recordingSummary(id, force: manual)
             } else {
                 let file = library.conversations.file(id)
@@ -545,6 +563,7 @@ final class NoteService {
         keep(s, for: r)
         errors[id] = nil
         Log.write("agent 写了摘要 \(id)（\(s.model)）")
+        vault.changed(id)
         guard settings.mode.writesRecordingNotes || noteRecord(id) != nil else { done(); return }
         enqueue { [weak self] in
             _ = self?.writeNote(id, mode: .auto)
@@ -618,9 +637,10 @@ final class NoteService {
         case skipped(String)
     }
 
-    /// 写（或重写）这条录音的笔记，规则见类型说明
+    /// 写（或重写）这条录音的笔记，规则见类型说明。有新版笔记的录音只刷新以前写过的那份
     @discardableResult
     func writeNote(_ id: UInt32, mode: WriteMode) -> WriteResult {
+        guard mode == .refresh || !vault.covers(id) else { return .skipped("") }
         guard let dir = notesFolder else { return .skipped(String(localized: "Choose a notes folder in Settings → General.")) }
         guard let library, let r = library.recordings.first(where: { $0.id == id }), !r.isDictation, r.transcribed else {
             return .skipped(String(localized: "Not transcribed yet."))
@@ -729,7 +749,7 @@ final class NoteService {
     /// 给已经转写好、还没有笔记的录音补写笔记；开着自动摘要时先给没有摘要的补摘要（已有摘要的不重做）
     func backfillNotes() {
         guard backfill == nil, notesFolder != nil, let library else { return }
-        let ids = library.recordings.filter { canSummarize($0) && noteURL($0.id) == nil }.map(\.id)
+        let ids = library.recordings.filter { canSummarize($0) && noteURL($0.id) == nil && !vault.covers($0.id) }.map(\.id)
         guard !ids.isEmpty else { backfill = (0, 0); clearBackfillSoon(); return }
         backfill = (0, ids.count)
         enqueue { [weak self] in

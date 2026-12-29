@@ -128,20 +128,20 @@ struct LeftOutSummary: View {
     }
 }
 
-/// Lists the written notes that still quote a private conversation of this recording. Empty when there are none.
+/// Lists the written notes that may still quote a private conversation of this recording. Empty when there are none.
 struct NotesQuotingPrivate: View {
     let library: LibraryStore
     let recording: UInt32
     @State private var urls: [URL] = []
 
-    private struct Trigger: Hashable { let recording: UInt32, labels, notes: Int }
+    private struct Trigger: Hashable { let recording: UInt32, labels, notes: Int, left: [URL] }
 
     var body: some View {
         // An empty Group never runs its task, so the stack is always there
         VStack(alignment: .leading, spacing: 8) {
             if !urls.isEmpty {
                 Label {
-                    Text("These notes still quote a private conversation. OpenBean left them as they are, because you edited them or chose another folder since.")
+                    Text("These notes may still quote a private conversation. OpenBean left them as they are, because they were changed or copied, you chose another folder since, or the file couldn't be saved.")
                         .fixedSize(horizontal: false, vertical: true)
                 } icon: {
                     Image(systemName: "doc.badge.ellipsis")
@@ -160,7 +160,8 @@ struct NotesQuotingPrivate: View {
             }
         }
         .font(.callout)
-        .task(id: Trigger(recording: recording, labels: library.conversations.revision, notes: library.notes.revision)) {
+        .task(id: Trigger(recording: recording, labels: library.conversations.revision, notes: library.notes.revision,
+                          left: library.notes.vault.transcriptsLeft(of: recording))) {
             urls = library.notes.notesQuotingPrivate(recording)
         }
     }

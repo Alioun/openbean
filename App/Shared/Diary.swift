@@ -165,6 +165,9 @@ final class DiaryService {
         lastSegmentState = .allowed
         // 私密的先写：切开后，旧待办先由说它的那段认走
         var rest = Array((todo.filter(\.isPrivate) + todo.filter { !$0.isPrivate }).reversed())
+        // A new title renames the conversation's note, and the notes that link to it have to follow, also when only a diary needed the summary.
+        var hasSaved = false
+        defer { if hasSaved { notes.vault.changed(id) } }
         while let next = rest.popLast() {
             // 等别的段的时候标签可能改了、段可能重新切过，照现在的来
             let ref = ConversationRef(recording: id, uid: next.uid)
@@ -241,6 +244,7 @@ final class DiaryService {
             res.summary?.list(notes.todos.todos(in: [source.place]))
             guard library.conversations.setSummary(ref, hash: c.hash, kind: res.kind, summary: res.summary,
                                                    model: backend.modelName, wearer: stats, guess: res.label) else { throw NoteService.NotSaved() }
+            hasSaved = true
         }
         try dropLostTodos(id)
         Log.write(String(format: "段摘要 %u：%d 段，%d 次调用，%.0f 秒，丢掉转写里找不到的名字 %d 个",
@@ -358,7 +362,7 @@ final class DiaryService {
     }
 
     /// 读坏了的那天说不清有哪些录音，也算
-    private func daysReferencing(_ id: UInt32) -> Set<String> {
+    func daysReferencing(_ id: UInt32) -> Set<String> {
         Set(dayKeys().filter { name in
             let url = DayFile.url(library: AppPaths.library, date: name)
             return (cache[name] ?? DayFile.read(url)).map { $0.isDamaged || $0.conversations.contains { $0.ref.recording == id } }
@@ -443,7 +447,7 @@ final class DiaryService {
         }
         guard let (before, _, sig) = dayInputs(key, day0) else { return .failed }
         if !force, let old = DayFile.read(url), old.version == DayFile.currentVersion, old.signature == sig, !old.isDamaged {
-            if notes.notesFolder != nil, noteRecord(key) == nil { writeNote(old) }
+            if noteRecord(key) == nil { writeNote(old) }
             problems[key] = nil
             return .written
         }
@@ -620,9 +624,11 @@ final class DiaryService {
     }
 
     /// 写（或重写）某天的日记笔记。规则同逐条笔记：没被改过就原地覆盖；用户改过就不动它，另写一份。
-    /// refresh：只重写写过、没被改过的那份
+    /// refresh：只重写写过、没被改过的那份。有新版笔记的日子，这里只刷新以前写过的
     func writeNote(_ day: DayFile, refresh: Bool = false) {
-        guard settings.mode.writesDiary || refresh, let notes, let folder = noteFolder else { return }
+        guard let notes else { return }
+        notes.vault.changed(day)
+        guard settings.mode.writesDiary && !notes.vault.covers(day) || refresh, let folder = noteFolder else { return }
         let fm = FileManager.default
         try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
         var target: URL?
