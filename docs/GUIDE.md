@@ -26,7 +26,8 @@ The day shortcuts are in the Go menu, and the list and sidebar shortcuts in the 
 
 **Deleting.** *Delete local copy* on a recording that is still on the recorder deletes at once, because the next sync
 downloads it again. When the recording is no longer on the recorder, the copy on your Mac is the only one, so OpenBean
-asks first and the dialog's default button is Cancel. For a recording that is still on the recorder, OpenBean remembers when
+asks first and the dialog's default button is Cancel. Notes in the `OpenBean` folder stay, without their link to the
+recording. For a recording that is still on the recorder, OpenBean remembers when
 its private conversations were, without their words, so they are private again after the next download. It also remembers
 where it wrote the recording's note, and updates that note after the next download.
 
@@ -334,6 +335,121 @@ Markdown…* and *Export audio…*, which always contain the whole recording.
 If OpenBean can't read a recording's saved labels, it treats the recording as private for every model outside your
 devices.
 
+## Notes for each conversation
+
+On the Mac, OpenBean can write one note per conversation instead of one per recording. This is off until you turn it on
+in Settings → General → *Notes for each conversation*. There are two destinations, and both can be on:
+
+- *Write notes to an Obsidian vault* takes the folder you open as a vault in Obsidian. The notes use Obsidian's links.
+- *Write notes to a folder of Markdown files* takes any other folder. The notes use standard Markdown links.
+  It can lie in the vault, but not in the vault's `OpenBean` folder.
+
+OpenBean creates a folder named `OpenBean` in it and writes only there:
+
+```text
+OpenBean/
+  Work/2026-12-18 1015 Stadtwerke offer.md
+  Personal/2026-12-18 1930 Dinner plans.md
+  Diary/2026-12-18.md
+  Transcripts/2026-12-18 1015 Stadtwerke offer (transcript).md
+  Open to-dos.md
+```
+
+The folder names are in the language the app had when you picked the folder. A new title or label renames or moves the
+note, and the links in OpenBean's other notes follow. If one of your own notes links to it and the link would break, the
+file keeps its name and its place. This includes links through a symbolic link to the note or its
+folder, and links in the note itself that come from your template and wouldn't work from the new folder.
+
+**Which recordings:** the ones made after you turn it on. They no longer get a recording note, and their days no longer
+get a diary note in the notes folder. *Export → Show note in Finder* takes the place of *Save note to folder* for them.
+Older recordings keep their notes. If you already recorded on the day you turn it on, that day still gets its diary note
+in the notes folder, and the first new one is about the next day. When an older recording is added to a day that has a new
+diary note, that day's diary goes to the notes folder again. When you turn it off, OpenBean finishes the file it is
+writing and stops. Recording notes start again, and the new notes stay in the folder.
+
+**Private conversations** get a note in `Personal`, without a transcript. When you mark a conversation private later,
+OpenBean removes its transcript note and takes quotes from it out of the diary note. The other conversations lose a title
+that they had only from the recording, because it can tell of the private part. OpenBean keeps notes that you edited or
+copied. As long as they are in the `OpenBean` folder, Settings lists them, and you can look at them and delete them.
+That includes hidden copies and files that OpenBean already found before you removed their properties or section marks.
+If the last file OpenBean wrote for a note returns to the same folder under a new name, Settings can still warn about its private speech.
+Settings also lists copies of the same edited text in other folders OpenBean writes to.
+If a backup or an editor brings back a removed transcript, OpenBean tries again. Settings lists the file if it stays.
+OpenBean treats a transcript restored beside the current one as a copy, even if an interrupted rename would use its name.
+OpenBean remembers which speech it removed until a run finds that the speech can be shared again.
+OpenBean checks existing private-transcript warnings at launch. Settings drops a warning after a scan confirms the file is gone.
+If the notes are off or the folder is away, OpenBean does this when it writes there again, even if you deleted the recording
+in the meantime. If OpenBean
+can't note which notes it has to change, for example because the disk is full, it doesn't change the label and tells
+you.
+
+**When you pick a copy** of a folder with these notes, or one from a backup, OpenBean checks that its notes and hidden
+work files are downloaded before it saves the destination. On the first run it finishes its own interrupted transcript
+removals and puts back an edit caught during the removal if the original name is free.
+It moves hidden work files left in a copy into the 30-day store. Settings lists any file OpenBean can't move.
+It leaves edited notes in place and lists them in Settings
+if they may still quote something private. The same goes for a second file of a note, for example
+after a sync conflict. OpenBean rechecks matching copies in other active folders when it learns what a note may quote.
+If you bring back older notes in a folder that OpenBean already uses, turn the notes off and on again.
+OpenBean then looks at every note there.
+
+To find these notes later, OpenBean remembers when something private was said in a recording you delete. The times are in
+`<library>/deleted-private-times.json`, without any text. If OpenBean can't save them, for example because the disk is
+full, it keeps the recording and says that it couldn't delete it. You can still delete recordings without a private
+conversation. If the file is damaged, OpenBean writes no notes, keeps recordings with a private conversation, and asks
+you in Settings to restore the file from a backup.
+
+**What you dictated** into other apps never reaches a note. If OpenBean learns only later that you dictated something, it
+takes those lines out again. There is one exception. If you delete a recording while the disk is full or while OpenBean
+can't read which parts you dictated, dictated words can stay in notes that it hadn't updated yet. These are notes in a
+folder that was away or off, or in a copy that you pick later.
+
+**Your edits are safe.** Once you change a note, OpenBean leaves the file alone and counts it under *Notes you edited*.
+A note you delete isn't written again, even if you saved it while OpenBean was replacing it. OpenBean keeps independent
+versions of replaced or removed text for 30 days in `<library>/vaults/<destination>/replaced/`. If you save an edit while
+OpenBean is removing a transcript, the edited file goes back to its old name if the name is free. OpenBean saves each
+later edit it finds as a version of its own. It keeps the displaced file for 30 days after it finds the last one, so an
+editor that still has the file open can save to it.
+
+If a library backup still has the displaced text, OpenBean keeps its version for 30 days after it finds
+the last edit.
+
+If the store is on a different disk, OpenBean keeps the open file in a private temporary directory on the original
+disk and copies later saves into the store. It follows disk renames and waits for an unplugged disk to come back.
+If the system removes the temporary file first, the versions already in the store are still there. If OpenBean can't
+move the file to a temporary directory outside the vault, it names the file in Settings.
+
+OpenBean keeps a note's name if changing it would break a link in one of your notes. The check includes hidden Markdown
+files and skips hidden folders outside `OpenBean/`, such as `.obsidian/`. If OpenBean can't read a file to check for
+links, it tries the rename again on the next run.
+
+**When the folder can't be used,** OpenBean writes nothing and says why in Settings and in the sidebar. The folder may
+be missing or read-only, or a note in it may not be downloaded from iCloud. OpenBean asks iCloud for all
+missing notes at once, including its own hidden files left by earlier writes or removals. OpenBean never creates the folder
+you picked again. It keeps a list of what is missing and tries
+again when you switch to the app, when something changes or when you press *Try again*. Disks that can't exchange two
+files in one step, such as many USB sticks and network drives, can't be used. The folder you pick may be a link, but
+`OpenBean` and the folders in it have to be real folders.
+
+**When OpenBean can't read one file,** it leaves the file alone. Any note that could be that file waits for a successful read.
+Settings names the file if a note is waiting or there is private or dictated speech to keep out of the folder.
+You can try again once the file is readable. A folder with an unreadable note can't be picked yet.
+
+**When OpenBean can't read one of its own recordings,** it can't tell whether you made it private. The notes of that
+recording stay as they are until OpenBean can read it, and Settings says so.
+
+**With Heart mode off,** turning this on also writes a summary for each new conversation, with the model chosen in
+Settings → AI & agents. The diary stays off.
+
+Your [note template](#summaries-and-notes) also arranges these notes. `{{summary}}`, `{{key_points}}`, `{{action_items}}`
+and `{{link}}` work as before. `{{transcript}}` and `{{segments}}` become a link to the transcript note. Other text with a
+placeholder, such as `# {{title}}`, stands between markers and stays up to date until you change it in the note. Code that has
+such markers of its own is filled in once, and what it shows gets no section in the note. Two markers with nothing between them keep the place for text that comes later, such as the summary. A changed template is for new notes. The
+ones you have keep their parts and places. A property such as
+`subject: {{title}}` stays up to date too. In a list, a comment beside a placeholder goes away when the placeholder has no
+value, or when another line with a comment has the same value. A comment with a placeholder is left out of the properties,
+and so is a property whose value spans several lines with `|` or `>`.
+
 ## Recognise my voice
 
 Turn on **Recognise my voice** in **Settings → Heart mode** to mark your sentences with a dot. This optional
@@ -387,7 +503,7 @@ summarised by an older version of this feature).
 ## Automation, history and logs
 
 **Automation:** `openbean://dictate/toggle` (also `dictate/start`, `dictate/stop`), `openbean://sync` and
-`openbean://open` (or `openbean://open/<recording id>`), `openbean://summarize/<recording id>`, `openbean://agent/inbox` (take in the summaries an agent saved: sets the title and writes the note as after the app's own summary; OpenBean also does this when it starts), `openbean://notes/backfill`, `openbean://settings` (or `openbean://settings/<heart|voice|polish|recorder|library|agent|about>`) — for Shortcuts, Raycast or scripts (`open "openbean://dictate/toggle"`).
+`openbean://open` (or `openbean://open/<recording id>`), `openbean://summarize/<recording id>`, `openbean://agent/inbox` (take in the summaries an agent saved: sets the title and writes the note as after the app's own summary; OpenBean also does this when it starts), `openbean://notes/backfill`, `openbean://settings` (or `openbean://settings/<heart|voice|polish|recorder|library|vault|agent|about>`) — for Shortcuts, Raycast or scripts (`open "openbean://dictate/toggle"`).
 
 **Voice typing history:** what you dictate is kept only on this Mac, in
 `~/Library/Application Support/openbean/dictation.json`, for the *Voice typing* page and the voice typing line on the Heart mode page.

@@ -27,6 +27,9 @@ the `DEMO` compile condition: a fixed set of made-up recordings, transcripts and
 It never starts Bluetooth, loads speech models, calls an LLM or touches the keychain, so it can run next to your
 everyday copy. Switch its state with links such as `openbean-demo://demo/state/syncing` or
 `openbean-demo://demo/hud/listening` (the full list is at the top of `App/OpenBean/Demo.swift`).
+To see the notes for each conversation, start it with a folder that already exists, for example
+`open ".build/OpenBean Demo.app" --args -demoVault /tmp/demo-vault`. With a `.obsidian` folder inside, it counts as an
+Obsidian vault, otherwise as a folder of Markdown files. The demo then writes notes for all its recordings there.
 `bin/ui-shots [folder]` builds it, steps through every page and state in light and dark, saves window screenshots
 (default `.build/ui-shots`) and writes a contact sheet, `index.html`. It needs Screen Recording permission for the
 terminal it runs in, and brings the demo windows to the front for a minute or two.

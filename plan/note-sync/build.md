@@ -41,6 +41,7 @@ These stay open until they are done. A slice lands with the feature off and list
 
 | Slice | Check |
 |---|---|
+| 4 | A real iCloud Drive folder whose notes were removed from the Mac |
 | 5 | Six edits by hand in Obsidian on a demo vault, including a tick in reading view |
 | 7 | Whether the Mac and the iPhone see one Reminders item without duplicates |
 | 10 | Whether a completion arrives in Todoist's delta, with a throwaway account |
