@@ -15,6 +15,8 @@
 //   heart-intro/<0–3>|diary（心力模式介绍的各步；diary = 以前开着每日日记的人看到的第一步）
 // 数据档：启动参数 -demoProfile empty 用空数据目录 openbean-demo-empty（第一次用：空库、没连过设备、向导未完成）。
 // -demoProfile paused（目录 openbean-demo-paused）：今天切成三段的那条录音（select/segmented）旧的待办文件坏了，它的待办只能看不能勾。
+// 笔记文件夹：启动参数 -demoVault <路径> 把每段谈话的笔记写进这个已有的文件夹（里面有 .obsidian 就按 Obsidian 知识库写，
+// 没有就按 Markdown 文件夹写），全部假录音都写。没有默认路径，不给这个参数就不写。设置 → 通用里能看到状态。
 // Debug 构建里也编进来：Xcode 预览（Previews.swift）用同一套假数据，见 Flavor.isPreview。
 #if DEMO || DEBUG || os(iOS)
 import Observation
@@ -43,6 +45,8 @@ final class DemoState {
     var trusted: Bool { get { access(keyPath: \.trusted); return Self.trustedValue }
                         set { withMutation(keyPath: \.trusted) { Self.trustedValue = newValue } } }
 
+    /// 每段谈话的笔记写到哪里（见文件开头），nil = 不写
+    nonisolated static let vault: URL? = UserDefaults.standard.string(forKey: "demoVault").map { URL(fileURLWithPath: $0) }
     nonisolated static let profile: String = UserDefaults.standard.string(forKey: "demoProfile") ?? "default"
     nonisolated static var isEmpty: Bool { profile == "empty" }
     nonisolated static var dataFolder: String { profile == "default" ? "openbean-demo" : "openbean-demo-\(profile)" }
@@ -80,6 +84,7 @@ enum DemoData {
         #endif
         d.removeObject(forKey: "hotkeyCustom")
         d.removeObject(forKey: ModeKeys.legacyDailyDiary)
+        d.removeObject(forKey: Settings.noteDestinationsKey)
         guard !empty else { return }
         // 假数据改过（版本号变了）：预览的数据目录会一直留着，整个假录音库重新生成
         let marker = AppPaths.library.appendingPathComponent("demo-version")

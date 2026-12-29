@@ -23,6 +23,15 @@ final class DemoController {
         m.models.demoSet(DemoState.isEmpty ? .missing : .ready)
         m.hud.start()
         apply(state: DemoState.isEmpty ? "searching" : "connected")
+        if let folder = DemoState.vault { Task { await write(notesTo: folder, m.library.notes.vault) } }
+    }
+
+    /// 全部假录音的笔记，不管录音是什么时候的
+    private func write(notesTo folder: URL, _ vault: VaultService) async {
+        let isVault = FileManager.default.fileExists(atPath: folder.appendingPathComponent(".obsidian").path)
+        do { try await vault.connect(folder, kind: isVault ? .obsidian : .markdown, since: .distantPast) } catch {
+            Log.write("演示版的笔记文件夹用不了：\(error)")
+        }
     }
 
     func handle(_ path: String, query: String?) {
