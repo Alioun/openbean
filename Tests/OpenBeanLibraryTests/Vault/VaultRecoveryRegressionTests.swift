@@ -13,7 +13,7 @@ struct VaultRecoveryRegressionTests {
     @Test(arguments: Version.allCases)
     func recoveryRestoresAMissingVersion(_ version: Version) throws {
         let f = try F(), files = FileManager.default
-        let start = Date(timeIntervalSince1970: 1_798_500_000), late = "Late user save"
+        let start = F.retentionStart, late = "Late user save"
         let store = ReplacedFiles(state: f.state)
         try f.write("First user save")
         let editor = try FileHandle(forWritingTo: f.vault.appendingPathComponent(F.path))

@@ -253,10 +253,11 @@ struct VaultUnreadableTests {
         let hidden = try f.writer().temporary(for: note.path, id: note.id + "/removal")
         try f.move(note.path, to: hidden)
         try Self.permissions(0o555, f.state.appendingPathComponent("notes"))
+        let now = F.retentionStart
         var before: [String: [Int]]?
         for _ in 0..<4 {
             var writer = try f.writer()
-            writer.clock = { Date(timeIntervalSince1970: 1_798_500_000) }
+            writer.clock = { now }
             #expect(try writer.sync([], under: F.privacy(isPrivate: true), during: VaultGate().pass()).failed[note.path] != nil)
             #expect(f.kept == [text])
             let files = F.stamps(f.home)

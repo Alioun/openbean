@@ -41,7 +41,7 @@ struct VaultSavedCopiesTests {
 
     static func checkWaitingRename(retryOn days: [Int], editOn changedDays: Set<Int> = []) throws {
         let f = try F(), next = F.note("New")
-        let start = Date(timeIntervalSince1970: 1_798_500_000)
+        let start = F.retentionStart
         let day: TimeInterval = 86_400
         let store = ReplacedFiles(state: f.state)
         try f.sync([F.note()])
@@ -76,7 +76,7 @@ struct VaultSavedCopiesTests {
 
     @Test func anInterruptedRenameRenewsTheFirstCopyOfItsEdit() throws {
         let f = try F(), next = F.note("New")
-        let start = Date(timeIntervalSince1970: 1_798_500_000)
+        let start = F.retentionStart
         let day: TimeInterval = 86_400
         let store = ReplacedFiles(state: f.state)
         try f.sync([F.note()])

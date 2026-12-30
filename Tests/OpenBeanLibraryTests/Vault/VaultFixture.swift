@@ -14,6 +14,12 @@ final class VaultFixture {
     static let day = "day:2026-12-18"
     static let dayPath = "OpenBean/Diary/2026-12-18.md"
 
+    /// When a test's simulated days begin. It lies after every file the test creates,
+    /// because macOS moves a file's creation date back with an earlier modification date.
+    static var retentionStart: Date {
+        Date(timeIntervalSince1970: Date.now.timeIntervalSince1970.rounded(.up) + 86_400)
+    }
+
     let home: URL
     let vault: URL
     var state: URL { home.appendingPathComponent("state") }

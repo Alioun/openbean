@@ -6,7 +6,7 @@ import Testing
 
 struct VaultDisplacedSaveTests {
     typealias F = VaultFixture
-    private let start = Date(timeIntervalSince1970: 1_798_500_000)
+    private let start = F.retentionStart
     private let day: TimeInterval = 86_400
 
     @Test(arguments: [false, true])
@@ -605,7 +605,6 @@ struct VaultDisplacedSaveTests {
             try FileManager.default.createDirectory(at: holding, withIntermediateDirectories: false)
             return holding
         }
-        let start = Date(timeIntervalSince1970: 1_798_500_000), day: TimeInterval = 86_400
         let original = f.vault.appendingPathComponent(F.path)
         try f.write("First user save")
         let editor = try FileHandle(forWritingTo: original)
